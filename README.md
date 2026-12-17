@@ -6,9 +6,7 @@ Drone shot, low chase cam or a wide street view. Put the camera exactly where yo
 
 ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car driving displays. Press Page Down and you're in. From there, every part of the shot is yours.
 
-<!-- SCREENSHOT: hero shot. The ViceCam view behind the car, pink chevrons at a turn ahead.
-![ViceCam in action](docs/screenshots/hero.jpg)
--->
+![ViceCam at the Neon Crossroads](docs/screenshots/ViceCam%20at%20the%20Neon%20Crossroads.webp)
 
 
 **Works with** VODKA 0.7.x and VISE 0.7.0 or newer, on GTA VI 1.0.2.1. Story mode only.
@@ -35,6 +33,8 @@ ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car drivi
 - **Once per turn.** The arrows appear once and stay locked in place. They fade out before you start turning and never repeat, even on a loop ramp.
 - **Your timing.** Choose how far ahead they appear, how long the fade takes, and how close to the turn they disappear.
 
+![Light blue waypoint arrows under an overpass](docs/screenshots/2.JPG)
+
 ### It knows when to step aside
 
 - **Drive-bys.** Aim out the window and the camera eases into the game's own drive-by view. Stop shooting and ViceCam slides back in.
@@ -50,10 +50,6 @@ For the GTA IV crowd. Turn it on and the camera sways and tilts like you had one
 - A clean in-game menu on **Page Up**, styled to match VISE Menu, with a short tip on every row.
 - The same settings inside **VISE Menu**, under **Extensions & Custom Menus**.
 - Feet or meters, custom colors and rebindable keys for keyboard, mouse or controller. Everything saves on its own.
-
-<!-- SCREENSHOT: the Page Up menu open on the Camera page.
-![The ViceCam menu](docs/screenshots/menu.jpg)
--->
 
 
 ---
@@ -114,9 +110,11 @@ Pick one under **Camera > Presets**, then tweak it until it feels right.
 
 **Reset camera to Coil V15** takes you back to the default look any time. Your own presets stay.
 
-<!-- SCREENSHOT: the same street in two or three presets, side by side.
-![Presets side by side](docs/screenshots/recipes.jpg)
--->
+![A high view over a busy intersection](docs/screenshots/1.JPG)
+
+![Closer to the car, with the next turn still ahead](docs/screenshots/3.JPG)
+
+![Rider close, just over the helmet](docs/screenshots/4.JPG)
 
 
 ---
@@ -186,10 +184,6 @@ Color presets: Barbie Pink, Light Blue, Coil Blue, White, Cyan, Lime, Orange, Re
 
 **In VISE Menu,** press **F4** or **Insert**, then open **Extensions & Custom Menus**. You'll find **ViceCam: Camera**, **ViceCam: Arrows** and **ViceCam: Combat & Keys**. Number settings appear as **-** and **+** rows. Changing a key opens the ViceCam menu for you.
 
-<!-- SCREENSHOT: VISE Menu open on the ViceCam: Arrows page.
-![ViceCam in VISE Menu](docs/screenshots/vise-menu.jpg)
--->
-
 
 ---
 
@@ -223,3 +217,5 @@ Open **Page Up > Debug**, take a screenshot and include it with your report. It 
 Want to build on ViceCam? See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ViceCam is a fan-made mod for single-player use. It isn't affiliated with or endorsed by Rockstar Games, Take-Two Interactive or any vehicle manufacturer. "Coil" is the in-game brand name.
+
+<!-- portwatch-verify-chy5ifkoglfp -->
