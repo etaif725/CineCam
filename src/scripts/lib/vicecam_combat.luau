@@ -1,0 +1,169 @@
+--!nonstrict
+-- Handing the screen back to the game. While the player aims or shoots from a vehicle, or has
+-- the phone out, the mod steps aside: the camera eases back to the game's own view (drive-by,
+-- or the first-person phone view) and the arrows fade out. When that has been quiet for the
+-- return delay, both come back the same way.
+--
+-- Focus mode (Dead Eye) holds whatever is happening: it raises the aim camera, but that alone
+-- leaves the ViceCam view as it is, and it never brings ViceCam back over a drive-by.
+--
+-- `level` is how much of the ViceCam view is showing (1 = all of it, 0 = the game's view). It
+-- moves at 1 / blend_seconds, so reversing mid-blend takes only the time already travelled.
+
+local Config = require("vicecam_config")
+
+local Combat = {}
+
+local MIN_EASE_MS = 50
+
+local phase = "active" -- "active" | "out" | "game" | "in"
+local level = 1.0
+local last_hot = -math.huge
+local reason = ""
+local by_phone = false -- the current handoff is for the phone (it always hands off)
+
+local function smoothstep(t: number): number
+	t = math.clamp(t, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+local function call_bool(name: string, sig: string, ...): boolean
+	local ok, v = pcall(vise.native.call, name, sig, ...)
+	return ok and v == true
+end
+
+-- Things only the player does on purpose: the aim key, a drive-by, shooting.
+local function detect_deliberate(ctx, cfg): (boolean, string)
+	if cfg.aim_key_enabled and Config.bind_down(cfg.aim_key) then
+		return true, "aim key"
+	end
+	if call_bool("PED::IS_PED_DOING_DRIVEBY", "h->b", ctx.ped) then
+		return true, "drive-by"
+	end
+	if call_bool("PED::IS_PED_SHOOTING", "h->b", ctx.ped) then
+		return true, "shooting"
+	end
+	return false, ""
+end
+
+local function detect_combat(ctx, cfg): (boolean, string)
+	local hot, why = detect_deliberate(ctx, cfg)
+	if hot then
+		return hot, why
+	end
+	if ctx.player ~= nil and call_bool("PLAYER::IS_PLAYER_FREE_AIMING", "i32->b", ctx.player) then
+		return true, "free aim"
+	end
+	if call_bool("CAMERA::IS_AIM_CAM_ACTIVE", "->b") then
+		return true, "aim camera"
+	end
+	return false, ""
+end
+
+local function reset()
+	phase = "active"
+	level = 1.0
+	last_hot = -math.huge
+	reason = ""
+	by_phone = false
+end
+
+-- Returns:
+--   suspended:    the ViceCam camera must not render (the game has the view)
+--   ease_ms:      ease time for a suspend change made this tick, or nil
+--   arrow_factor: 0..1 multiplier for arrow alpha
+function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number)
+	if not ctx.in_vehicle then
+		reset()
+		return false, nil, 1.0
+	end
+
+	local hot, why = false, ""
+	if ctx.phone then
+		hot, why = true, "phone"
+		by_phone = true
+	elseif ctx.focus then
+		-- Focus mode raises the aim camera by itself, so that alone changes nothing. But it
+		-- must not pull ViceCam back over a drive-by that is already on screen, and aiming on
+		-- purpose during focus still hands the screen over.
+		if phase ~= "active" then
+			hot, why = true, if reason ~= "" then reason else "focus"
+		elseif cfg.combat_handoff or cfg.combat_hide_arrows then
+			hot, why = detect_deliberate(ctx, cfg)
+		end
+	elseif cfg.combat_handoff or cfg.combat_hide_arrows then
+		hot, why = detect_combat(ctx, cfg)
+		if hot then
+			by_phone = false
+		end
+	end
+	if hot then
+		last_hot = ctx.clock
+		reason = why
+	end
+	if phase == "active" and not hot then
+		by_phone = false
+	end
+
+	local calm = ctx.clock - last_hot >= cfg.return_delay
+	local blend = cfg.blend_seconds
+	local ease_ms: number? = nil
+
+	local function start_out()
+		phase = "out"
+		ease_ms = math.max(MIN_EASE_MS, level * blend * 1000)
+	end
+	local function start_in()
+		phase = "in"
+		ease_ms = math.max(MIN_EASE_MS, (1 - level) * blend * 1000)
+	end
+
+	if phase == "active" then
+		if hot then
+			start_out()
+		end
+	elseif phase == "out" then
+		if calm then
+			start_in()
+		else
+			level -= dt / blend
+			if level <= 0 then
+				level = 0
+				phase = "game"
+			end
+		end
+	elseif phase == "game" then
+		if calm then
+			start_in()
+		end
+	elseif phase == "in" then
+		if hot then
+			start_out()
+		else
+			level += dt / blend
+			if level >= 1 then
+				level = 1
+				phase = "active"
+			end
+		end
+	end
+
+	local stepping_aside = phase == "out" or phase == "game"
+	local hands_off = by_phone or cfg.combat_handoff
+	local suspended = hands_off and stepping_aside
+	local hide_arrows = by_phone or cfg.combat_hide_arrows
+	local arrow_factor = if hide_arrows then smoothstep(level) else 1.0
+	if not hands_off then
+		ease_ms = nil
+	end
+	return suspended, ease_ms, arrow_factor
+end
+
+function Combat.status(): string
+	if phase == "active" then
+		return "clear"
+	end
+	return string.format("%s %.0f%% (%s)", phase, level * 100, reason)
+end
+
+return Combat

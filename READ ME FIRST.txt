@@ -1,0 +1,27 @@
+ViceCam 1.0.0
+Full control of your car camera in GTA VI, plus 3D turn arrows on your GPS route.
+
+NEEDS
+  VODKA 0.7.x with VISE 0.7.0 or newer, GTA VI 1.0.2.1, story mode.
+  In the VODKA launcher open Mods > VISE, install VISE and enable vise-luau.asi.
+
+INSTALL
+  1. Extract this folder anywhere.
+  2. Double-click "Install ViceCam.cmd".
+  3. Start the game, get in a car and press Page Down.
+
+  Portable VODKA? Run this from this folder, with your own path:
+    powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target "D:\VODKA\scripts"
+
+UPDATE
+  Run the installer again. Your settings and presets stay.
+
+CONTROLS
+  Page Down        ViceCam on or off (in a vehicle)
+  Page Up          Menu
+  Mouse / R stick  Look around
+
+UNINSTALL
+  In your VODKA scripts folder, delete vicecam.luau, lib\vicecam_*.luau and the vicecam_fonts folder.
+
+Full guide, settings and FAQ are in README.md.

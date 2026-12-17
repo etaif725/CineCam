@@ -1,0 +1,15 @@
+# Local tools and build output
+.tools/
+dist/
+publish/
+*.zip
+
+# Launcher notes copied for reference
+INFO-VODKA-*.md
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
