@@ -2,7 +2,13 @@
 
 Every notable change to ViceCam lives here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-18
+
+### Release notes
+
+Follow your GPS right on the asphalt. At the next junction, a pulse sweeps across the chevrons above traffic and points you into the turn. The route turns red over the last 80 metres and clears when you arrive.
+
+The chase camera now ducks under low ceilings and rises over walls to keep your car in frame. Hold the right stick click for a quick look behind you. Release it to snap back to chase. In Dead Eye, the right stick stays in charge even when you reverse.
 
 ### Added
 - The road band and turn arrows fade to red over the last 80 m of a GPS route.
@@ -49,6 +55,12 @@ Every notable change to ViceCam lives here. The format follows [Keep a Changelog
 - Under a bridge the arrows drop to fit below the deck. If there's no room above the cars, that turn skips them.
 - Opacity is now Brightness, and Glow sets the neon light that runs along the chevrons.
 - Chevrons (2 to 6) is now Arrows (1 to 4), two chevrons per arrow. A saved chevron count carries over as half as many arrows, rounded up.
+
+### Upgrading from 1.1
+
+Run the installer again. Your saved presets carry over. ViceCam updates the old default values for nitro FOV, drunk cam and road opacity.
+
+[1.2.0]: https://github.com/etaif725/ViceCam/releases/tag/v1.2.0
 
 ## [1.1.0] - 2026-12-17
 

@@ -45,8 +45,6 @@ Follow the blue trail on the asphalt. At the next intersection, a pulse sweeps a
 - **Once per turn.** The arrows appear once. They fade out before you start turning and never repeat, even on a loop ramp.
 - **Your timing.** Choose how far ahead they appear, how long the fade takes, and how close to the turn they disappear.
 
-![Light blue waypoint arrows under an overpass](docs/screenshots/2.JPG)
-
 ### Feel the speed
 
 - **Speed you can see.** The lens opens up as you go faster, with a light rumble at top speed.
@@ -85,7 +83,7 @@ For the GTA IV crowd. Turn it on and the camera sways and tilts like you had one
 ## Install
 
 1. In the **VODKA launcher**, open **Mods > VISE**. Install VISE (0.7.0 or newer) and make sure **vise-luau.asi** is enabled.
-2. Download `ViceCam-x.y.z.zip` from the [latest release](../../releases/latest) and extract it anywhere.
+2. Download [ViceCam-1.2.0.zip](https://github.com/etaif725/ViceCam/releases/download/v1.2.0/ViceCam-1.2.0.zip) and extract it anywhere.
 3. Double-click **`Install ViceCam.cmd`**.
 4. Start the game, get in a car and press **Page Down**.
 

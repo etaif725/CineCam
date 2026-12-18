@@ -1,5 +1,6 @@
-ViceCam 1.1.0
-Full control of your car camera in GTA VI, plus 3D turn arrows on your GPS route. Speed, nitro and drift now show in the camera.
+ViceCam 1.2.0
+Follow your GPS on the asphalt. A pulse across the neon chevrons shows
+which way to turn. The route fades to red as you reach your destination.
 
 NEEDS
   VODKA 0.7.x with VISE 0.7.0 or newer, GTA VI 1.0.2.1, story mode.
@@ -20,6 +21,7 @@ CONTROLS
   Page Down        ViceCam on or off (in a vehicle)
   Page Up          Menu
   Mouse / R stick  Look around
+  Hold R stick click (RS / R3)  Look behind. Release to return to chase.
 
 UNINSTALL
   In your VODKA scripts folder, delete vicecam.luau, lib\vicecam_*.luau and the vicecam_fonts folder.
