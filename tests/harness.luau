@@ -23,7 +23,7 @@ local VW, VH = 1920, 1080
 local world = {
 	in_vehicle = false,
 	car = { x = 0.0, y = 0.0, z = 30.0 },
-	fwd = { x = 0.0, y = 1.0 },
+	fwd = { x = 0.0, y = 1.0, z = 0.0 },
 	routes = {} :: { [number]: { { number } } },
 	driveby = false,
 	keys = {} :: { [number]: boolean },
@@ -47,6 +47,19 @@ local world = {
 	phone_ui = false, -- vise.gameui.phone.is_open()
 	focus = false, -- PLAYER::IS_SPECIAL_ABILITY_ACTIVE
 	aimcam = false, -- CAMERA::IS_AIM_CAM_ACTIVE
+	nitro = false, -- VEHICLE::IS_NITROUS_ACTIVE
+	cinematic = false, -- CAMERA::IS_CINEMATIC_CAM_RENDERING
+	gas = false, -- PAD vehicle accelerate
+	brake = false, -- PAD vehicle brake
+	disabled = {} :: { [number]: boolean }, -- PAD::DISABLE_CONTROL_ACTION this tick
+	pads = {} :: { [string]: boolean },
+	blur = 0.0, -- last CAMERA::SET_CAM_MOTION_BLUR_STRENGTH
+	blur_calls = 0,
+	attach_calls = 0,
+	coord_calls = 0,
+	bad_attach = false,
+	entity_types = {} :: { [string]: number },
+	axes = {} :: { [string]: number }, -- vise.input.pad_axis (LX, LY, RX, RY; up and right positive)
 	storage = {} :: { [string]: any },
 	menu_json = nil :: string?,
 	menu_cmd = nil :: string?,
@@ -80,7 +93,15 @@ end
 
 local function final_cam()
 	if world.cam.exists and world.cam.rendering then
-		return world.cam
+		local c = world.cam
+		if c.attached and c.off ~= nil then
+			if world.bad_attach then
+				c.x, c.y, c.z = world.car.x, world.car.y, world.car.z
+			else
+				c.x, c.y, c.z = world.car.x + c.off[1], world.car.y + c.off[2], world.car.z + c.off[3]
+			end
+		end
+		return c
 	end
 	return gameplay_cam()
 end
@@ -137,7 +158,7 @@ natives["ENTITY::GET_ENTITY_COORDS"] = function()
 	return world.car.x, world.car.y, world.car.z
 end
 natives["ENTITY::GET_ENTITY_FORWARD_VECTOR"] = function()
-	return world.fwd.x, world.fwd.y, 0
+	return world.fwd.x, world.fwd.y, world.fwd.z or 0
 end
 natives["CAMERA::CREATE_CAMERA_WITH_PARAMS"] = function()
 	world.cam.exists = true
@@ -160,6 +181,23 @@ natives["CAMERA::RENDER_SCRIPT_CAMS"] = function(on, ease, ms)
 end
 natives["CAMERA::SET_CAM_COORD"] = function(_, x, y, z)
 	world.cam.x, world.cam.y, world.cam.z = x, y, z
+	world.cam.attached = false
+	world.coord_calls += 1
+end
+-- An attached camera follows the car: its position is worked out from the car whenever the
+-- game reads it. world.bad_attach makes the mock ignore the offset (to test the fallback).
+natives["CAMERA::ATTACH_CAM_TO_ENTITY"] = function(cam, ent, ox, oy, oz, relative)
+	assert(cam == 77 and ent == world.veh_handle and relative == false, "attached to the player's vehicle at a world-space offset")
+	world.cam.attached = true
+	world.cam.off = { ox, oy, oz }
+	world.cam.x, world.cam.y, world.cam.z = world.car.x + ox, world.car.y + oy, world.car.z + oz
+	world.attach_calls += 1
+end
+natives["CAMERA::DETACH_CAM"] = function()
+	world.cam.attached = false
+end
+natives["ENTITY::GET_ENTITY_TYPE"] = function(h)
+	return world.entity_types[h] or 0
 end
 natives["CAMERA::SET_CAM_ROT"] = function(_, rx, ry, rz)
 	world.cam.pitch, world.cam.roll, world.cam.yaw = math.deg(rx), math.deg(ry), math.deg(rz)
@@ -190,6 +228,40 @@ natives["CAMERA::_RESET_GAMEPLAY_CAM_HEADING_AND_PITCH"] = function()
 end
 natives["CAMERA::IS_AIM_CAM_ACTIVE"] = function()
 	return world.aimcam
+end
+natives["CAMERA::IS_CINEMATIC_CAM_RENDERING"] = function()
+	return world.cinematic
+end
+natives["PAD::GET_CONTROL_NORMAL"] = function(_, control)
+	if control == 0x5B9FD4E2 then
+		return if world.gas then 1 else 0
+	end
+	if control == 0x6E1F639B then
+		return if world.brake then 1 else 0
+	end
+	return 0
+end
+natives["PAD::IS_CONTROL_PRESSED"] = function(_, control)
+	if control == 0x5B9FD4E2 then
+		return world.gas
+	end
+	if control == 0x6E1F639B then
+		return world.brake
+	end
+	return false
+end
+natives["PAD::DISABLE_CONTROL_ACTION"] = function(_, control)
+	world.disabled[control] = true
+end
+natives["PAD::_DEBOUNCE_CONTROL_ACTION"] = function() end
+natives["VEHICLE::IS_NITROUS_ACTIVE"] = function(veh)
+	assert(veh == world.veh_handle, "nitro is read from the player's vehicle")
+	return world.nitro
+end
+natives["CAMERA::SET_CAM_MOTION_BLUR_STRENGTH"] = function(cam, strength)
+	assert(cam == 77, "blur goes to the ViceCam camera")
+	world.blur = strength
+	world.blur_calls += 1
 end
 natives["ENTITY::GET_ENTITY_MODEL"] = function()
 	return "0x00000000C0FFEE01"
@@ -293,12 +365,13 @@ natives["SHAPETEST::START_SHAPE_TEST_LOS_PROBE"] = function(ax, ay, az, bx, by, 
 	table.insert(probe_list, { ax, ay, az, bx, by, bz, ignore })
 	return #probe_list
 end
-natives["SHAPETEST::GET_SHAPE_TEST_RESULT"] = function(handle, hit, out_end)
+-- A box's optional 7th field is the entity it belongs to (traffic); plain boxes are map geometry.
+natives["SHAPETEST::GET_SHAPE_TEST_RESULT"] = function(handle, hit, out_end, _normal, out_ent)
 	local p = probe_list[handle]
 	if p == nil then
 		return 0
 	end
-	local best = nil
+	local best, best_ent = nil, nil
 	local boxes = table.clone(world.boxes)
 	if world.rider and p[7] ~= PED then
 		local c = world.car
@@ -307,8 +380,11 @@ natives["SHAPETEST::GET_SHAPE_TEST_RESULT"] = function(handle, hit, out_end)
 	for _, box in boxes do
 		local t = segment_box(p[1], p[2], p[3], p[4], p[5], p[6], box)
 		if t ~= nil and (best == nil or t < best) then
-			best = t
+			best, best_ent = t, box[7]
 		end
+	end
+	if out_ent ~= nil then
+		buffer.writestring(out_ent, 0, best_ent or string.rep("\0", 16))
 	end
 	buffer.writei32(hit, 0, if best then 1 else 0)
 	if best then
@@ -320,7 +396,7 @@ natives["SHAPETEST::GET_SHAPE_TEST_RESULT"] = function(handle, hit, out_end)
 end
 
 local tick_fn, hud_fn = nil, nil
-local draws = { rects = 0, lines = 0, texts = 0, nan = 0, minx = math.huge, maxx = -math.huge, miny = math.huge, maxy = -math.huge }
+local draws = { rects = 0, lines = 0, texts = 0, nan = 0, minx = math.huge, maxx = -math.huge, miny = math.huge, maxy = -math.huge, colors = {} :: { [string]: boolean }, glow_min_r = math.huge, glow_lines = 0, glow_rects = 0, white_lines = 0 }
 
 vise = {
 	log = function(s)
@@ -387,11 +463,14 @@ vise = {
 		just_pressed = function(vk)
 			return world.keys[vk] == true and not world.prev[vk]
 		end,
-		pad_is_down = function()
-			return false
+		pad_is_down = function(name)
+			return world.pads[name] == true
 		end,
 		pad_just_pressed = function()
 			return false
+		end,
+		pad_axis = function(name)
+			return world.axes[name] or 0
 		end,
 	},
 	ui = {
@@ -408,7 +487,7 @@ vise = {
 			return nil -- no font files offline: the menu falls back to the default font
 		end,
 		draw_rect_outline = function() end,
-		draw_rect = function(x, y, w, h)
+		draw_rect = function(x, y, w, h, r, g, b, a)
 			if x ~= x or y ~= y or w ~= w or h ~= h then
 				draws.nan += 1
 			end
@@ -417,9 +496,36 @@ vise = {
 			draws.maxx = math.max(draws.maxx, x + w)
 			draws.miny = math.min(draws.miny, y)
 			draws.maxy = math.max(draws.maxy, y + h)
+			if type(a) == "number" and a > 0.01 and type(w) == "number" and w >= 8 and type(h) == "number" and h >= 4 and h <= 24 then
+				draws.glow_rects += 1
+				local nearest_x = math.clamp(VW / 2, x, x + w)
+				local nearest_y = math.clamp(VH / 2, y, y + h)
+				draws.glow_min_r = math.min(draws.glow_min_r, math.sqrt((nearest_x - VW / 2) ^ 2 + (nearest_y - VH / 2) ^ 2))
+				if type(r) == "number" then
+					draws.colors[string.format("%.1f,%.1f,%.1f", r, g, b)] = true
+				end
+			end
 		end,
-		draw_line = function()
+		draw_line = function(x1, y1, x2, y2, r, g, b, a, t)
+			for _, v in { x1, y1, x2, y2, a, t } do
+				if v ~= v then
+					draws.nan += 1
+				end
+			end
 			draws.lines += 1
+			if type(t) == "number" and t >= 8 then
+				-- Thick lines are the nitro glow: note how close any of it comes to the screen centre.
+				for _, p in { { x1, y1 }, { x2, y2 }, { (x1 + x2) / 2, (y1 + y2) / 2 } } do
+					draws.glow_min_r = math.min(draws.glow_min_r, math.sqrt((p[1] - VW / 2) ^ 2 + (p[2] - VH / 2) ^ 2))
+				end
+				draws.glow_lines += 1
+			end
+			if type(r) == "number" then
+				draws.colors[string.format("%.1f,%.1f,%.1f", r, g, b)] = true
+				if r >= 0.99 and g >= 0.99 and b >= 0.99 then
+					draws.white_lines += 1
+				end
+			end
 		end,
 		draw_text = function()
 			draws.texts += 1
@@ -429,6 +535,8 @@ vise = {
 
 local function reset_draws()
 	draws.rects, draws.lines, draws.texts = 0, 0, 0
+	table.clear(draws.colors)
+	draws.glow_min_r, draws.glow_lines, draws.glow_rects, draws.white_lines = math.huge, 0, 0, 0
 	draws.minx, draws.maxx, draws.miny, draws.maxy = math.huge, -math.huge, math.huge, -math.huge
 end
 
@@ -436,6 +544,7 @@ local DT = 1 / 60
 local function tick(n: number?)
 	for _ = 1, n or 1 do
 		update_gameplay_cam()
+		table.clear(world.disabled)
 		tick_fn(DT)
 		reset_draws()
 		hud_fn()
@@ -499,6 +608,15 @@ return function(require)
 	check(behind, string.format("camera sits behind and above the car (cam y %.1f, z %.1f)", world.cam.y, world.cam.z))
 	check(math.abs(world.cam.pitch - Config.get("cam_pitch")) < 0.01, "camera pitch follows the setting")
 	check(world.minimap_cam == 77, "minimap follows the ViceCam camera while it renders")
+	check(not world.cam.attached and world.coord_calls > 0, "the camera is placed in the world every tick")
+	check(world.attach_calls == 0, "and it is not attached to the car")
+	-- A wall just behind the bumper: the camera may come in, but never onto the car itself.
+	world.boxes = { { -30, -2.8, 0, 30, -2.6, 120 } }
+	tick(40)
+	local close_d = math.sqrt((world.cam.x - world.car.x) ^ 2 + (world.cam.y - world.car.y) ^ 2)
+	check(close_d >= 2.6, string.format("a wall right behind the car never pulls the camera onto it (%.1f m back, car ends at 2.3)", close_d))
+	world.boxes = {}
+	tick(240)
 
 	print("-- projection lock")
 	tick(240)
@@ -555,7 +673,7 @@ return function(require)
 	world.driveby = true
 	tick(60) -- fully in the game view
 	world.driveby = false
-	tick(48) -- the 0.8 s return delay ends and the blend back in starts
+	tick(49) -- the 0.8 s return delay ends and the blend back in starts (one tick of slack for clock rounding)
 	r = last_render()
 	check(r.on == true, "blend back in started")
 	tick(18) -- 0.3 s into the 0.6 s blend in
@@ -569,13 +687,27 @@ return function(require)
 
 	print("-- reverse flip")
 	local yaw_forward = world.cam.yaw
-	for _ = 1, 120 do
+	for _ = 1, 36 do
+		world.car.y -= 4 / 60
+		tick()
+	end
+	local early = math.abs(((world.cam.yaw - yaw_forward + 180) % 360) - 180)
+	check(early < 25, string.format("a short reverse does not whip the camera around (%.0f deg)", early))
+	for _ = 1, 160 do
 		world.car.y -= 4 / 60
 		tick()
 	end
 	local turned = math.abs(((world.cam.yaw - yaw_forward + 180) % 360) - 180)
 	check(turned > 150, string.format("camera swings to the front while reversing (%.0f deg)", turned))
-	for _ = 1, 180 do
+	world.gas = true
+	for _ = 1, 54 do
+		world.car.y += 6 / 60
+		tick()
+	end
+	turned = math.abs(((world.cam.yaw - yaw_forward + 180) % 360) - 180)
+	check(turned < 25, string.format("gas brings the camera back behind the car in under a second (%.0f deg)", turned))
+	world.gas = false
+	for _ = 1, 90 do
 		world.car.y += 6 / 60
 		tick()
 	end
@@ -585,11 +717,19 @@ return function(require)
 	print("-- menu")
 	press(0x21)
 	check(draws.texts > 5, "Page Up opens the menu")
+	tick()
+	check(world.disabled[0x4CF871D0] == true, "the open menu keeps the phone button from the game")
+	check(world.disabled[0x580C4473] == true, "the open menu keeps D-pad Down from the game")
+	check(world.disabled[0xF1301666] == true, "the open menu keeps D-pad Right from the headlights")
+	check(world.disabled[0xF1E2852C] == true, "the open menu keeps the left stick from steering")
+	check(world.disabled[0xD9D0E1C0] == true, "the open menu keeps A from jumping")
+	check(world.disabled[0x5B9FD4E2] ~= true, "throttle still reaches the game while the menu is open")
 	press(0x0D) -- Camera page
 	press(0x28) -- Mode
 	press(0x27) -- Right: hotkey -> auto
 	check(Config.get("cam_mode") == "auto", "menu changes the camera mode")
 	press(0x08) -- back to root
+	press(0x28) -- Effects
 	press(0x28)
 	press(0x28) -- Colors
 	press(0x0D)
@@ -611,6 +751,59 @@ return function(require)
 	check(world.storage["mission_color"] == "#55C8FA", "custom color saved to storage")
 	press(0x78)
 	check(draws.texts <= 2, "F9 now closes the menu")
+	tick()
+	check(world.disabled[0x4CF871D0] ~= true, "closing the menu gives the phone button back")
+
+	print("-- controller sticks in the menu")
+	local function stick_tap(name: string, v: number)
+		world.axes[name] = v
+		tick()
+		world.axes[name] = 0
+		tick()
+	end
+	press(0x78) -- open
+	stick_tap("LY", -1) -- left stick down: Effects
+	stick_tap("RY", -1) -- right stick down: Arrows
+	press(0x0D)
+	local arrows_before = Config.get("arrows_enabled")
+	stick_tap("LX", 1)
+	check(Config.get("arrows_enabled") ~= arrows_before, "pushing a stick right changes the setting (Arrows > Turn arrows)")
+	stick_tap("RX", -1)
+	check(Config.get("arrows_enabled") == arrows_before, "and the right stick works the same way")
+	stick_tap("LY", -0.5) -- inside the dead zone of the menu: nothing happens
+	for _ = 1, 7 do
+		stick_tap("LY", -1) -- down to Appear within
+	end
+	local function hold_steps(v: number): number
+		local start = Config.get("show_distance")
+		world.axes.LX = v
+		tick(60)
+		world.axes.LX = 0
+		tick()
+		local d = Config.get("show_distance") - start
+		Config.set("show_distance", start)
+		return math.floor(d * 3.28084 / 10 + 0.5) -- 10 ft per step
+	end
+	local half_steps, full_steps = hold_steps(0.7), hold_steps(1.0)
+	check(half_steps >= 8 and half_steps <= 14, string.format("holding the stick repeats like holding the D-pad (%d steps in 1 s)", half_steps))
+	check(full_steps > half_steps * 1.5, string.format("a full push repeats faster (%d vs %d steps)", full_steps, half_steps))
+	world.axes.LX, world.axes.LY = 0.8, -0.6 -- a diagonal counts as its stronger axis only
+	tick()
+	world.axes.LX, world.axes.LY = 0, 0
+	tick()
+	local diag_steps = math.floor((Config.get("show_distance") - 180) * 3.28084 / 10 + 0.5)
+	check(diag_steps == 1, string.format("a diagonal moves one way only (%d step on Appear within)", diag_steps))
+	Config.reset("show_distance")
+	local yaw_menu = world.cam.yaw
+	for _ = 1, 30 do
+		world.axes.RY = 0.2 -- resting on the right stick while the menu is open
+		world.gp_yaw += 3 -- the game turns its hidden camera with that stick
+		tick()
+	end
+	world.axes.RY = 0
+	check(math.abs(world.cam.yaw - yaw_menu) < 0.5, string.format("the right stick does not swing the camera while the menu is open (%.2f deg)", world.cam.yaw - yaw_menu))
+	press(0x78) -- close
+	tick(60)
 
 	print("-- arrow placement matches the game's projection")
 	world.car.x, world.car.y = 0, 40
@@ -833,6 +1026,41 @@ return function(require)
 	drive(45)
 	check(math.abs(yaw_offset()) < 4, string.format("stays centred when the hidden camera follows the car (%.1f deg off)", yaw_offset()))
 	world.gp_follow = false
+	-- Left and right turns must stay locked behind the car, even if the hidden camera jumps
+	-- back toward the car in the middle of the turn.
+	local function turn_step_max(turn_deg: number, yank: boolean): (number, number)
+		world.fwd.x, world.fwd.y = 0, 1
+		world.car.x, world.car.y = 0, 0
+		world.gp_yaw = 0
+		tick(80)
+		drive(40)
+		local prev = world.cam.yaw
+		local step_max, off_max = 0.0, 0.0
+		for i = 1, 120 do
+			local a = math.atan2(-world.fwd.x, world.fwd.y) + math.rad(turn_deg)
+			world.fwd.x, world.fwd.y = -math.sin(a), math.cos(a)
+			world.car.x += world.fwd.x * 16 / 60
+			world.car.y += world.fwd.y * 16 / 60
+			if yank and i == 50 then
+				world.gp_yaw = car_yaw_deg()
+			end
+			tick()
+			if i > 12 then
+				step_max = math.max(step_max, math.abs(((world.cam.yaw - prev + 180) % 360) - 180))
+				off_max = math.max(off_max, math.abs(yaw_offset()))
+			end
+			prev = world.cam.yaw
+		end
+		return step_max, off_max
+	end
+	local left_step, left_off = turn_step_max(0.75, false)
+	check(left_step < 1.3 and left_off < 18, string.format("a left turn stays smooth behind the car (step %.2f deg, %.1f deg off)", left_step, left_off))
+	local right_step, right_off = turn_step_max(-0.75, false)
+	check(right_step < 1.3 and right_off < 18, string.format("a right turn stays smooth behind the car (step %.2f deg, %.1f deg off)", right_step, right_off))
+	local yank_step, yank_off = turn_step_max(0.75, true)
+	check(yank_step < 1.6 and yank_off < left_off + 2, string.format("a hidden-camera snap during a left turn does not swing the shot (step %.2f deg, %.1f deg off)", yank_step, yank_off))
+	yank_step, yank_off = turn_step_max(-0.75, true)
+	check(yank_step < 1.6 and yank_off < right_off + 2, string.format("a hidden-camera snap during a right turn does not swing the shot (step %.2f deg, %.1f deg off)", yank_step, yank_off))
 	Config.set("cam_look", false)
 	for _ = 1, 20 do
 		world.gp_yaw += 4.5
@@ -948,12 +1176,12 @@ return function(require)
 
 	print("-- debug page")
 	press(0x78) -- F9 opens the menu now
-	for _ = 1, 5 do
+	for _ = 1, 6 do
 		press(0x28)
 	end
 	press(0x0D)
 	tick(2)
-	check(draws.texts >= 14, string.format("debug page draws its live rows (%d texts)", draws.texts))
+	check(draws.texts >= 18, string.format("debug page draws its live rows (%d texts)", draws.texts))
 	press(0x78)
 
 	print("-- camera presets")
@@ -1017,6 +1245,43 @@ return function(require)
 	Presets.reset_to_default()
 	tick(60)
 
+	print("-- saved settings")
+	local Profile = require("vicecam_profile")
+	check(Profile.status() == "Nothing saved yet", "nothing saved to begin with")
+	Presets.apply("b:street_chase")
+	Config.set("cam_fov", 72) -- a tweak on top of the preset
+	Config.set("nos_palette", "ice")
+	local ok_save = Profile.save()
+	check(ok_save and type(world.storage["saved_profile"]) == "table", "Save settings stores a snapshot")
+	local held_os = os
+	os = nil
+	local ok_no_clock = Profile.save()
+	os = held_os
+	check(ok_no_clock and type(world.storage["saved_profile"]) == "table", "Save settings still works when the clock library is missing")
+	-- Then the player keeps playing with things (autosaved as always).
+	Presets.apply("b:high_drone")
+	Config.set("nos_palette", "street")
+	Config.flush(0, true)
+	-- A fresh start.
+	Config.load()
+	check(Profile.startup() == true, "a fresh start loads the saved settings")
+	check(Presets.active_key() == "b:street_chase" and Config.get("cam_fov") == 72 and Config.get("nos_palette") == "ice",
+		string.format("and comes up exactly as saved, tweaks included (%s, FOV %d, %s)", tostring(Presets.active_key()), Config.get("cam_fov"), Config.get("nos_palette")))
+	Config.set("profile_autoload", false)
+	Presets.apply("b:high_drone")
+	Config.flush(0, true)
+	Config.load()
+	check(Profile.startup() == false and Presets.active_key() == "b:high_drone", "with Load on start off, ViceCam starts where it left off")
+	check(Profile.load() and Config.get("cam_fov") == 72, "Load saved settings now brings them back")
+	world.storage["saved_profile"] = { values = { cam_fov = "wide", cam_distance = 999, nonsense = 1 } }
+	Profile.load()
+	check(Config.get("cam_distance") == 20 and Config.get("cam_fov") == 72, "a damaged save loads what it can and skips the rest")
+	check(Profile.clear() and not Profile.exists() and Profile.status() == "Nothing saved yet", "Delete saved settings forgets them")
+	Config.reset("profile_autoload")
+	Config.reset("nos_palette")
+	Presets.reset_to_default()
+	tick(120)
+
 	print("-- boats and big vehicles")
 	local function behind(): number
 		return math.sqrt((world.cam.x - world.car.x) ^ 2 + (world.cam.y - world.car.y) ^ 2)
@@ -1044,6 +1309,13 @@ return function(require)
 	check(behind() > 20, "Camera collision off leaves the camera where it is")
 	world.boxes = {}
 	Config.reset("cam_collision")
+	tick(200)
+	-- A car being overtaken sits between the vehicle and the camera: not a wall.
+	world.entity_types["TRAFFIC_CAR_0001"] = 2
+	world.boxes = { { -30, world.car.y - 13, 0, 30, world.car.y - 12, 120, "TRAFFIC_CAR_0001" } }
+	tick(30)
+	check(behind() > 20, string.format("passing traffic does not pull the camera in (%.1f m back)", behind()))
+	world.boxes = {}
 	world.bbox = { -1.0, -2.3, -0.5, 1.0, 2.3, 1.4 }
 	world.veh_handle = "VEH_HANDLE_00001"
 	Presets.reset_to_default()
@@ -1087,6 +1359,14 @@ return function(require)
 	tick(120)
 	lo, hi = roll_range(360)
 	check(hi - lo > 4 and hi < 10 and lo > -10, string.format("a car sways with the drunk cam on (roll %.1f to %.1f deg)", lo, hi))
+	-- The roll check samples every few seconds and needs a clearly tilted moment: give it time.
+	for _ = 1, 600 do
+		if string.find(Raster.status(), "roll -", 1, true) ~= nil then
+			break
+		end
+		world.car.y += 10 / 60
+		tick()
+	end
 	check(string.find(Raster.status(), "roll -", 1, true) ~= nil, "the arrows follow the roll: the roll direction was checked and flipped (" .. Raster.status() .. ")")
 	local span1 = hi - lo
 	Config.set("drunk_intensity", 2.0)
@@ -1101,7 +1381,7 @@ return function(require)
 	check(hi - lo > 3, "bikes get it too")
 	world.vtype = "boat"
 	world.veh_handle = "BOAT_HANDLE_0002"
-	tick(180)
+	tick(300)
 	lo, hi = roll_range(120)
 	check(hi - lo < 0.05, string.format("boats stay steady (roll range %.2f deg)", hi - lo))
 	world.vtype = "car"
@@ -1111,6 +1391,119 @@ return function(require)
 	lo, hi = roll_range(60)
 	check(math.abs(lo) < 0.05 and math.abs(hi) < 0.05, "turning it off fades back to steady")
 	Config.reset("drunk_enabled")
+
+	print("-- elevation: hills, with height left to the road")
+	tick(40)
+	local flat_z, flat_pitch = world.cam.z, world.cam.pitch
+	local slope = math.rad(16)
+	world.fwd.x, world.fwd.y, world.fwd.z = 0, math.cos(slope), math.sin(slope)
+	local prev_z, max_step = world.cam.z, 0
+	for _ = 1, 100 do
+		world.car.y += math.cos(slope) * 12 / 60
+		world.car.z += math.sin(slope) * 12 / 60
+		tick()
+		max_step = math.max(max_step, math.abs(world.cam.z - prev_z))
+		prev_z = world.cam.z
+	end
+	check(world.cam.z > flat_z + 3.5, string.format("a climb lifts the camera with the car (%.1f -> %.1f)", flat_z, world.cam.z))
+	check(max_step < 0.35, string.format("the climb moves the camera smoothly (largest step %.2f m)", max_step))
+	check(world.cam.pitch > flat_pitch + 6, string.format("the camera looks up with the hill (%.1f -> %.1f deg)", flat_pitch, world.cam.pitch))
+	check(world.cam.z > world.car.z + Config.get("cam_height") + 0.4, string.format("the climb raises the view above the usual height (%.2f m over the car)", world.cam.z - world.car.z))
+	world.fwd.x, world.fwd.y, world.fwd.z = 0, 1, 0
+	for _ = 1, 90 do
+		world.car.y += 12 / 60
+		tick()
+	end
+	check(math.abs(world.cam.pitch - Config.get("cam_pitch")) < 2.5, string.format("the camera settles back to its pitch on the flat (%.1f deg)", world.cam.pitch))
+	local look_z, look_pitch = world.cam.z, world.cam.pitch
+	for _ = 1, 18 do
+		world.gp_pitch += 1.0
+		world.car.y += 12 / 60
+		tick()
+	end
+	check(math.abs(world.cam.pitch - look_pitch) < 1.5, string.format("mouse up and down leave the camera pitch alone (%.1f -> %.1f deg)", look_pitch, world.cam.pitch))
+	check(math.abs(world.cam.z - look_z) < 0.25, string.format("and they leave the camera height alone (%.1f -> %.1f)", look_z, world.cam.z))
+	-- Low and tight sits close to the car. A bridge climb used to sink the camera onto the
+	-- roof. It should dip for a moment, then rise so the crest stays in view.
+	Presets.apply("b:low_tight")
+	world.fwd.x, world.fwd.y, world.fwd.z = 0, 1, 0
+	tick(80)
+	local tight_flat = world.cam.z - world.car.z
+	local slope2 = math.rad(16)
+	local dip_rel = tight_flat
+	for i = 1, 18 do
+		local a = slope2 * (i / 18)
+		world.fwd.x, world.fwd.y, world.fwd.z = 0, math.cos(a), math.sin(a)
+		world.car.y += math.cos(a) * 14 / 60
+		world.car.z += math.sin(a) * 14 / 60
+		tick()
+		dip_rel = math.min(dip_rel, world.cam.z - world.car.z)
+	end
+	check(dip_rel < tight_flat - 0.05, string.format("the first moment of a climb dips like suspension (%.2f -> %.2f)", tight_flat, dip_rel))
+	for _ = 1, 120 do
+		world.car.y += math.cos(slope2) * 14 / 60
+		world.car.z += math.sin(slope2) * 14 / 60
+		tick()
+	end
+	local tight_climb = world.cam.z - world.car.z
+	check(tight_climb > tight_flat + 0.35, string.format("then the camera rises to see over the climb (%.2f -> %.2f)", tight_flat, tight_climb))
+	world.fwd.x, world.fwd.y, world.fwd.z = 0, 1, 0
+	Presets.reset_to_default()
+	tick(120)
+
+	print("-- quick navigation: markers need the game camera")
+	check(world.cam.rendering, "ViceCam is showing before Quick Navigation")
+	world.pads.DPAD_DOWN = true
+	tick(6)
+	check(world.cam.rendering, "a tap of D-pad Down does not steal the camera")
+	tick(20)
+	check(not world.cam.rendering, "holding D-pad Down hands the view back for markers")
+	world.pads.DPAD_DOWN = nil
+	tick(120)
+	check(world.cam.rendering, "ViceCam comes back after Quick Navigation closes")
+	world.cinematic = true
+	tick(3)
+	check(not world.cam.rendering, "the cinematic camera keeps the game view")
+	world.cinematic = false
+	tick(120)
+	check(world.cam.rendering, "ViceCam comes back after cinematic")
+	Config.set("combat_handoff", false)
+	world.pads.DPAD_DOWN = true
+	tick(24)
+	check(not world.cam.rendering, "markers still take the view when combat handoff is off")
+	world.pads.DPAD_DOWN = nil
+	Config.reset("combat_handoff")
+	tick(120)
+	check(world.cam.rendering, "and the driving camera returns")
+
+	print("-- burnout cam")
+	local Presets_ = require("vicecam_presets")
+	tick(40) -- stand still so the burnout speed gate can open
+	Presets_.apply("b:coil_v15")
+	tick(90)
+	world.gas, world.brake = true, true
+	tick(45)
+	check(world.cam.z > world.car.z + 1.0, string.format("Coil V15 ignores a burnout hold (cam z %.1f)", world.cam.z))
+	world.gas, world.brake = false, false
+	local function burnout_on(key: string, label: string)
+		Presets_.apply(key)
+		tick(120)
+		local chase_z, chase_yaw = world.cam.z, world.cam.yaw
+		world.gas, world.brake = true, true
+		tick(20)
+		check(world.cam.z > world.car.z + 1.0, string.format("%s: a short gas-and-brake tap does not drop the camera (cam z %.1f)", label, world.cam.z))
+		tick(40)
+		check(world.cam.z < world.car.z + 0.7, string.format("%s: holding gas and brake drops the camera to the tires (cam z %.1f, car z %.1f)", label, world.cam.z, world.car.z))
+		check(math.abs(((world.cam.yaw - chase_yaw + 180) % 360) - 180) > 25, string.format("%s: the burnout shot swings to the rear quarter (%.0f deg off the chase)", label, math.abs(((world.cam.yaw - chase_yaw + 180) % 360) - 180)))
+		world.gas, world.brake = false, false
+		tick(90)
+		check(world.cam.z > chase_z - 0.6, string.format("%s: letting go eases the camera back up (%.1f)", label, world.cam.z))
+	end
+	burnout_on("b:cinematic", "Cinematic chase")
+	burnout_on("b:street_chase", "Street chase")
+	burnout_on("b:low_tight", "Low and tight")
+	Presets_.apply("b:street_chase")
+	tick(90)
 
 	print("-- phone: the game's first-person phone view takes over")
 	local Combat_ = Combat
@@ -1181,6 +1574,177 @@ return function(require)
 	world.focus = false
 	world.aimcam = false
 	tick(150)
+
+	print("-- speed, nitro and drift")
+	local Fx = require("vicecam_fx")
+	Presets.reset_to_default()
+	world.fwd.x, world.fwd.y = 0, 1
+	local function drive(speed: number, ticks: number)
+		for _ = 1, ticks do
+			world.car.y += speed / 60
+			tick()
+		end
+	end
+	drive(5, 120)
+	check(world.cam.rendering, "ViceCam is showing for the speed tests")
+	local base_fov = world.cam.fov
+	check(math.abs(base_fov - 62) < 0.5, string.format("no extra lens at city speed (%.1f deg)", base_fov))
+	drive(55, 150)
+	local fast_fov, fast_d = world.cam.fov, behind()
+	check(fast_fov > base_fov + 3 and fast_fov < base_fov + 6, string.format("the lens widens at high speed (%.1f -> %.1f deg)", base_fov, fast_fov))
+	local rlo, rhi = math.huge, -math.huge
+	for _ = 1, 60 do
+		world.car.y += 55 / 60
+		tick()
+		rlo, rhi = math.min(rlo, world.cam.roll or 0), math.max(rhi, world.cam.roll or 0)
+	end
+	check(rhi - rlo > 0.05 and rhi - rlo < 1, string.format("a light rumble at top speed (roll range %.2f deg)", rhi - rlo))
+
+	-- The game renders slower than scripts tick, so the car often sits still for a tick or two.
+	local flo, fhi, step_max, prev_roll = math.huge, -math.huge, 0, world.cam.roll or 0
+	for i = 1, 240 do
+		if i % 2 == 0 then
+			world.car.y += 2 * 55 / 60
+		elseif i % 7 == 0 then
+			world.car.y += 55 / 60
+		end
+		tick()
+		if i > 60 then
+			flo, fhi = math.min(flo, world.cam.fov), math.max(fhi, world.cam.fov)
+			step_max = math.max(step_max, math.abs((world.cam.roll or 0) - prev_roll))
+		end
+		prev_roll = world.cam.roll or 0
+	end
+	check(fhi - flo < 0.3, string.format("the lens holds steady when the game skips frames (%.2f deg of FOV wobble)", fhi - flo))
+	check(step_max < 0.05, string.format("the speed rumble moves smoothly from tick to tick (largest roll step %.3f deg)", step_max))
+	check(world.blur == 0 and world.blur_calls > 0, "motion blur stays cleared with the default settings")
+	Config.set("nos_blur", true)
+
+	world.nitro = true
+	local peak_fov, peak_d = 0, 0
+	for _ = 1, 40 do
+		world.car.y += 55 / 60
+		tick()
+		peak_fov, peak_d = math.max(peak_fov, world.cam.fov), math.max(peak_d, behind())
+	end
+	local wind_n, streak_n = Fx.counts()
+	check(wind_n >= 20 and streak_n >= 5, string.format("nitro draws wind and white speed lines (%d wind, %d streaks)", wind_n, streak_n))
+	check(world.blur > 0.5, string.format("nitro turns the motion blur up (%.2f)", world.blur))
+	check(draws.glow_rects == 0, string.format("nitro draws no color grade (%d strips)", draws.glow_rects))
+	check(draws.glow_lines == 0, string.format("nitro speed lines have no colored glow (%d)", draws.glow_lines))
+	check(draws.white_lines >= 5, string.format("nitro speed lines stay white (%d)", draws.white_lines))
+	local nan_before = draws.nan
+	drive(55, 2)
+	check(draws.nan == nan_before, "the speed lines draw no broken coordinates")
+	drive(55, 120)
+	local held_fov, held_d = world.cam.fov, behind()
+	check(held_fov > fast_fov + 8, string.format("the lens stays wide while nitro fires (%.1f deg)", held_fov))
+	check(peak_fov > held_fov + 1, string.format("the FOV punch overshoots, then settles (%.1f peak, %.1f held)", peak_fov, held_fov))
+	check(peak_d > fast_d + 0.8 and held_d > fast_d + 0.2 and held_d < peak_d, string.format("the camera kicks back, then holds a little back (%.1f -> %.1f -> %.1f m)", fast_d, peak_d, held_d))
+	world.nitro = false
+	drive(55, 240)
+	wind_n, streak_n = Fx.counts()
+	check(math.abs(world.cam.fov - fast_fov) < 0.5 and wind_n == 0 and streak_n == 0, string.format("it all fades once nitro ends (%.1f deg, %d wind)", world.cam.fov, wind_n))
+	Config.reset("nos_blur")
+	drive(55, 10)
+	check(world.blur == 0, "switching motion blur off clears it from the camera")
+
+	world.nitro = true
+	drive(55, 30)
+	world.driveby = true
+	drive(55, 60)
+	wind_n, streak_n = Fx.counts()
+	check(not world.cam.rendering and wind_n == 0 and streak_n == 0, "the drawn effects vanish while the game has the screen")
+	world.driveby = false
+	world.nitro = false
+	drive(55, 240)
+
+	world.vtype = "boat"
+	world.boat = true
+	world.veh_handle = "BOAT_HANDLE_0003"
+	world.nitro = true
+	drive(55, 120)
+	wind_n, streak_n = Fx.counts()
+	check(math.abs(world.cam.fov - base_fov) < 0.5 and streak_n == 0 and wind_n == 0, string.format("boats get no speed effects (%.1f deg)", world.cam.fov))
+	world.nitro = false
+	world.vtype = "car"
+	world.boat = false
+	world.veh_handle = "VEH_HANDLE_00001"
+	drive(5, 120)
+
+	-- Ordinary cornering at speed: the car goes where it points, so it is not a drift.
+	local Dynamics = require("vicecam_dynamics")
+	local heading, worst = 0, 0
+	for _ = 1, 150 do
+		heading += math.rad(45) / 60
+		world.fwd.x, world.fwd.y = -math.sin(heading), math.cos(heading)
+		world.car.x += world.fwd.x * 25 / 60
+		world.car.y += world.fwd.y * 25 / 60
+		tick()
+		worst = math.max(worst, Dynamics.state().drift_k)
+	end
+	check(worst < 0.1, string.format("a fast corner is not taken for a drift (drift %.0f%%)", worst * 100))
+	world.fwd.x, world.fwd.y = 0, 1
+	drive(5, 180)
+
+	-- Drifting: the car points 30 degrees left of where it travels (straight north).
+	local a = math.rad(30)
+	world.fwd.x, world.fwd.y = -math.sin(a), math.cos(a)
+	drive(25, 240)
+	local drift_yaw = world.cam.yaw
+	check(drift_yaw > 8 and drift_yaw < 24, string.format("the drift cam leans toward the travel direction (camera %.1f deg, car 30, travel 0)", drift_yaw))
+	Config.set("drift_enabled", false)
+	drive(25, 240)
+	check(math.abs(world.cam.yaw - 30) < 2, string.format("with the drift cam off it follows the nose (%.1f deg)", world.cam.yaw))
+	Config.reset("drift_enabled")
+	world.fwd.x, world.fwd.y = 0, 1
+	drive(5, 180)
+
+	-- A continuous 360: the nose spins, the car keeps travelling north. The camera should stay
+	-- with the path so the picture does not hitch after the nose.
+	Presets.apply("b:low_tight")
+	tick(90)
+	local heading = 0.0
+	local cam_step_max, travel_err_max = 0.0, 0.0
+	local prev_cam = world.cam.yaw
+	for i = 1, 120 do
+		heading += 360 / 60
+		world.fwd.x, world.fwd.y = -math.sin(math.rad(heading)), math.cos(math.rad(heading))
+		world.car.y += 20 / 60
+		tick()
+		if i > 30 then
+			local step = math.abs(((world.cam.yaw - prev_cam + 180) % 360) - 180)
+			cam_step_max = math.max(cam_step_max, step)
+			travel_err_max = math.max(travel_err_max, math.abs(((world.cam.yaw - 0 + 180) % 360) - 180))
+		end
+		prev_cam = world.cam.yaw
+	end
+	check(cam_step_max < 4, string.format("a continuous 360 does not hitch the camera after the nose (%.1f deg a tick)", cam_step_max))
+	check(travel_err_max < 25, string.format("and the camera stays with the path (%.1f deg off)", travel_err_max))
+	world.fwd.x, world.fwd.y = 0, 1
+	drive(8, 180)
+	check(math.abs(((world.cam.yaw - 0 + 180) % 360) - 180) < 8, string.format("after the 360 the camera comes back behind the car (%.1f deg)", world.cam.yaw))
+
+	Presets.apply("b:cinematic")
+	check(Config.get("fx_strength") == 1.5 and Config.get("drift_freedom") == 0.85, "Cinematic chase carries the strongest effects")
+	world.nitro = true
+	drive(55, 60)
+	local cine_wind, cine_streaks = Fx.counts()
+	check(cine_wind >= 20 and cine_streaks >= 5, string.format("so nitro still hits there (%d wind, %d streaks)", cine_wind, cine_streaks))
+	world.nitro = false
+	drive(5, 240)
+	world.storage["camera_presets"] = { { id = 1, name = "Old", values = { cam_distance = 6 } } }
+	Presets.load()
+	local old = Presets.list()[9]
+	check(old.name == "Old" and old.values.fx_strength == 0.7 and old.values.drift_freedom == 0.5, "custom presets from 1.0 load with the default effect levels")
+	world.storage["camera_presets"] = {}
+	Presets.load()
+	Presets.reset_to_default()
+	tick(120)
+
+	print("-- camera stays free")
+	check(not world.cam.attached and world.attach_calls == 0, "the driving camera stays detached from the car")
+	check(behind() > 7, string.format("and it stays behind the car (%.1f m)", behind()))
 
 	print("-- leave vehicle")
 	world.in_vehicle = false

@@ -21,9 +21,10 @@ ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car drivi
 
 - **Place it anywhere.** Slide the camera from 10 ft behind you out to 66 ft, and up to 30 ft high. Pitch, field of view and how tightly it follows are live sliders, and every change glides into place.
 - **Presets.** Eight built-in looks to start from, including two **Rider** views for motorcycles, plus ten slots for your own. Switch while you drive. The preset you used last is the one you get next time you play.
-- **Look around.** Swing the camera around the car with the mouse or right stick. Let go and it drifts back behind you, like the vanilla camera.
-- **Reverse flip.** Back up and the camera glides around to the front.
-- **Any seat, any ride.** Driver or passenger, car or yacht. Big vehicles get framed from outside, and the camera slides in front of walls and low ceilings so it never ends up inside them.
+- **Look around.** Swing the camera around the car with the mouse or right stick. Let go and it drifts back behind you, like the vanilla camera. Hills lift and drop the camera with the road. A climb dips for a moment, then the camera rises so you can see over the crest.
+- **Reverse flip.** Back up and the camera glides around to the front. Press gas and it comes back behind you quickly.
+- **Any seat, any ride.** Driver or passenger, car or yacht. Big vehicles get framed from outside, and the camera slides in front of walls and low ceilings so it never ends up inside them. Traffic you weave past doesn't knock it around.
+- **Steady while you drive.** The camera stays in the world behind the car, so the picture stays clean at speed, in drifts and in hard corners.
 
 ### Turn arrows that live in the street
 
@@ -35,10 +36,19 @@ ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car drivi
 
 ![Light blue waypoint arrows under an overpass](docs/screenshots/2.JPG)
 
+### Feel the speed
+
+- **Speed you can see.** The lens opens up as you go faster, with a light rumble at top speed.
+- **Nitro hits like the movies.** Fire it and the lens punches wide, overshoots, then settles. The camera kicks back as the car pulls away, the picture shakes, and streaks of wind rush past you in 3D. White speed lines race outward around the car.
+- **Drift cam.** Throw the car sideways and the camera follows where you're going, so you watch the whole slide from the side. Let go and it eases back behind you. Spin a 360 and the camera stays with the path, so the car turns in the shot.
+- **Your call.** Every effect has its own switch, and one strength slider sets the whole package. Each preset brings its own level. **Cinematic chase** goes all in, and the drone views stay calm.
+- **Burnout cam.** On Street chase, Low and tight, or Cinematic chase, hold gas and brake together for half a second. The camera drops low beside the rear tires so you see the smoke, then eases back when you let go.
+
 ### It knows when to step aside
 
 - **Drive-bys.** Aim out the window and the camera eases into the game's own drive-by view. Stop shooting and ViceCam slides back in.
 - **Phone.** Pull out your phone and the game's phone view takes over. Put it away and you're back in your shot.
+- **Quick Navigation.** Hold D-pad Down and the game camera comes back, so you can look at markers and set a destination. The cinematic camera hands off the same way.
 - **Focus mode.** Dead Eye leaves your shot exactly as it is. It won't cut into a drive-by either.
 
 ### Drunk cam
@@ -50,6 +60,8 @@ For the GTA IV crowd. Turn it on and the camera sways and tilts like you had one
 - A clean in-game menu on **Page Up**, styled to match VISE Menu, with a short tip on every row.
 - The same settings inside **VISE Menu**, under **Extensions & Custom Menus**.
 - Feet or meters, custom colors and rebindable keys for keyboard, mouse or controller. Everything saves on its own.
+- **Save settings** pins your whole setup. Every time the game starts, ViceCam comes up exactly like that.
+- Full controller support in the menu: D-pad or either stick.
 
 
 ---
@@ -80,14 +92,26 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target "D:\VODKA\scripts
 | ViceCam on or off (in a vehicle) | **Page Down** | |
 | Open or close the menu | **Page Up** | |
 | Look around | Mouse | Right stick |
-| Move through the menu | Up / Down | D-pad up / down |
-| Change a value | Left / Right | D-pad left / right |
+| Move through the menu | Up / Down | D-pad, left stick or right stick up / down |
+| Change a value | Left / Right | D-pad, left stick or right stick left / right |
 | Select or open | Enter | A |
 | Back | Backspace | B |
 
 Page Down, Page Up and the aim key can all be changed under **Hotkeys**. Any keyboard key, mouse button or controller button works.
 
+Hold a stick to keep scrolling, and push it all the way to go faster. While the menu is open, the arrows, D-pad and sticks drive the menu and stay out of the game. Gas and brake still work.
+
 Prefer it on all the time? Set **Camera > Mode** to **Auto** and ViceCam turns on every time you get in a vehicle.
+
+### Save your setup
+
+ViceCam remembers every change on its own. But when the game starts, it puts your last preset back, so tweaks you never saved into a preset get dropped. To keep one exact setup, open the Page Up menu and choose **Save settings**. Every setting, colors and keys included, plus the preset you're on, gets saved. From then on, every game start or mod restart loads exactly that.
+
+- **Load saved settings on start** switches that on or off. Off, ViceCam starts where you left off.
+- **Load saved settings now** takes you back to your save at any time.
+- **Delete saved settings** forgets it.
+
+The same options are in VISE Menu under **ViceCam: Saved settings**.
 
 ---
 
@@ -95,16 +119,18 @@ Prefer it on all the time? Set **Camera > Mode** to **Auto** and ViceCam turns o
 
 Pick one under **Camera > Presets**, then tweak it until it feels right.
 
-| Preset | The feel | Distance | Height | FOV |
-| --- | --- | --- | --- | --- |
-| **Coil V15** (default) | The signature drone view, high and smooth | 30 ft | 18 ft | 62 |
-| Street chase | Tight behind the car, wide lens, lots of speed | 13 ft | 6 ft | 80 |
-| **Rider close** | For motorcycles. Right over the helmet, the rider fills the frame | 10 ft | 5 ft | 60 |
-| **Rider far** | For motorcycles. A step back, so you see the bike lean and the road ahead | 18 ft | 7 ft | 60 |
-| Cinematic chase | Low and calm, like a film crew car | 20 ft | 8 ft | 55 |
-| High drone | Big overview for busy streets | 39 ft | 30 ft | 70 |
-| Arcade racer | Classic racing game framing | 23 ft | 10 ft | 80 |
-| Low and tight | Right on the bumper, snappy follow | 15 ft | 5 ft | 75 |
+| Preset | The feel | Distance | Height | FOV | Effects |
+| --- | --- | --- | --- | --- | --- |
+| **Coil V15** (default) | The signature drone view, high and smooth | 30 ft | 18 ft | 62 | 0.7x |
+| Street chase | Tight behind the car, wide lens, lots of speed, and the burnout tire shot | 13 ft | 6 ft | 80 | 1.0x |
+| **Rider close** | For motorcycles. Right over the helmet, the rider fills the frame | 10 ft | 5 ft | 60 | 1.0x |
+| **Rider far** | For motorcycles. A step back, so you see the bike lean and the road ahead | 18 ft | 7 ft | 60 | 1.0x |
+| **Cinematic chase** | Low and long-lensed with a lazy follow. The full nitro show, the loosest drift cam, and the burnout tire shot | 25 ft | 6 ft | 50 | 1.5x |
+| High drone | Big overview for busy streets | 39 ft | 30 ft | 70 | 0.5x |
+| Arcade racer | Classic racing game framing | 23 ft | 10 ft | 80 | 1.2x |
+| Low and tight | Right on the bumper, snappy follow, and the burnout tire shot | 15 ft | 5 ft | 75 | 1.0x |
+
+Presets also save **Effects strength** and **Drift freedom**, so each look keeps its own feel at speed.
 
 **Make your own.** Set things up the way you like, then choose **Save as new preset**. You get up to ten. **Save to** updates the one you're on, and **Delete** removes it. If you change something after loading a preset, the menu marks it "(modified)" so you know to save.
 
@@ -146,6 +172,28 @@ Everything is in the Page Up menu, and nearly everything is in VISE Menu too. Di
 </details>
 
 <details>
+<summary><b>Effects</b></summary>
+
+| Setting | Default | Range | What it does |
+| --- | --- | --- | --- |
+| Effects strength | 0.7x | 0 to 2.0x | One slider for every speed and nitro effect. Saved with presets |
+| Speed FOV | +6 deg | Off to +15 deg | How much wider the lens gets at high speed |
+| Speed rumble | On | On / Off | A light, fast rumble at top speed |
+| Nitro effects | On | On / Off | Everything below, while nitro fires |
+| FOV punch | +14 deg | Off to +25 deg | How far the lens widens on nitro. It overshoots, then settles |
+| Camera kick | On | On / Off | The camera drops back and down as the car pulls away |
+| Rumble | On | On / Off | A strong shake while boosting |
+| Motion blur | Off | On / Off | Builds with speed and peaks on nitro. Off by default, since on some setups it makes the car flicker |
+| Edge streaks | On | On / Off | White speed lines racing off the screen edges |
+| 3D wind streaks | On | On / Off | Wind streaks in the world, rushing past the car |
+| Drift cam | On | On / Off | Follows the slide so you see the side of the car |
+| Drift freedom | 50% | 0 to 100% | How much of the slide shows. Saved with presets |
+
+None of it applies on boats, and the drift cam is for cars, bikes and quads.
+
+</details>
+
+<details>
 <summary><b>Arrows</b></summary>
 
 | Setting | Default | Range | What it does |
@@ -182,7 +230,7 @@ Color presets: Barbie Pink, Light Blue, Coil Blue, White, Cyan, Lime, Orange, Re
 
 </details>
 
-**In VISE Menu,** press **F4** or **Insert**, then open **Extensions & Custom Menus**. You'll find **ViceCam: Camera**, **ViceCam: Arrows** and **ViceCam: Combat & Keys**. Number settings appear as **-** and **+** rows. Changing a key opens the ViceCam menu for you.
+**In VISE Menu,** press **F4** or **Insert**, then open **Extensions & Custom Menus**. You'll find **ViceCam: Camera**, **ViceCam: Effects**, **ViceCam: Arrows**, **ViceCam: Combat & Keys** and **ViceCam: Saved settings**. Number settings appear as **-** and **+** rows. Changing a key opens the ViceCam menu for you.
 
 
 ---
@@ -201,8 +249,17 @@ Check that **Arrows > Hide behind objects** is on. If they still do, take a scre
 **The camera sways like crazy.**
 That's the **Drunk cam**. Turn it off under **Camera**, or bring the intensity down.
 
+**Nitro does nothing to the camera.**
+Check **Effects > Nitro effects** and make sure **Effects strength** isn't at 0. Then open **Debug** while you boost. The **Motion** row should say "nitro on". If it stays off, take a screenshot of that page and include it in your report.
+
+**The car flickers or looks blocky at speed.**
+Turn off **Effects > Motion blur**. It's off by default for this reason.
+
+**The effects are too much (or not enough).**
+Move **Effects > Effects strength**. It scales everything at once, and saving the preset keeps it.
+
 **Pressing arrow keys in the menu also does things in the game.**
-That's expected for now. The game reads those keys too.
+Open the menu and try the arrows and the D-pad. Those presses belong in the menu now. If the phone, headlights or markers still open, say which key did it.
 
 **Something else looks wrong.**
 Open **Page Up > Debug**, take a screenshot and include it with your report. It shows exactly what ViceCam sees at that moment.

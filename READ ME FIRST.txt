@@ -1,5 +1,5 @@
-ViceCam 1.0.0
-Full control of your car camera in GTA VI, plus 3D turn arrows on your GPS route.
+ViceCam 1.1.0
+Full control of your car camera in GTA VI, plus 3D turn arrows on your GPS route. Speed, nitro and drift now show in the camera.
 
 NEEDS
   VODKA 0.7.x with VISE 0.7.0 or newer, GTA VI 1.0.2.1, story mode.

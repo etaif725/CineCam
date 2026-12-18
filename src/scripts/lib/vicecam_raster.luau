@@ -139,6 +139,10 @@ function Raster.set_viewport(w: number, h: number)
 	end
 end
 
+function Raster.viewport(): (number, number)
+	return vw, vh
+end
+
 function Raster.begin_frame()
 	back_n = 0
 	spans = 0
@@ -268,6 +272,22 @@ end
 
 function Raster.camera()
 	return cam
+end
+
+-- Normalized (0..1) screen position of a world point with the locked convention, or nil when
+-- it is behind the camera or the camera is unknown.
+function Raster.project(px: number, py: number, pz: number): (number?, number?)
+	if not cam.ok then
+		return nil, nil
+	end
+	local dx, dy, dz = px - cam.x, py - cam.y, pz - cam.z
+	local d = dx * cam.fx + dy * cam.fy + dz * cam.fz
+	if d < NEAR then
+		return nil, nil
+	end
+	local x = dx * cam.rx + dy * cam.ry + dz * cam.rz
+	local y = dx * cam.ux + dy * cam.uy + dz * cam.uz
+	return 0.5 + 0.5 * x / (d * cam.tx), 0.5 - 0.5 * y / (d * cam.ty)
 end
 
 -- View-space depth of a world point (metres in front of the camera).

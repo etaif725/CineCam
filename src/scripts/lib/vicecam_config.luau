@@ -43,6 +43,23 @@ local SCHEMA = {
 	{ key = "drunk_enabled", kind = "bool", default = false },
 	{ key = "drunk_intensity", kind = "number", default = 1.0, min = 0.1, max = 2.0 },
 	{ key = "drunk_speed", kind = "number", default = 1.0, min = 0.3, max = 2.0 },
+	-- Speed, nitro and drift effects. fx_strength and drift_freedom are part of camera presets.
+	{ key = "fx_strength", kind = "number", default = 0.7, min = 0.0, max = 2.0 },
+	{ key = "speed_fov", kind = "number", default = 6.0, min = 0.0, max = 15.0 },
+	{ key = "speed_rumble", kind = "bool", default = true },
+	{ key = "nos_enabled", kind = "bool", default = true },
+	{ key = "nos_fov", kind = "number", default = 14.0, min = 0.0, max = 25.0 },
+	{ key = "nos_kick", kind = "bool", default = true },
+	{ key = "nos_rumble", kind = "bool", default = true },
+	-- Off by default: the camera blur native is not fully verified on 1.0.2.1 and can make the car
+	-- render in blocky flickers.
+	{ key = "nos_blur", kind = "bool", default = false },
+	{ key = "nos_streaks", kind = "bool", default = true },
+	{ key = "nos_wind", kind = "bool", default = true },
+	{ key = "nos_tint", kind = "bool", default = true },
+	{ key = "nos_palette", kind = "enum", default = "street", options = { "street", "ice" } },
+	{ key = "drift_enabled", kind = "bool", default = true },
+	{ key = "drift_freedom", kind = "number", default = 0.5, min = 0.0, max = 1.0 },
 
 	{ key = "arrows_enabled", kind = "bool", default = true },
 	{ key = "mission_color", kind = "color", default = "#FF69B4" },
@@ -66,7 +83,13 @@ local SCHEMA = {
 
 	{ key = "menu_key", kind = "bind", default = { kind = "key", code = VK_PRIOR } },
 	{ key = "cam_key", kind = "bind", default = { kind = "key", code = VK_NEXT } },
+
+	-- Saved settings: whether the saved snapshot is loaded every time ViceCam starts.
+	{ key = "profile_autoload", kind = "bool", default = true },
 }
+
+-- Settings that are about the saved snapshot itself, so they are never part of it.
+local NOT_IN_SNAPSHOT = { profile_autoload = true }
 
 local by_key = {}
 for _, entry in SCHEMA do
@@ -255,6 +278,37 @@ function Config.reset_all()
 	end
 end
 
+-- A copy of every setting (for the saved snapshot).
+function Config.snapshot(): { [string]: any }
+	local out = {}
+	for _, entry in SCHEMA do
+		if not NOT_IN_SNAPSHOT[entry.key] then
+			local v = values[entry.key]
+			out[entry.key] = if entry.kind == "bind" then copy_bind(v) else v
+		end
+	end
+	return out
+end
+
+-- Applies a snapshot. Unknown keys and bad values are skipped, missing ones keep their value.
+-- Returns how many settings were applied.
+function Config.apply_snapshot(snap: any): number
+	if type(snap) ~= "table" then
+		return 0
+	end
+	local n = 0
+	for _, entry in SCHEMA do
+		if not NOT_IN_SNAPSHOT[entry.key] and snap[entry.key] ~= nil then
+			local clean = sanitize(entry, snap[entry.key])
+			if clean ~= nil then
+				Config.set(entry.key, clean)
+				n += 1
+			end
+		end
+	end
+	return n
+end
+
 -- Writes changed keys once they have been quiet for SAVE_DELAY seconds (sliders held down
 -- would otherwise rewrite the file every tick).
 function Config.flush(dt: number, force: boolean?)
@@ -294,6 +348,10 @@ local STEPS = {
 	return_delay = { step = 0.1, fmt = "%.1f s" },
 	drunk_intensity = { step = 0.1, fmt = "%.1fx" },
 	drunk_speed = { step = 0.1, fmt = "%.1fx" },
+	fx_strength = { step = 0.1, fmt = "%.1fx" },
+	speed_fov = { step = 1, fmt = "+%.0f deg", zero_off = true },
+	nos_fov = { step = 1, fmt = "+%.0f deg", zero_off = true },
+	drift_freedom = { step = 0.05, percent = true },
 }
 
 local function imperial(): boolean
@@ -325,6 +383,9 @@ function Config.format(key: string): string
 	end
 	if step.percent then
 		return string.format("%d%%", math.floor(v * 100 + 0.5))
+	end
+	if step.zero_off and v <= 0 then
+		return "Off"
 	end
 	return string.format(step.fmt, v :: number)
 end

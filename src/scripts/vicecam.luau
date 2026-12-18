@@ -18,6 +18,9 @@ local Arrows = require("vicecam_arrows")
 local Menu = require("vicecam_menu")
 local ViseMenu = require("vicecam_vise_menu")
 local Presets = require("vicecam_presets")
+local Dynamics = require("vicecam_dynamics")
+local Fx = require("vicecam_fx")
+local Profile = require("vicecam_profile")
 
 local IN_VEHICLE_TRUST_SECONDS = 3.0
 
@@ -33,7 +36,7 @@ if type(hot) == "table" then
 	was_in_vehicle = hot.was_in_vehicle == true
 	Presets.load() -- a script edit: keep the look on screen, unsaved changes included
 else
-	Presets.startup() -- a fresh start: come up with the preset last loaded or saved
+	Profile.startup() -- a fresh start: the saved settings, or the preset last loaded or saved
 end
 vise.hot.keep(function()
 	return { camera = Camera.export(), was_in_vehicle = was_in_vehicle }
@@ -49,10 +52,17 @@ local ctx = {
 	pz = 0.0,
 	fx = 0.0,
 	fy = 1.0,
+	fz = 0.0, -- vehicle nose up or down, so the camera can follow a hill
 	clock = 0.0,
 	boat = false, -- boats and jet skis: no reverse flip (they bob and drift backwards)
 	phone = false, -- the phone is out: the game's own first-person phone view takes over
 	focus = false, -- focus mode / Dead Eye: ViceCam leaves the camera exactly as it is
+	nitro = false, -- nitro is firing on the vehicle
+	menu = false, -- the ViceCam menu is open: the right stick navigates it instead of looking around
+	nav = false, -- Quick Navigation or the cinematic camera has the view
+	gas = false, -- throttle held
+	brake = false, -- brake or reverse held
+	burnout = false, -- Street chase, Low and tight, or Cinematic chase is active
 }
 
 -- PED::IS_PED_IN_ANY_VEHICLE takes three flags on 1.0.2.1 ("h,b,b,b->b"). All false asks for
@@ -68,6 +78,55 @@ end
 local function native_true(name: string, sig: string, ...): boolean
 	local ok, v = native(name, sig, ...)
 	return ok and v == true
+end
+
+-- GTA VI control hashes seen in the game's own scripts on 1.0.2.1.
+local INPUT_VEH_ACCELERATE = 0x5B9FD4E2
+local INPUT_VEH_BRAKE = 0x6E1F639B
+
+local function control_held(hash: number): boolean
+	for _, pad in { 0, 2 } do
+		local ok, value = native("PAD::GET_CONTROL_NORMAL", "i32,u32->f32", pad, hash)
+		if ok and type(value) == "number" and value >= 0.5 then
+			return true
+		end
+		if native_true("PAD::IS_CONTROL_PRESSED", "i32,u32->b", pad, hash) then
+			return true
+		end
+	end
+	return false
+end
+
+local function axis_held(name: string): boolean
+	local ok, value = pcall(vise.input.pad_axis, name)
+	return ok and type(value) == "number" and value >= 0.5
+end
+
+-- Quick Navigation opens after D-pad Down is held. A tap only flashes the HUD, so the handoff
+-- waits until the hold is long enough to be the marker screen.
+local NAV_HOLD = 0.28
+local nav_held = 0.0
+
+local function cinematic_on(): boolean
+	return native_true("CAMERA::IS_CINEMATIC_CAM_RENDERING", "->b")
+end
+
+local function nav_active(dt: number, menu_open: boolean): boolean
+	if cinematic_on() then
+		nav_held = 0
+		return true
+	end
+	if menu_open or not ctx.in_vehicle then
+		nav_held = 0
+		return false
+	end
+	local ok, down = pcall(vise.input.pad_is_down, "DPAD_DOWN")
+	if ok and down == true then
+		nav_held += dt
+	else
+		nav_held = 0
+	end
+	return nav_held >= NAV_HOLD
 end
 
 -- Phone out (signatures verified on 1.0.2.1): the VISE phone bridge reports the phone screen,
@@ -100,6 +159,12 @@ local function read_context(dt: number)
 	ctx.phone = false
 	ctx.focus = false
 	ctx.boat = false
+	ctx.nitro = false
+	ctx.fz = 0
+	ctx.nav = false
+	ctx.gas = false
+	ctx.brake = false
+	ctx.burnout = false
 
 	local ok_ped, ped = native("PLAYER::PLAYER_PED_ID", "->h")
 	if not ok_ped or not vise.native.handle_valid(ped) then
@@ -140,22 +205,27 @@ local function read_context(dt: number)
 	end
 
 	local ok_pos, x, y, z = native("ENTITY::GET_ENTITY_COORDS", "h,b->v3", veh, true)
-	local ok_fwd, fx, fy = native("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", veh)
+	local ok_fwd, fx, fy, fz = native("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", veh)
 	if not ok_pos or not ok_fwd or type(x) ~= "number" or type(fx) ~= "number" then
 		return
 	end
 	ctx.veh = veh
 	ctx.px, ctx.py, ctx.pz = x, y, z
 	ctx.fx, ctx.fy = fx, fy
+	ctx.fz = if type(fz) == "number" and fz - fz == 0 then fz else 0
 	ctx.in_vehicle = true
 	ctx.boat = native_true("PED::IS_PED_IN_ANY_BOAT", "h->b", ped) -- verified "h->b" on 1.0.2.1
 	ctx.phone = phone_out(ped)
 	ctx.focus = focus_active(ped)
+	ctx.nitro = native_true("VEHICLE::IS_NITROUS_ACTIVE", "h->b", veh)
+	ctx.gas = control_held(INPUT_VEH_ACCELERATE) or axis_held("RT")
+	ctx.brake = control_held(INPUT_VEH_BRAKE) or axis_held("LT")
 end
 
 local function restore_all()
 	Camera.shutdown()
 	Arrows.reset()
+	Fx.reset()
 	Raster.clear()
 	Menu.close()
 end
@@ -182,6 +252,9 @@ Menu.set_info("turn", Arrows.status)
 Menu.set_info("occlusion", Arrows.occlusion_status)
 Menu.set_info("projection", Raster.status)
 Menu.set_info("raster", Raster.span_status)
+Menu.set_info("motion", Dynamics.status)
+Menu.set_info("profile", Profile.status)
+Menu.set_info("fx", Fx.status)
 Menu.set_info("vise_menu", ViseMenu.status)
 
 local function toggle_view()
@@ -208,7 +281,10 @@ else
 	vise.log("vicecam: ready (Page Up menu, Page Down camera)")
 end
 
-vise.on_tick(function(dt: number)
+local last_tick_error = ""
+local last_hud_error = ""
+
+local function tick(dt: number)
 	if not vise.native.available() then
 		return
 	end
@@ -228,6 +304,7 @@ vise.on_tick(function(dt: number)
 	elseif not ctx.in_vehicle and was_in_vehicle then
 		Camera.set_desired(false)
 		Arrows.reset()
+		Fx.reset()
 	end
 	was_in_vehicle = ctx.in_vehicle
 
@@ -237,27 +314,61 @@ vise.on_tick(function(dt: number)
 		toggle_view()
 	end
 
-	local suspended, ease_ms, arrow_factor = Combat.tick(dt, ctx, cfg)
+	ctx.menu = Menu.is_open()
+	ctx.nav = nav_active(dt, ctx.menu)
+	local preset = Presets.active_key()
+	ctx.burnout = preset == "b:street_chase" or preset == "b:low_tight" or preset == "b:cinematic"
+	local suspended, ease_ms, arrow_factor, view_factor = Combat.tick(dt, ctx, cfg)
 	Camera.tick(dt, ctx, cfg, suspended, ease_ms)
 	Route.tick(dt, ctx, cfg)
 
 	Raster.begin_frame()
+	local settled = false
 	if ctx.in_vehicle then
 		Raster.calibrate(ctx.px, ctx.py, ctx.pz + 1.0, clock)
-		local settled, x, y, z, pitch, yaw, fov, roll = Camera.settled_pose()
+		local ok_pose, x, y, z, pitch, yaw, fov, roll = Camera.settled_pose()
+		settled = ok_pose
 		if settled then
 			Raster.override_pose(x, y, z, pitch, yaw, fov, roll)
 		end
 	end
+	Fx.build(dt, ctx, cfg, if settled then view_factor else 0)
 	Arrows.build(dt, ctx, cfg, Route.current(), arrow_factor)
 	Raster.end_frame(dt)
 
 	Config.flush(dt)
+end
+
+vise.on_tick(function(dt: number)
+	local ok, err = pcall(tick, dt)
+	if not ok then
+		local text = tostring(err)
+		if text ~= last_tick_error then
+			last_tick_error = text
+			vise.log("vicecam: tick failed: " .. text)
+		end
+	end
 end)
+
+local function hud_draw(name: string, fn, w: number, h: number)
+	local ok, err = pcall(fn, w, h)
+	if not ok then
+		local text = name .. ": " .. tostring(err)
+		if text ~= last_hud_error then
+			last_hud_error = text
+			vise.log("vicecam: hud failed: " .. text)
+		end
+	end
+end
 
 vise.ui.on_hud(function()
 	local w, h = vise.ui.viewport_size()
 	Raster.set_viewport(w, h)
-	Raster.draw()
-	Menu.draw()
+	hud_draw("arrows", function()
+		Raster.draw()
+	end, w, h)
+	hud_draw("streaks", Fx.draw_over, w, h)
+	hud_draw("menu", function()
+		Menu.draw()
+	end, w, h)
 end)

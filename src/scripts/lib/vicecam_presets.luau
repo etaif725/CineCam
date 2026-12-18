@@ -12,14 +12,26 @@ local Config = require("vicecam_config")
 
 local Presets = {}
 
-Presets.KEYS = { "cam_distance", "cam_height", "cam_pitch", "cam_fov", "cam_smoothing", "cam_reverse_flip", "cam_look" }
+Presets.KEYS = {
+	"cam_distance",
+	"cam_height",
+	"cam_pitch",
+	"cam_fov",
+	"cam_smoothing",
+	"cam_reverse_flip",
+	"cam_look",
+	"fx_strength",
+	"drift_freedom",
+}
 
 local MAX_USER = 10
 local MAX_NAME = 32
 local DEFAULT_KEY = "b:coil_v15"
 local FT_PER_M = 3.28084
 
-local function look(distance: number, height: number, pitch: number, fov: number, smoothing: number)
+-- fx: how strong the speed and nitro effects are. drift: how much of a slide the camera lets
+-- show (0 follows the nose, 1 follows the travel direction).
+local function look(distance: number, height: number, pitch: number, fov: number, smoothing: number, fx: number, drift: number)
 	return {
 		cam_distance = distance,
 		cam_height = height,
@@ -28,19 +40,22 @@ local function look(distance: number, height: number, pitch: number, fov: number
 		cam_smoothing = smoothing,
 		cam_reverse_flip = true,
 		cam_look = true,
+		fx_strength = fx,
+		drift_freedom = drift,
 	}
 end
 
 local BUILTIN = {
-	{ key = "b:coil_v15", name = "Coil V15", values = look(9.0, 5.5, -18, 62, 4.0) },
-	{ key = "b:street_chase", name = "Street chase", values = look(4.0, 6 / FT_PER_M, -13, 80, 4.0) },
+	{ key = "b:coil_v15", name = "Coil V15", values = look(9.0, 5.5, -18, 62, 4.0, 0.7, 0.5) },
+	{ key = "b:street_chase", name = "Street chase", values = look(4.0, 6 / FT_PER_M, -13, 80, 4.0, 1.0, 0.6) },
 	-- Motorcycles: just above the helmet with a narrow lens, so the rider fills the frame.
-	{ key = "b:rider_close", name = "Rider close", values = look(10 / FT_PER_M, 5 / FT_PER_M, -5, 60, 7.0) },
-	{ key = "b:rider_far", name = "Rider far", values = look(18 / FT_PER_M, 7 / FT_PER_M, -8, 60, 6.0) },
-	{ key = "b:cinematic", name = "Cinematic chase", values = look(6.0, 2.5, -8, 55, 3.0) },
-	{ key = "b:high_drone", name = "High drone", values = look(12.0, 30 / FT_PER_M, -32, 70, 4.0) },
-	{ key = "b:arcade", name = "Arcade racer", values = look(7.0, 3.0, -12, 80, 6.0) },
-	{ key = "b:low_tight", name = "Low and tight", values = look(4.5, 1.5, -4, 75, 8.0) },
+	{ key = "b:rider_close", name = "Rider close", values = look(10 / FT_PER_M, 5 / FT_PER_M, -5, 60, 7.0, 1.0, 0.3) },
+	{ key = "b:rider_far", name = "Rider far", values = look(18 / FT_PER_M, 7 / FT_PER_M, -8, 60, 6.0, 1.0, 0.3) },
+	-- Low, long lens, lazy follow: the showcase for the speed effects and the drift cam.
+	{ key = "b:cinematic", name = "Cinematic chase", values = look(7.5, 1.9, -6, 50, 2.5, 1.5, 0.85) },
+	{ key = "b:high_drone", name = "High drone", values = look(12.0, 30 / FT_PER_M, -32, 70, 4.0, 0.5, 0.4) },
+	{ key = "b:arcade", name = "Arcade racer", values = look(7.0, 3.0, -12, 80, 6.0, 1.2, 0.7) },
+	{ key = "b:low_tight", name = "Low and tight", values = look(4.5, 1.5, -4, 75, 8.0, 1.0, 0.6) },
 }
 
 local user: { any } = {} -- { id, name, values }
@@ -297,6 +312,18 @@ function Presets.delete_active(): (boolean, string)
 	active = nil
 	persist()
 	return true, "Deleted " .. u.name
+end
+
+-- The active preset key (for the saved snapshot).
+function Presets.active_key(): string?
+	return active
+end
+
+-- Marks a preset active without touching the camera settings (the saved snapshot carries its
+-- own). Unknown keys clear the choice.
+function Presets.set_active(key: any)
+	active = if type(key) == "string" and find(key) ~= nil then key else nil
+	persist()
 end
 
 function Presets.reset_to_default()

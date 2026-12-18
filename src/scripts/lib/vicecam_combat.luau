@@ -7,6 +7,9 @@
 -- Focus mode (Dead Eye) holds whatever is happening: it raises the aim camera, but that alone
 -- leaves the ViceCam view as it is, and it never brings ViceCam back over a drive-by.
 --
+-- Quick Navigation (held D-pad Down) and the cinematic camera also take the view. Those need
+-- the game's own camera, so the player can look at markers and set a destination.
+--
 -- `level` is how much of the ViceCam view is showing (1 = all of it, 0 = the game's view). It
 -- moves at 1 / blend_seconds, so reversing mid-blend takes only the time already travelled.
 
@@ -21,6 +24,7 @@ local level = 1.0
 local last_hot = -math.huge
 local reason = ""
 local by_phone = false -- the current handoff is for the phone (it always hands off)
+local by_nav = false -- Quick Navigation or cinematic: the game camera has to be free
 
 local function smoothstep(t: number): number
 	t = math.clamp(t, 0, 1)
@@ -66,22 +70,29 @@ local function reset()
 	last_hot = -math.huge
 	reason = ""
 	by_phone = false
+	by_nav = false
 end
 
 -- Returns:
 --   suspended:    the ViceCam camera must not render (the game has the view)
 --   ease_ms:      ease time for a suspend change made this tick, or nil
 --   arrow_factor: 0..1 multiplier for arrow alpha
-function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number)
+--   view_factor:  0..1 how much of the ViceCam view is on screen (for the speed effects)
+function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number, number)
 	if not ctx.in_vehicle then
 		reset()
-		return false, nil, 1.0
+		return false, nil, 1.0, 1.0
 	end
 
 	local hot, why = false, ""
 	if ctx.phone then
 		hot, why = true, "phone"
 		by_phone = true
+		by_nav = false
+	elseif ctx.nav then
+		hot, why = true, "markers"
+		by_nav = true
+		by_phone = false
 	elseif ctx.focus then
 		-- Focus mode raises the aim camera by itself, so that alone changes nothing. But it
 		-- must not pull ViceCam back over a drive-by that is already on screen, and aiming on
@@ -95,6 +106,7 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number)
 		hot, why = detect_combat(ctx, cfg)
 		if hot then
 			by_phone = false
+			by_nav = false
 		end
 	end
 	if hot then
@@ -103,6 +115,7 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number)
 	end
 	if phase == "active" and not hot then
 		by_phone = false
+		by_nav = false
 	end
 
 	local calm = ctx.clock - last_hot >= cfg.return_delay
@@ -149,14 +162,15 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number)
 	end
 
 	local stepping_aside = phase == "out" or phase == "game"
-	local hands_off = by_phone or cfg.combat_handoff
+	local hands_off = by_phone or by_nav or cfg.combat_handoff
 	local suspended = hands_off and stepping_aside
-	local hide_arrows = by_phone or cfg.combat_hide_arrows
+	local hide_arrows = by_phone or by_nav or cfg.combat_hide_arrows
 	local arrow_factor = if hide_arrows then smoothstep(level) else 1.0
+	local view_factor = if hands_off then smoothstep(level) else 1.0
 	if not hands_off then
 		ease_ms = nil
 	end
-	return suspended, ease_ms, arrow_factor
+	return suspended, ease_ms, arrow_factor, view_factor
 end
 
 function Combat.status(): string

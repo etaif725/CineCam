@@ -6,6 +6,7 @@
 
 local Config = require("vicecam_config")
 local Presets = require("vicecam_presets")
+local Profile = require("vicecam_profile")
 
 local Menu = {}
 
@@ -50,12 +51,19 @@ local PAGES = {
 		title = "Main Menu",
 		items = {
 			{ kind = "page", label = "Camera", page = "camera", desc = "Where the camera sits and how it follows the car." },
+			{ kind = "page", label = "Effects", page = "effects", desc = "Speed, nitro and drift: lens punch, rumble, blur, streaks and the drift cam." },
 			{ kind = "page", label = "Arrows", page = "arrows", desc = "Turn chevrons: look, distance window and depth." },
 			{ kind = "page", label = "Colors", page = "colors", desc = "Mission and waypoint arrow colors, presets or custom RGB." },
 			{ kind = "page", label = "Combat", page = "combat", desc = "How the mod steps aside while you aim or shoot from a vehicle." },
 			{ kind = "page", label = "Hotkeys", page = "hotkeys", desc = "Rebind the menu and camera keys." },
 			{ kind = "page", label = "Debug", page = "debug", desc = "Live state of the camera, route, arrows and probes." },
 			{ kind = "enum", label = "Units", key = "units", names = { imperial = "Imperial (ft)", metric = "Metric (m)" }, desc = "Units used for every distance in the menus." },
+			{ kind = "header", label = "Saved settings" },
+			{ kind = "action", label = "Save settings", action = "profile_save", desc = "Save every ViceCam setting and the current preset. ViceCam starts with them every time." },
+			{ kind = "toggle", label = "Load saved settings on start", key = "profile_autoload", desc = "On: every game start or mod restart loads your saved settings. Off: ViceCam starts where you left off." },
+			{ kind = "action", label = "Load saved settings now", action = "profile_load", desc = "Go back to your saved settings, dropping any changes since." },
+			{ kind = "action", label = "Delete saved settings", action = "profile_clear", desc = "Forget the saved settings. ViceCam starts where you left off." },
+			{ kind = "info", label = "Saved", info = "profile" },
 			{ kind = "action", label = "Close", action = "close", desc = "Close the ViceCam menu." },
 		},
 	},
@@ -92,12 +100,32 @@ local PAGES = {
 			{ kind = "number", label = "Smoothing", key = "cam_smoothing", desc = "How quickly the camera swings around with the car. Higher is snappier." },
 			{ kind = "toggle", label = "Reverse flip", key = "cam_reverse_flip", desc = "Swing the camera to the front of the car while reversing." },
 			{ kind = "toggle", label = "Camera collision", key = "cam_collision", desc = "Keep the camera out of walls, hulls and low ceilings by pulling it in front of anything in the way." },
-			{ kind = "toggle", label = "Look around", key = "cam_look", desc = "Mouse or right stick swings the camera around the car, like dragging the V15 view. It recentres on its own." },
+			{ kind = "toggle", label = "Look around", key = "cam_look", desc = "Mouse or right stick swings the camera around the car. Height stays with the road. It recentres on its own." },
 			{ kind = "header", label = "Drunk cam" },
 			{ kind = "toggle", label = "Drunk cam", key = "drunk_enabled", desc = "A woozy GTA IV style sway for cars and bikes. Other vehicles stay steady." },
 			{ kind = "number", label = "Intensity", key = "drunk_intensity", desc = "How far the camera sways and tilts." },
 			{ kind = "number", label = "Sway speed", key = "drunk_speed", desc = "How fast the sway drifts." },
 			{ kind = "action", label = "Reset camera to Coil V15", action = "preset_default", desc = "Load the Coil V15 preset, the default look. Your custom presets stay." },
+		},
+	},
+	effects = {
+		title = "Effects",
+		items = {
+			{ kind = "number", label = "Effects strength", key = "fx_strength", desc = "How strong every speed and nitro effect is. Saved with camera presets." },
+			{ kind = "header", label = "Speed" },
+			{ kind = "number", label = "Speed FOV", key = "speed_fov", desc = "How much wider the lens gets at high speed." },
+			{ kind = "toggle", label = "Speed rumble", key = "speed_rumble", desc = "A light, fast rumble at high speed." },
+			{ kind = "header", label = "Nitro" },
+			{ kind = "toggle", label = "Nitro effects", key = "nos_enabled", desc = "Everything below kicks in while nitro fires." },
+			{ kind = "number", label = "FOV punch", key = "nos_fov", desc = "How far the lens widens when nitro fires. It overshoots, then settles." },
+			{ kind = "toggle", label = "Camera kick", key = "nos_kick", desc = "The camera drops back and down, as if the car pulls away from it." },
+			{ kind = "toggle", label = "Rumble", key = "nos_rumble", desc = "A strong, fast shake while boosting." },
+			{ kind = "toggle", label = "Motion blur", key = "nos_blur", desc = "Blur that builds with speed and peaks on nitro. Turn it off if the car flickers or looks blocky." },
+			{ kind = "toggle", label = "Edge streaks", key = "nos_streaks", desc = "White speed lines racing past the edges of the screen." },
+			{ kind = "toggle", label = "3D wind streaks", key = "nos_wind", desc = "Streaks of wind in the world, rushing past the car." },
+			{ kind = "header", label = "Drift" },
+			{ kind = "toggle", label = "Drift cam", key = "drift_enabled", desc = "While you slide, the camera follows where the car travels, so you see its side." },
+			{ kind = "number", label = "Drift freedom", key = "drift_freedom", desc = "How much of the slide the camera lets show. Saved with camera presets." },
 		},
 	},
 	arrows = {
@@ -162,6 +190,8 @@ local PAGES = {
 		wide = true,
 		items = {
 			{ kind = "info", label = "Camera", info = "camera" },
+			{ kind = "info", label = "Motion", info = "motion" },
+			{ kind = "info", label = "Effects", info = "fx" },
 			{ kind = "info", label = "Combat", info = "combat" },
 			{ kind = "info", label = "Route", info = "route" },
 			{ kind = "info", label = "Next turn", info = "turn" },
@@ -183,6 +213,7 @@ local toast_text: string? = nil
 local toast_until = 0.0
 local clock = 0.0
 local held: { [string]: any } = {}
+local stick = { up = false, down = false, left = false, right = false } -- thumbstick directions held
 local info: { [string]: () -> string } = {}
 
 local function selectable(item): boolean
@@ -225,6 +256,7 @@ function Menu.close()
 	open = false
 	capture = nil
 	table.clear(held)
+	stick.up, stick.down, stick.left, stick.right = false, false, false, false
 end
 
 -- Opens the menu on a page (used by the VISE Menu pages for key rebinding).
@@ -238,8 +270,8 @@ function Menu.open(page_name: string?)
 	end
 end
 
--- True on the press and then at the repeat rate while held.
-local function repeating(name: string, down: boolean, dt: number): boolean
+-- True on the press and then at the repeat rate while held (faster with `rate_scale` < 1).
+local function repeating(name: string, down: boolean, dt: number, rate_scale: number?): boolean
 	local h = held[name]
 	if not down then
 		held[name] = nil
@@ -251,10 +283,48 @@ local function repeating(name: string, down: boolean, dt: number): boolean
 	end
 	h.t += dt
 	if h.t >= h.next then
-		h.next += REPEAT_RATE
+		h.next += REPEAT_RATE * (rate_scale or 1)
 		return true
 	end
 	return false
+end
+
+-- Thumbsticks: either stick moves through the menu like the D-pad. A direction engages past
+-- STICK_ON and lets go below STICK_OFF, so a stick resting near the edge does not flutter, and
+-- only the stronger axis counts, so a diagonal never moves both ways. A full push repeats faster.
+local STICK_ON, STICK_OFF = 0.55, 0.35
+local STICK_FAST, STICK_FAST_SCALE = 0.92, 0.5
+
+local function axis(name: string): number
+	local input = vise.input
+	if input.pad_axis == nil then
+		return 0
+	end
+	local ok, v = pcall(input.pad_axis, name)
+	return if ok and type(v) == "number" and v - v == 0 then v else 0
+end
+
+-- Strongest push of the two sticks on one axis.
+local function stick_axis(left_name: string, right_name: string): number
+	local a, b = axis(left_name), axis(right_name)
+	return if math.abs(a) >= math.abs(b) then a else b
+end
+
+local function read_stick(): (number, number)
+	local x, y = stick_axis("LX", "RX"), stick_axis("LY", "RY")
+	local function engage(dir: string, value: number)
+		stick[dir] = if stick[dir] then value > STICK_OFF else value > STICK_ON
+	end
+	local vertical = math.abs(y) >= math.abs(x)
+	engage("up", if vertical then y else 0)
+	engage("down", if vertical then -y else 0)
+	engage("left", if vertical then 0 else -x)
+	engage("right", if vertical then 0 else x)
+	return x, y
+end
+
+function Menu.stick_active(): boolean
+	return open and (stick.up or stick.down or stick.left or stick.right)
 end
 
 local function channel_values(key: string): (number, number, number)
@@ -325,6 +395,15 @@ local function activate(item)
 		elseif item.action == "preset_default" then
 			Presets.reset_to_default()
 			Menu.toast("Coil V15 loaded")
+		elseif item.action == "profile_save" then
+			local _, message = Profile.save()
+			Menu.toast(message)
+		elseif item.action == "profile_load" then
+			local _, message = Profile.load()
+			Menu.toast(message)
+		elseif item.action == "profile_clear" then
+			local _, message = Profile.clear()
+			Menu.toast(message)
 		end
 	elseif item.kind == "bind" then
 		capture = { key = item.key, stage = "release", started = clock }
@@ -400,15 +479,125 @@ local function run_capture()
 	end
 end
 
+-- While the menu is open, the same arrows, D-pad, sticks and face buttons still reach the
+-- game. Disable those actions every tick, and debounce a held press so a missed frame does
+-- not let Quick Navigation, the phone, indicators or a jump through. Throttle and brake stay
+-- live so the car can keep rolling. Game scripts pass true as the third argument.
+local MENU_PADS = { 0, 1, 2 }
+local MENU_ACTIONS = {
+	0x4CF871D0, -- INPUT_PHONE, D-pad Up / arrow
+	0xD2EE3B1E, -- INPUT_CELLPHONE_UP
+	0x82196002, -- INPUT_CELLPHONE_DOWN
+	0x3ABBE990, -- INPUT_CELLPHONE_LEFT
+	0xD25EFDCD, -- INPUT_CELLPHONE_RIGHT
+	0xDC264018, -- INPUT_CELLPHONE_SELECT
+	0xDD833287, -- INPUT_CELLPHONE_CANCEL
+	0x1036A436, -- INPUT_VEH_INDICATOR_LEFT
+	0xC870B7ED, -- INPUT_VEH_INDICATOR_RIGHT
+	0xF1301666, -- INPUT_VEH_HEADLIGHT, D-pad Right in a vehicle
+	0x73846677, -- INPUT_DETONATE, D-pad Right on foot
+	0x580C4473, -- INPUT_HUD_SPECIAL
+	0x0F39B3D4, -- INPUT_SELECT_RADAR_MODE
+	0xCEE12B50, -- INPUT_SPECIAL_ABILITY
+	0x6319DB71, -- INPUT_FRONTEND_UP
+	0x05CA7C52, -- INPUT_FRONTEND_DOWN
+	0xA65EBAB4, -- INPUT_FRONTEND_LEFT
+	0xDEB34313, -- INPUT_FRONTEND_RIGHT
+	0xC7B5340A, -- INPUT_FRONTEND_ACCEPT
+	0x156F7119, -- INPUT_FRONTEND_CANCEL
+	0xFB56DD5B, -- INPUT_FRONTEND_AXIS_X
+	0x091178D0, -- INPUT_FRONTEND_AXIS_Y
+	0x911CB09E, -- INPUT_GAME_MENU_UP
+	0x4403F97F, -- INPUT_GAME_MENU_DOWN
+	0xAD7FCC5B, -- INPUT_GAME_MENU_LEFT
+	0x65F9EC5B, -- INPUT_GAME_MENU_RIGHT
+	0x0DC15ADD, -- INPUT_SCRIPT_PAD_UP
+	0xB1DA5574, -- INPUT_SCRIPT_PAD_DOWN
+	0x1AF81D9E, -- INPUT_SCRIPT_PAD_LEFT
+	0x82A9B758, -- INPUT_SCRIPT_PAD_RIGHT
+	0x22E0F7E7, -- INPUT_VEH_NEXT_RADIO
+	0x9785CE13, -- INPUT_VEH_PREV_RADIO
+	0x4915AC0A, -- INPUT_VEH_RADIO_WHEEL
+	0x972F8D1E, -- INPUT_CHARACTER_WHEEL
+	0xAC4BD4F1, -- INPUT_OPEN_WHEEL_MENU
+	0x1F6D95E5, -- INPUT_SELECT_ITEM_WHEEL
+	0x7F8D09B8, -- INPUT_NEXT_CAMERA
+	0xD3D76761, -- INPUT_VEH_CIN_CAM
+	0xEB707BE1, -- INPUT_OBJECTIVE
+	0xDE471B4D, -- INPUT_QUICK_NAVIGATION
+	0x018CD0E4, -- INPUT_PARTNER_MENU
+	0x0A0065F5, -- INPUT_VEHICLE_MENU
+	0xD5503817, -- INPUT_RADIO_MENU
+	0x9CFBEBA6, -- INPUT_WAINK_APP
+	0xB73BCA77, -- INPUT_CONTEXT
+	0xD9D0E1C0, -- INPUT_JUMP, A
+	0xDB096B85, -- INPUT_DUCK, B
+	0xCEFD9220, -- INPUT_ENTER
+	0xFEFAB9B4, -- INPUT_VEH_EXIT
+	0x4D8FB4C1, -- INPUT_MOVE_LR
+	0xFDA83190, -- INPUT_MOVE_UD
+	0xF1E2852C, -- INPUT_VEH_MOVE_LR
+	0x8A81C00C, -- INPUT_VEH_MOVE_UD
+	0xDEBD7EF6, -- INPUT_VEH_MOVE_UP_ONLY
+	0x16D73E1D, -- INPUT_VEH_MOVE_DOWN_ONLY
+	0x9DF54706, -- INPUT_VEH_MOVE_LEFT_ONLY
+	0x97A8FD98, -- INPUT_VEH_MOVE_RIGHT_ONLY
+	0xA987235F, -- INPUT_LOOK_LR
+	0xD2047988, -- INPUT_LOOK_UD
+}
+local menu_input_warned = false
+
+local function hold_game_input()
+	local native = vise.native
+	if native == nil or native.call == nil then
+		return
+	end
+	for _, pad in MENU_PADS do
+		for _, action in MENU_ACTIONS do
+			local ok, err = pcall(native.call, "PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", pad, action, true)
+			if not ok and not menu_input_warned then
+				menu_input_warned = true
+				vise.log("vicecam: could not hold game input for the menu (" .. tostring(err) .. ")")
+			end
+		end
+	end
+	local input = vise.input
+	local function held_now(): boolean
+		if input.is_key_down(0x25) or input.is_key_down(0x26) or input.is_key_down(0x27) or input.is_key_down(0x28) then
+			return true
+		end
+		if input.is_key_down(0x0D) or input.is_key_down(0x08) then
+			return true
+		end
+		for _, name in { "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "A", "B" } do
+			if input.pad_is_down(name) then
+				return true
+			end
+		end
+		local sx, sy = read_stick()
+		return math.abs(sx) > STICK_OFF or math.abs(sy) > STICK_OFF
+	end
+	if not held_now() then
+		return
+	end
+	for _, pad in MENU_PADS do
+		for _, action in MENU_ACTIONS do
+			pcall(native.call, "PAD::_DEBOUNCE_CONTROL_ACTION", "i32,u32->", pad, action)
+		end
+	end
+end
+
 -- Returns true when the menu used the menu key this tick.
 function Menu.tick(dt: number): boolean
 	clock += dt
 	if capture ~= nil then
+		hold_game_input()
 		run_capture()
 		return true
 	end
 	if held["capture"] then
 		held["capture"] = nil
+		hold_game_input()
 		return true
 	end
 
@@ -417,18 +606,23 @@ function Menu.tick(dt: number): boolean
 			Menu.close()
 		else
 			Menu.open("root")
+			hold_game_input()
 		end
 		return true
 	end
 	if not open then
 		return false
 	end
+	hold_game_input()
 
 	local items = PAGES[page].items
-	local up = repeating("up", vise.input.is_key_down(VK_UP) or vise.input.pad_is_down("DPAD_UP"), dt)
-	local down = repeating("down", vise.input.is_key_down(VK_DOWN) or vise.input.pad_is_down("DPAD_DOWN"), dt)
-	local left = repeating("left", vise.input.is_key_down(VK_LEFT) or vise.input.pad_is_down("DPAD_LEFT"), dt)
-	local right = repeating("right", vise.input.is_key_down(VK_RIGHT) or vise.input.pad_is_down("DPAD_RIGHT"), dt)
+	local sx, sy = read_stick()
+	local fast_y = if math.abs(sy) > STICK_FAST then STICK_FAST_SCALE else 1
+	local fast_x = if math.abs(sx) > STICK_FAST then STICK_FAST_SCALE else 1
+	local up = repeating("up", vise.input.is_key_down(VK_UP) or vise.input.pad_is_down("DPAD_UP") or stick.up, dt, if stick.up then fast_y else 1)
+	local down = repeating("down", vise.input.is_key_down(VK_DOWN) or vise.input.pad_is_down("DPAD_DOWN") or stick.down, dt, if stick.down then fast_y else 1)
+	local left = repeating("left", vise.input.is_key_down(VK_LEFT) or vise.input.pad_is_down("DPAD_LEFT") or stick.left, dt, if stick.left then fast_x else 1)
+	local right = repeating("right", vise.input.is_key_down(VK_RIGHT) or vise.input.pad_is_down("DPAD_RIGHT") or stick.right, dt, if stick.right then fast_x else 1)
 	local accept = vise.input.just_pressed(VK_RETURN) or vise.input.pad_just_pressed("A")
 	local cancel = vise.input.just_pressed(VK_BACK) or vise.input.pad_just_pressed("B")
 
@@ -795,7 +989,7 @@ function Menu.draw()
 	-- 4. Footer
 	local fy = list_y + list_h
 	rect(x, fy, menu_w, footer_h, FOOTER_BG)
-	local hint = if capture ~= nil then "Press a key or pad button   Esc cancels" else "Up/Down select   Left/Right change   Enter open   Backspace back"
+	local hint = if capture ~= nil then "Press a key or pad button   Esc cancels" else "Up/Down or sticks select   Left/Right change   Enter / A open   Backspace / B back"
 	local _, hh = measure(hint, fonts.tag)
 	text(x + pad, fy + (footer_h - hh) / 2, hint, MUTED, fonts.tag)
 
