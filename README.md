@@ -44,6 +44,10 @@ ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car drivi
 - **Your call.** Every effect has its own switch, and one strength slider sets the whole package. Each preset brings its own level. **Cinematic chase** goes all in, and the drone views stay calm.
 - **Burnout cam.** On Street chase, Low and tight, or Cinematic chase, hold gas and brake together for half a second. The camera drops low beside the rear tires so you see the smoke, then eases back when you let go.
 
+![Nitro with white speed lines](docs/screenshots/6.JPG)
+
+![Burnout cam beside the rear tire](docs/screenshots/5.JPG)
+
 ### It knows when to step aside
 
 - **Drive-bys.** Aim out the window and the camera eases into the game's own drive-by view. Stop shooting and ViceCam slides back in.
