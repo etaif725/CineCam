@@ -31,7 +31,11 @@ ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car drivi
 
 ### Turn arrows that live in the street
 
-- **Neon arrows** stand side by side across the far side of your next turn, like the chevron board on the outside of a bend. Each arrow is two nested chevrons, and you pick 1 to 4 of them. They point into the turn, so a right turn reads left to right and a left turn mirrors it. On a U-turn they arc over the top like the U-turn sign, rising and then falling toward its side. A light runs along them like a neon sign, and they flicker on when they first light up.
+![Blue GPS chevrons on the asphalt and raised arrows pointing left across a nighttime intersection](docs/screenshots/7.JPG)
+
+Follow the blue trail on the asphalt. At the next intersection, a pulse sweeps across the raised arrows in the direction you need to turn.
+
+- **Neon arrows.** Choose 1 to 4 pairs of chevrons. At a U-turn, they curve up and over to show which way to double back.
 - **Planted on the road.** The row stands just past the corner, where your road meets the next one. Once it's there it stays put, like a real sign. Looking around or a wobbly GPS never moves it.
 - **Above the traffic, under the bridges.** They float clear of car roofs and drop down to fit under an overpass. If there's no room, that turn skips them.
 - **Road band.** Your whole route laid on the asphalt in the route color, the way the newest driving displays show it. Cars drive over it and cover it. Use it with the arrows or on its own.
