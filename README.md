@@ -6,7 +6,9 @@ Drone shot, low chase cam or a wide street view. Put the camera exactly where yo
 
 ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car driving displays. Press Page Down and you're in. From there, every part of the shot is yours.
 
-![ViceCam at the Neon Crossroads](docs/screenshots/ViceCam%20at%20the%20Neon%20Crossroads.webp)
+![ViceCam gameplay](docs/screenshots/ViceCam-demo.webp)
+
+![ViceCam at the Neon Crossroads](docs/screenshots/ViceCam.webp)
 
 
 **Works with** VODKA 0.7.x and VISE 0.7.0 or newer, on GTA VI 1.0.2.1. Story mode only.
