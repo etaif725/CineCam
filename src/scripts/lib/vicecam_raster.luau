@@ -14,6 +14,13 @@ local Raster = {}
 
 local NEAR = 0.3
 local MAX_SPANS = 8000
+-- VISE stops a tick at 120000 steps. Scanline fill is the expensive part, so each frame
+-- stays under these caps and coarsens the spans before the hard limit.
+local MAX_FILL_ROWS = 1500
+local MAX_FILL_WORK = 7500
+local ROW_SOFT = 1100
+local WORK_SOFT = 5000
+local MAX_PITCH = 8
 local CHECK_UNLOCKED = 0.5
 local CHECK_LOCKED = 3.0
 local LOCK_ERROR = 0.02 -- in normalized screen units
@@ -59,6 +66,8 @@ local overflow = false
 local pitch = 1
 local glow_ok = true
 local calm_time = 0.0
+local fill_rows, fill_work = 0, 0
+local last_fill_rows, last_fill_work = 0, 0
 
 -- Scratch buffers (reused every polygon).
 local vx, vy, vz, vg = {}, {}, {}, {}
@@ -147,6 +156,7 @@ function Raster.begin_frame()
 	back_n = 0
 	spans = 0
 	overflow = false
+	fill_rows, fill_work = 0, 0
 	cam.ok = false
 	local ok_c, x, y, z = pcall(vise.native.call, "CAMERA::GET_FINAL_RENDERED_CAM_COORD", "->v3")
 	local ok_r, rx, ry, rz = pcall(vise.native.call, "CAMERA::GET_FINAL_RENDERED_CAM_ROT", "i32->v3", ROT_ORDER)
@@ -299,6 +309,14 @@ function Raster.quality(): (number, boolean)
 	return pitch, glow_ok
 end
 
+function Raster.overflowed(): boolean
+	return overflow
+end
+
+function Raster.budget(): (number, number)
+	return MAX_FILL_ROWS, MAX_FILL_WORK
+end
+
 -- Polygon input: flat array x, y, z, g (g = gradient position 0..1) for k vertices.
 local function to_view(poly: { number }, k: number)
 	local x0, y0, z0 = cam.x, cam.y, cam.z
@@ -367,7 +385,11 @@ end
 
 -- Fills a convex world-space polygon. Color runs from `bottom` (g = 0) to `top` (g = 1).
 function Raster.fill(poly: { number }, k: number, top: { number }, bottom: { number }, alpha: number)
-	if not cam.ok or alpha <= 0.003 or k < 3 then
+	if overflow or not cam.ok or alpha <= 0.003 or k < 3 then
+		return
+	end
+	if fill_rows >= MAX_FILL_ROWS or fill_work >= MAX_FILL_WORK then
+		overflow = true
 		return
 	end
 	to_view(poly, k)
@@ -388,16 +410,39 @@ function Raster.fill(poly: { number }, k: number, top: { number }, bottom: { num
 			maxy = y
 		end
 	end
-	if maxy <= 0 or miny >= h then
+	if maxy <= 0 or miny >= h or miny ~= miny or maxy ~= maxy then
 		return
 	end
 
+	if pitch < 1 then
+		pitch = 1
+	end
 	local p = pitch
 	local tr, tg, tb = top[1], top[2], top[3]
 	local br, bg, bb = bottom[1], bottom[2], bottom[3]
 	local y = math.max(0, math.floor(miny / p) * p)
 	local y_end = math.min(h, maxy)
+
+	-- Coarsen this frame as soon as the remaining fill would crowd the tick budget.
+	-- Waiting until end_frame is too late: one large close polygon can already stop the tick.
+	for _ = 1, 4 do
+		local est = if y_end > y then math.ceil((y_end - y) / p) else 0
+		local heavy = est > 96 or fill_rows + est > ROW_SOFT or fill_work + est * m > WORK_SOFT
+		if not heavy or pitch >= MAX_PITCH then
+			break
+		end
+		pitch *= 2
+		p = pitch
+		y = math.max(0, math.floor(miny / p) * p)
+	end
+
 	while y < y_end do
+		if fill_rows >= MAX_FILL_ROWS or fill_work + m > MAX_FILL_WORK then
+			overflow = true
+			return
+		end
+		fill_rows += 1
+		fill_work += m
 		local yc = y + p * 0.5
 		local xl, xr, gl, gr = math.huge, -math.huge, 0, 0
 		for i = 1, m do
@@ -478,27 +523,29 @@ function Raster.segment(x1: number, y1: number, z1: number, x2: number, y2: numb
 	push_line(sx1, sy1, sx2, sy2, rgb[1], rgb[2], rgb[3], alpha, thickness)
 end
 
--- Publishes this tick's commands and adapts quality to the span budget.
+-- Publishes this tick's commands and adapts quality to the fill budget.
 function Raster.end_frame(dt: number)
 	front, back = back, front
 	front_n = back_n
 	back_n = 0
 	last_spans = spans
-	if overflow then
+	last_fill_rows, last_fill_work = fill_rows, fill_work
+	if overflow or fill_rows >= MAX_FILL_ROWS or fill_work >= MAX_FILL_WORK or spans >= MAX_SPANS then
 		calm_time = 0
-		if pitch == 1 then
-			pitch = 2
+		overflow = true
+		if pitch < MAX_PITCH then
+			pitch = math.min(MAX_PITCH, math.max(2, pitch * 2))
 		elseif glow_ok then
 			glow_ok = false
 		end
-	elseif spans < MAX_SPANS * 0.45 then
+	elseif fill_work * (if pitch > 1 then 2 else 1) < WORK_SOFT and fill_rows * (if pitch > 1 then 2 else 1) < ROW_SOFT then
 		calm_time += dt
 		if calm_time > 2.0 then
 			calm_time = 0
 			if not glow_ok then
 				glow_ok = true
-			elseif pitch == 2 then
-				pitch = 1
+			elseif pitch > 1 then
+				pitch = math.max(1, pitch // 2)
 			end
 		end
 	else
@@ -545,6 +592,10 @@ end
 
 function Raster.span_status(): string
 	return string.format("%d spans, pitch %d px%s", last_spans, pitch, if glow_ok then "" else ", glow off")
+end
+
+function Raster.fill_stats(): (number, number)
+	return last_fill_rows, last_fill_work
 end
 
 return Raster

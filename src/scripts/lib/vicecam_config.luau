@@ -39,21 +39,23 @@ local SCHEMA = {
 	{ key = "cam_reverse_flip", kind = "bool", default = true },
 	{ key = "cam_look", kind = "bool", default = true },
 	{ key = "cam_collision", kind = "bool", default = true },
+	-- Debug: off, the collision probes skip foliage (not yet confirmed in game).
+	{ key = "cam_probe_foliage", kind = "bool", default = true },
 	-- Drunk cam (global, not part of camera presets): cars, motorbikes, quads and bicycles only.
 	{ key = "drunk_enabled", kind = "bool", default = false },
-	{ key = "drunk_intensity", kind = "number", default = 1.0, min = 0.1, max = 2.0 },
-	{ key = "drunk_speed", kind = "number", default = 1.0, min = 0.3, max = 2.0 },
+	-- `was`: earlier defaults. A saved value that still equals one of them was never chosen by
+	-- the player, so it moves to the current default.
+	{ key = "drunk_intensity", kind = "number", default = 0.5, min = 0.1, max = 2.0, was = { 1.0 } },
+	{ key = "drunk_speed", kind = "number", default = 0.5, min = 0.3, max = 2.0, was = { 1.0 } },
 	-- Speed, nitro and drift effects. fx_strength and drift_freedom are part of camera presets.
 	{ key = "fx_strength", kind = "number", default = 0.7, min = 0.0, max = 2.0 },
 	{ key = "speed_fov", kind = "number", default = 6.0, min = 0.0, max = 15.0 },
 	{ key = "speed_rumble", kind = "bool", default = true },
 	{ key = "nos_enabled", kind = "bool", default = true },
-	{ key = "nos_fov", kind = "number", default = 14.0, min = 0.0, max = 25.0 },
+	-- The most degrees nitro ever adds, at the peak of the punch, on any preset.
+	{ key = "nos_fov", kind = "number", default = 3.0, min = 0.0, max = 25.0, was = { 14.0 } },
 	{ key = "nos_kick", kind = "bool", default = true },
 	{ key = "nos_rumble", kind = "bool", default = true },
-	-- Off by default: the camera blur native is not fully verified on 1.0.2.1 and can make the car
-	-- render in blocky flickers.
-	{ key = "nos_blur", kind = "bool", default = false },
 	{ key = "nos_streaks", kind = "bool", default = true },
 	{ key = "nos_wind", kind = "bool", default = true },
 	{ key = "nos_tint", kind = "bool", default = true },
@@ -64,14 +66,26 @@ local SCHEMA = {
 	{ key = "arrows_enabled", kind = "bool", default = true },
 	{ key = "mission_color", kind = "color", default = "#FF69B4" },
 	{ key = "waypoint_color", kind = "color", default = "#5AC8FA" },
+	-- Arrows in the row, two chevrons each. `from`: an older key a save may still hold instead.
+	{ key = "arrow_count", kind = "number", default = 2, min = 1, max = 4, integer = true,
+		from = { key = "chevron_count", map = function(n: number): number
+			return math.ceil(n / 2)
+		end } },
+	-- No longer used (replaced by arrow_count): kept so saved files still load.
 	{ key = "chevron_count", kind = "number", default = 4, min = 2, max = 6, integer = true },
+	-- No longer used (game objects have one size): kept so saved files still load.
 	{ key = "chevron_size", kind = "number", default = 1.0, min = 0.5, max = 2.0 },
 	{ key = "arrow_opacity", kind = "number", default = 0.72, min = 0.2, max = 1.0 },
 	{ key = "show_distance", kind = "number", default = 180, min = 30, max = 500 },
 	{ key = "fade_distance", kind = "number", default = 30, min = 3, max = 120 },
 	{ key = "hide_distance", kind = "number", default = 15, min = 0, max = 60 },
 	{ key = "glow", kind = "number", default = 1.0, min = 0.0, max = 2.0 },
+	-- No longer used (the arrows are game objects now, and the game hides them): kept so
+	-- saved files still load.
 	{ key = "occlusion", kind = "bool", default = true },
+	-- The GPS route laid on the road. Below 100% the game draws it dithered.
+	{ key = "road_enabled", kind = "bool", default = true },
+	{ key = "road_opacity", kind = "number", default = 1.0, min = 0.3, max = 1.0, was = { 0.6 } },
 	{ key = "units", kind = "enum", default = "imperial", options = { "imperial", "metric" } },
 
 	{ key = "combat_handoff", kind = "bool", default = true },
@@ -205,6 +219,33 @@ local function default_of(entry): any
 	return entry.default
 end
 
+-- A saved value, moved to the current default when it is an earlier default.
+local function from_save(entry, v: any): any
+	local clean = sanitize(entry, v)
+	if clean ~= nil and entry.was ~= nil and type(clean) == "number" then
+		for _, old in entry.was do
+			if math.abs(clean - old) < 1e-4 then
+				return default_of(entry)
+			end
+		end
+	end
+	return clean
+end
+
+-- The value carried over from the older key a setting replaced (entry.from), or nil.
+local function from_older(entry, read: (string) -> any): any
+	local from = entry.from
+	local old_entry = if from ~= nil then by_key[from.key] else nil
+	if old_entry == nil then
+		return nil
+	end
+	local old = sanitize(old_entry, read(from.key))
+	if type(old) ~= "number" then
+		return nil
+	end
+	return sanitize(entry, from.map(old))
+end
+
 -- Access ------------------------------------------------------------------------------------
 
 function Config.schema(key: string)
@@ -259,7 +300,13 @@ function Config.load()
 		local stored = nil
 		local ok, v = pcall(vise.storage.get, entry.key)
 		if ok then
-			stored = sanitize(entry, v)
+			stored = from_save(entry, v)
+		end
+		if stored == nil then
+			stored = from_older(entry, function(key)
+				local got, old = pcall(vise.storage.get, key)
+				return if got then old else nil
+			end)
 		end
 		values[entry.key] = if stored ~= nil then stored else default_of(entry)
 	end
@@ -298,8 +345,15 @@ function Config.apply_snapshot(snap: any): number
 	end
 	local n = 0
 	for _, entry in SCHEMA do
-		if not NOT_IN_SNAPSHOT[entry.key] and snap[entry.key] ~= nil then
-			local clean = sanitize(entry, snap[entry.key])
+		if not NOT_IN_SNAPSHOT[entry.key] then
+			local clean = nil
+			if snap[entry.key] ~= nil then
+				clean = from_save(entry, snap[entry.key])
+			else
+				clean = from_older(entry, function(key)
+					return snap[key]
+				end)
+			end
 			if clean ~= nil then
 				Config.set(entry.key, clean)
 				n += 1
@@ -340,9 +394,11 @@ local STEPS = {
 	cam_pitch = { step = 1, fmt = "%.0f deg" },
 	cam_fov = { step = 1, fmt = "%.0f deg" },
 	cam_smoothing = { step = 0.5, fmt = "%.1f" },
+	arrow_count = { step = 1, fmt = "%d" },
 	chevron_count = { step = 1, fmt = "%d" },
 	chevron_size = { step = 0.05, fmt = "%.2fx" },
 	arrow_opacity = { step = 0.05, percent = true },
+	road_opacity = { step = 0.05, percent = true },
 	glow = { step = 0.1, fmt = "%.1f" },
 	blend_seconds = { step = 0.05, fmt = "%.2f s" },
 	return_delay = { step = 0.1, fmt = "%.1f s" },

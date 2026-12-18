@@ -14,9 +14,12 @@ ViceCam is a set of Luau scripts that VISE loads and hot-reloads. Edit the files
 | `src/scripts/lib/vicecam_dynamics.luau` | Speed, nitro and drift, turned into camera offsets |
 | `src/scripts/lib/vicecam_fx.luau` | Drawn nitro effects: 3D wind streaks and white speed lines |
 | `src/scripts/lib/vicecam_combat.luau` | Handoffs for drive-bys, the phone and focus mode |
+| `src/scripts/lib/vicecam_scene.luau` | Spots cutscenes, scripted scenes and fades, so everything stands down |
 | `src/scripts/lib/vicecam_route.luau` | Reads the GPS route and finds turns |
-| `src/scripts/lib/vicecam_arrows.luau` | The turn arrows |
-| `src/scripts/lib/vicecam_raster.luau` | Draws the arrows on the overlay |
+| `src/scripts/lib/vicecam_arrows.luau` | The neon turn arrows |
+| `src/scripts/lib/vicecam_road.luau` | The road band along the GPS route |
+| `src/scripts/lib/vicecam_props.luau` | The pool of game objects the arrows and the road band use, plus ground and road-node queries |
+| `src/scripts/lib/vicecam_raster.luau` | Draws the 3D wind streaks on the overlay |
 | `src/scripts/lib/vicecam_menu.luau` | The Page Up menu |
 | `src/scripts/lib/vicecam_vise_menu.luau` | The ViceCam pages in VISE Menu |
 | `install.ps1` | Installer |
@@ -31,7 +34,11 @@ python tests/run.py                      # looks for .tools/luau.exe
 python tests/run.py C:\path\to\luau.exe
 ```
 
-Get `luau.exe` from the [Luau releases](https://github.com/luau-lang/luau/releases) (`luau-windows.zip`). `tests/vendor/menu_bridge.luau` is VISE's own menu bridge (MIT), included so the VISE Menu pages can be tested too.
+Get `luau.exe` from the [Luau releases](https://github.com/luau-lang/luau/releases) (`luau-windows.zip`).
+
+Before the tests run, every native the scripts name is checked against VISE's native map for the game build (`profiles\natives.1.0.2.1.json` in the VISE runner bundle). The runner finds it when the bundle folder sits next to this repository. Otherwise set `VISE_NATIVES` to the file. A name the game doesn't have fails the run, because the mock would answer for it and the game never will. `VISE::` natives are skipped, since VISE adds those itself.
+
+A native that is in the map can still fault the game on a bad argument or while the world is loading. When a new one goes in, check `vise.log` in game. ViceCam's scene checks log each native's name the first time they call it, so after a fault the culprit is the last ViceCam line before VISE's "native trampoline faulted" error. `tests/vendor/menu_bridge.luau` is VISE's own menu bridge (MIT), included so the VISE Menu pages can be tested too.
 
 ## Settings file
 

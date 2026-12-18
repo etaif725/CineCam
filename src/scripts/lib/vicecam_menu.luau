@@ -51,7 +51,7 @@ local PAGES = {
 		title = "Main Menu",
 		items = {
 			{ kind = "page", label = "Camera", page = "camera", desc = "Where the camera sits and how it follows the car." },
-			{ kind = "page", label = "Effects", page = "effects", desc = "Speed, nitro and drift: lens punch, rumble, blur, streaks and the drift cam." },
+			{ kind = "page", label = "Effects", page = "effects", desc = "Speed, nitro and drift: lens punch, rumble, streaks and the drift cam." },
 			{ kind = "page", label = "Arrows", page = "arrows", desc = "Turn chevrons: look, distance window and depth." },
 			{ kind = "page", label = "Colors", page = "colors", desc = "Mission and waypoint arrow colors, presets or custom RGB." },
 			{ kind = "page", label = "Combat", page = "combat", desc = "How the mod steps aside while you aim or shoot from a vehicle." },
@@ -99,7 +99,7 @@ local PAGES = {
 			{ kind = "header", label = "Motion" },
 			{ kind = "number", label = "Smoothing", key = "cam_smoothing", desc = "How quickly the camera swings around with the car. Higher is snappier." },
 			{ kind = "toggle", label = "Reverse flip", key = "cam_reverse_flip", desc = "Swing the camera to the front of the car while reversing." },
-			{ kind = "toggle", label = "Camera collision", key = "cam_collision", desc = "Keep the camera out of walls, hulls and low ceilings by pulling it in front of anything in the way." },
+			{ kind = "toggle", label = "Camera collision", key = "cam_collision", desc = "Keep the camera out of walls, hulls and low ceilings, and keep your car in the shot. It rises over the car when there is no room behind it." },
 			{ kind = "toggle", label = "Look around", key = "cam_look", desc = "Mouse or right stick swings the camera around the car. Height stays with the road. It recentres on its own." },
 			{ kind = "header", label = "Drunk cam" },
 			{ kind = "toggle", label = "Drunk cam", key = "drunk_enabled", desc = "A woozy GTA IV style sway for cars and bikes. Other vehicles stay steady." },
@@ -117,12 +117,11 @@ local PAGES = {
 			{ kind = "toggle", label = "Speed rumble", key = "speed_rumble", desc = "A light, fast rumble at high speed." },
 			{ kind = "header", label = "Nitro" },
 			{ kind = "toggle", label = "Nitro effects", key = "nos_enabled", desc = "Everything below kicks in while nitro fires." },
-			{ kind = "number", label = "FOV punch", key = "nos_fov", desc = "How far the lens widens when nitro fires. It overshoots, then settles." },
+			{ kind = "number", label = "FOV punch", key = "nos_fov", desc = "The most nitro widens the lens, at the peak of the punch, on any preset. It overshoots, then settles a little narrower." },
 			{ kind = "toggle", label = "Camera kick", key = "nos_kick", desc = "The camera drops back and down, as if the car pulls away from it." },
 			{ kind = "toggle", label = "Rumble", key = "nos_rumble", desc = "A strong, fast shake while boosting." },
-			{ kind = "toggle", label = "Motion blur", key = "nos_blur", desc = "Blur that builds with speed and peaks on nitro. Turn it off if the car flickers or looks blocky." },
 			{ kind = "toggle", label = "Edge streaks", key = "nos_streaks", desc = "White speed lines racing past the edges of the screen." },
-			{ kind = "toggle", label = "3D wind streaks", key = "nos_wind", desc = "Streaks of wind in the world, rushing past the car." },
+			{ kind = "toggle", label = "3D wind streaks", key = "nos_wind", desc = "Faint white streaks of wind in the world, rushing past the car." },
 			{ kind = "header", label = "Drift" },
 			{ kind = "toggle", label = "Drift cam", key = "drift_enabled", desc = "While you slide, the camera follows where the car travels, so you see its side." },
 			{ kind = "number", label = "Drift freedom", key = "drift_freedom", desc = "How much of the slide the camera lets show. Saved with camera presets." },
@@ -131,20 +130,19 @@ local PAGES = {
 	arrows = {
 		title = "Arrows",
 		items = {
-			{ kind = "toggle", label = "Turn arrows", key = "arrows_enabled", desc = "Show 3D chevrons before turns on your GPS route." },
+			{ kind = "toggle", label = "Turn arrows", key = "arrows_enabled", desc = "Neon chevrons over the lane at the next turn on your GPS route." },
+			{ kind = "toggle", label = "Road line", key = "road_enabled", desc = "Chevrons follow your GPS route and turn red near the destination." },
 			{ kind = "header", label = "Look" },
 			{ kind = "color", label = "Mission color", key = "mission_color", desc = "Color while a mission route is active." },
 			{ kind = "color", label = "Waypoint color", key = "waypoint_color", desc = "Color for your own map waypoint." },
-			{ kind = "number", label = "Opacity", key = "arrow_opacity", desc = "Overall arrow opacity. Lower looks more see-through." },
-			{ kind = "number", label = "Chevrons", key = "chevron_count", desc = "How many chevrons in the row." },
-			{ kind = "number", label = "Size", key = "chevron_size", desc = "Chevron size." },
-			{ kind = "number", label = "Glow", key = "glow", desc = "Strength of the soft glow behind the chevrons." },
+			{ kind = "number", label = "Brightness", key = "arrow_opacity", desc = "How bright the chevrons glow." },
+			{ kind = "number", label = "Arrows", key = "arrow_count", desc = "How many arrows in the row, two chevrons each." },
+			{ kind = "number", label = "Glow", key = "glow", desc = "Strength of the neon light running along the chevrons. 0 turns it off." },
+			{ kind = "number", label = "Road opacity", key = "road_opacity", desc = "How solid the road band is. Below 100% the game draws it dithered." },
 			{ kind = "header", label = "Distance" },
-			{ kind = "number", label = "Appear within", key = "show_distance", desc = "Arrows start to appear when the turn is this close." },
+			{ kind = "number", label = "Appear within", key = "show_distance", desc = "Arrows start to appear when the turn is this close. The road band reaches this far too (up to 315 ft)." },
 			{ kind = "number", label = "Fade length", key = "fade_distance", desc = "Distance over which arrows ease in and out." },
 			{ kind = "number", label = "Hide closer than", key = "hide_distance", desc = "Arrows ease out as you approach and are gone at this distance, before you start turning. Each turn shows once." },
-			{ kind = "header", label = "Depth" },
-			{ kind = "toggle", label = "Hide behind objects", key = "occlusion", desc = "Buildings, pillars and cars in front of the arrows hide the parts they cover." },
 		},
 	},
 	colors = {
@@ -190,12 +188,16 @@ local PAGES = {
 		wide = true,
 		items = {
 			{ kind = "info", label = "Camera", info = "camera" },
+			{ kind = "info", label = "Collision", info = "collision" },
+			{ kind = "toggle", label = "Probes see foliage", key = "cam_probe_foliage", desc = "Test switch. Off: camera collision ignores bushes and leaves. Check that walls and fences still stop the camera before relying on it." },
 			{ kind = "info", label = "Motion", info = "motion" },
 			{ kind = "info", label = "Effects", info = "fx" },
 			{ kind = "info", label = "Combat", info = "combat" },
+			{ kind = "info", label = "Scene", info = "scene" },
 			{ kind = "info", label = "Route", info = "route" },
 			{ kind = "info", label = "Next turn", info = "turn" },
-			{ kind = "info", label = "Occlusion", info = "occlusion" },
+			{ kind = "info", label = "Road band", info = "road" },
+			{ kind = "info", label = "Objects", info = "objects" },
 			{ kind = "info", label = "Projection", info = "projection" },
 			{ kind = "info", label = "Raster", info = "raster" },
 			{ kind = "info", label = "VISE Menu", info = "vise_menu" },
@@ -215,7 +217,6 @@ local clock = 0.0
 local held: { [string]: any } = {}
 local stick = { up = false, down = false, left = false, right = false } -- thumbstick directions held
 local info: { [string]: () -> string } = {}
-
 local function selectable(item): boolean
 	return item.kind ~= "hex" and item.kind ~= "info" and item.kind ~= "header"
 end
@@ -243,7 +244,6 @@ end
 function Menu.set_info(name: string, fn: () -> string)
 	info[name] = fn
 end
-
 function Menu.is_open(): boolean
 	return open
 end

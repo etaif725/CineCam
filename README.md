@@ -2,7 +2,7 @@
 
 **Take full control of your car camera in GTA VI.**
 
-Drone shot, low chase cam or a wide street view. Put the camera exactly where you want it, swing it around with your mouse, and drive with glowing 3D turn arrows that sit right in the street.
+Drone shot, low chase cam or a wide street view. Put the camera exactly where you want it, swing it around with your mouse, and drive with neon turn arrows and your route laid right on the street.
 
 ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car driving displays. Press Page Down and you're in. From there, every part of the shot is yours.
 
@@ -25,15 +25,20 @@ ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car drivi
 - **Presets.** Eight built-in looks to start from, including two **Rider** views for motorcycles, plus ten slots for your own. Switch while you drive. The preset you used last is the one you get next time you play.
 - **Look around.** Swing the camera around the car with the mouse or right stick. Let go and it drifts back behind you, like the vanilla camera. Hills lift and drop the camera with the road. A climb dips for a moment, then the camera rises so you can see over the crest.
 - **Reverse flip.** Back up and the camera glides around to the front. Press gas and it comes back behind you quickly.
+- **Look behind.** On any preset, hold the right stick click while you are stopped or driving forward. The rear view is there immediately, and you can still look left, right, up and down. Let go and you are back behind the car. Backing up still uses the reverse flip.
 - **Any seat, any ride.** Driver or passenger, car or yacht. Big vehicles get framed from outside, and the camera slides in front of walls and low ceilings so it never ends up inside them. Traffic you weave past doesn't knock it around.
 - **Steady while you drive.** The camera stays in the world behind the car, so the picture stays clean at speed, in drifts and in hard corners.
 
 ### Turn arrows that live in the street
 
-- **3D chevrons** appear on the far side of your next turn, with a soft pulse that sweeps toward the exit.
-- **Pink on missions, light blue for your waypoint.** Or any color you like.
-- **They belong to the world.** Buildings, pillars and passing cars cover them the way a real object would be covered.
-- **Once per turn.** The arrows appear once and stay locked in place. They fade out before you start turning and never repeat, even on a loop ramp.
+- **Neon arrows** stand side by side across the far side of your next turn, like the chevron board on the outside of a bend. Each arrow is two nested chevrons, and you pick 1 to 4 of them. They point into the turn, so a right turn reads left to right and a left turn mirrors it. On a U-turn they arc over the top like the U-turn sign, rising and then falling toward its side. A light runs along them like a neon sign, and they flicker on when they first light up.
+- **Planted on the road.** The row stands just past the corner, where your road meets the next one. Once it's there it stays put, like a real sign. Looking around or a wobbly GPS never moves it.
+- **Above the traffic, under the bridges.** They float clear of car roofs and drop down to fit under an overpass. If there's no room, that turn skips them.
+- **Road band.** Your whole route laid on the asphalt in the route color, the way the newest driving displays show it. Cars drive over it and cover it. Use it with the arrows or on its own.
+- **Pink on missions, light blue for your waypoint.** Or any color you like. When you set a waypoint during a mission, your waypoint wins, like on the minimap.
+- **They belong to the world.** Both are real objects in the game, so buildings, people and passing cars cover them.
+- **Final approach.** The road band and turn arrows fade toward red over the last 80 m (262 ft). Guidance clears when you arrive.
+- **Once per turn.** The arrows appear once. They fade out before you start turning and never repeat, even on a loop ramp.
 - **Your timing.** Choose how far ahead they appear, how long the fade takes, and how close to the turn they disappear.
 
 ![Light blue waypoint arrows under an overpass](docs/screenshots/2.JPG)
@@ -41,10 +46,10 @@ ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car drivi
 ### Feel the speed
 
 - **Speed you can see.** The lens opens up as you go faster, with a light rumble at top speed.
-- **Nitro hits like the movies.** Fire it and the lens punches wide, overshoots, then settles. The camera kicks back as the car pulls away, the picture shakes, and streaks of wind rush past you in 3D. White speed lines race outward around the car.
-- **Drift cam.** Throw the car sideways and the camera follows where you're going, so you watch the whole slide from the side. Let go and it eases back behind you. Spin a 360 and the camera stays with the path, so the car turns in the shot.
+- **Nitro hits like the movies.** Fire it and the lens punches wide, overshoots, then settles. The camera kicks back as the car pulls away, the picture shakes, and streaks of wind rush past you in 3D. White speed lines race outward toward the screen edges.
+- **Drift cam.** Throw the car sideways and the camera follows where you're going, so you watch the whole slide from the side. Let go and it eases back behind you. Spin a 360 and the camera rises to a high diagonal aimed at the middle of the car, on the right if you drift right and on the left if you drift left. It eases in and back out the same way the burnout shot does.
 - **Your call.** Every effect has its own switch, and one strength slider sets the whole package. Each preset brings its own level. **Cinematic chase** goes all in, and the drone views stay calm.
-- **Burnout cam.** On Street chase, Low and tight, or Cinematic chase, hold gas and brake together for half a second. The camera drops low beside the rear tires so you see the smoke, then eases back when you let go.
+- **Burnout cam.** On any preset, hold gas and brake together for half a second. The camera drops low beside the rear tires so you see the smoke, then eases back when you let go.
 
 ![Nitro with white speed lines](docs/screenshots/6.JPG)
 
@@ -54,8 +59,9 @@ ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car drivi
 
 - **Drive-bys.** Aim out the window and the camera eases into the game's own drive-by view. Stop shooting and ViceCam slides back in.
 - **Phone.** Pull out your phone and the game's phone view takes over. Put it away and you're back in your shot.
+- **Cutscenes.** Cutscenes, the game's in-engine scenes, mission camera shots and fades to black get the screen to themselves. ViceCam drops its camera, the arrows, the road band and the speed effects on the first frame. About a second after the scene ends, it eases back in.
 - **Quick Navigation.** Hold D-pad Down and the game camera comes back, so you can look at markers and set a destination. The cinematic camera hands off the same way.
-- **Focus mode.** Dead Eye leaves your shot exactly as it is. It won't cut into a drive-by either.
+- **Focus mode.** In Dead Eye the shot stays on your template. The reverse camera, the drift cam and the burnout cam stay off, and the right stick is the only thing that turns the view, parked or driving. It holds until Dead Eye ends, then goes back. It won't cut into a drive-by either.
 
 ### Drunk cam
 
@@ -98,6 +104,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target "D:\VODKA\scripts
 | ViceCam on or off (in a vehicle) | **Page Down** | |
 | Open or close the menu | **Page Up** | |
 | Look around | Mouse | Right stick |
+| Look behind | | Hold right stick click |
 | Move through the menu | Up / Down | D-pad, left stick or right stick up / down |
 | Change a value | Left / Right | D-pad, left stick or right stick left / right |
 | Select or open | Enter | A |
@@ -128,13 +135,13 @@ Pick one under **Camera > Presets**, then tweak it until it feels right.
 | Preset | The feel | Distance | Height | FOV | Effects |
 | --- | --- | --- | --- | --- | --- |
 | **Coil V15** (default) | The signature drone view, high and smooth | 30 ft | 18 ft | 62 | 0.7x |
-| Street chase | Tight behind the car, wide lens, lots of speed, and the burnout tire shot | 13 ft | 6 ft | 80 | 1.0x |
+| Street chase | Tight behind the car, wide lens, lots of speed | 13 ft | 6 ft | 80 | 1.0x |
 | **Rider close** | For motorcycles. Right over the helmet, the rider fills the frame | 10 ft | 5 ft | 60 | 1.0x |
 | **Rider far** | For motorcycles. A step back, so you see the bike lean and the road ahead | 18 ft | 7 ft | 60 | 1.0x |
-| **Cinematic chase** | Low and long-lensed with a lazy follow. The full nitro show, the loosest drift cam, and the burnout tire shot | 25 ft | 6 ft | 50 | 1.5x |
+| **Cinematic chase** | Low and long-lensed with a lazy follow. The full nitro show and the loosest drift cam | 25 ft | 6 ft | 50 | 1.5x |
 | High drone | Big overview for busy streets | 39 ft | 30 ft | 70 | 0.5x |
 | Arcade racer | Classic racing game framing | 23 ft | 10 ft | 80 | 1.2x |
-| Low and tight | Right on the bumper, snappy follow, and the burnout tire shot | 15 ft | 5 ft | 75 | 1.0x |
+| Low and tight | Right on the bumper, snappy follow | 15 ft | 5 ft | 75 | 1.0x |
 
 Presets also save **Effects strength** and **Drift freedom**, so each look keeps its own feel at speed.
 
@@ -170,10 +177,10 @@ Everything is in the Page Up menu, and nearly everything is in VISE Menu too. Di
 | Smoothing | 4.0 | 1 to 12 | How quickly it swings with the car. Higher is snappier |
 | Reverse flip | On | On / Off | Glides to the front while you back up (never on boats) |
 | Look around | On | On / Off | Mouse or right stick swings the camera |
-| Camera collision | On | On / Off | Keeps the camera out of walls, hulls and low ceilings |
+| Camera collision | On | On / Off | Keeps the camera out of walls, hulls and low ceilings, with your car in the shot. It rises over the car when there's no room behind |
 | Drunk cam | Off | On / Off | The woozy sway, cars and bikes only |
-| Intensity | 1.0x | 0.1 to 2.0x | How hard it sways |
-| Sway speed | 1.0x | 0.3 to 2.0x | How fast it drifts |
+| Intensity | 0.5x | 0.1 to 2.0x | How hard it sways |
+| Sway speed | 0.5x | 0.3 to 2.0x | How fast it drifts |
 
 </details>
 
@@ -186,10 +193,9 @@ Everything is in the Page Up menu, and nearly everything is in VISE Menu too. Di
 | Speed FOV | +6 deg | Off to +15 deg | How much wider the lens gets at high speed |
 | Speed rumble | On | On / Off | A light, fast rumble at top speed |
 | Nitro effects | On | On / Off | Everything below, while nitro fires |
-| FOV punch | +14 deg | Off to +25 deg | How far the lens widens on nitro. It overshoots, then settles |
+| FOV punch | +3 deg | Off to +25 deg | The most nitro widens the lens, at the peak of the punch, on any preset. It overshoots, then settles a little narrower |
 | Camera kick | On | On / Off | The camera drops back and down as the car pulls away |
 | Rumble | On | On / Off | A strong shake while boosting |
-| Motion blur | Off | On / Off | Builds with speed and peaks on nitro. Off by default, since on some setups it makes the car flicker |
 | Edge streaks | On | On / Off | White speed lines racing off the screen edges |
 | 3D wind streaks | On | On / Off | Wind streaks in the world, rushing past the car |
 | Drift cam | On | On / Off | Follows the slide so you see the side of the car |
@@ -204,17 +210,19 @@ None of it applies on boats, and the drift cam is for cars, bikes and quads.
 
 | Setting | Default | Range | What it does |
 | --- | --- | --- | --- |
-| Turn arrows | On | On / Off | The 3D chevrons |
+| Turn arrows | On | On / Off | The neon chevrons at your next turn |
+| Road band | On | On / Off | Your route laid on the road |
 | Mission color | Barbie Pink | Presets or any RGB | Color on mission routes |
 | Waypoint color | Light Blue | Presets or any RGB | Color for your own waypoint |
-| Opacity | 72% | 20 to 100% | How see-through they are |
-| Chevrons | 4 | 2 to 6 | How many in a row |
-| Size | 1.00x | 0.5 to 2.0x | How big they are |
-| Glow | 1.0 | 0 to 2 | The soft glow behind them |
-| Appear within | 591 ft | 98 to 1640 ft | How far ahead they start to show |
+| Brightness | 72% | 20 to 100% | How bright the chevrons glow |
+| Arrows | 2 | 1 to 4 | How many arrows in the row. Each arrow is two nested chevrons |
+| Glow | 1.0 | 0 to 2 | The neon light running along them. 0 turns it off |
+| Road opacity | 100% | 30 to 100% | How solid the road band is. Below 100% the game dithers it |
+| Appear within | 591 ft | 98 to 1640 ft | How far ahead the arrows start to show. The road band reaches this far too, up to 315 ft |
 | Fade length | 98 ft | 10 to 394 ft | How gradually they fade in and out |
 | Hide closer than | 49 ft | Off to 197 ft | Where they're gone before the turn |
-| Hide behind objects | On | On / Off | Buildings and cars cover them |
+
+Arrows and the road band are separate switches, so you can run either one or both. The game draws anything see-through with a fine dither, so keep Road opacity at 100% for a clean band.
 
 Color presets: Barbie Pink, Light Blue, Coil Blue, White, Cyan, Lime, Orange, Red, Purple and Gold. The **Colors** page also has red, green and blue sliders for any color you want.
 
@@ -250,16 +258,22 @@ You need to be in a vehicle. Check that **Camera > ViceCam** is on. If the menu 
 Set a waypoint on the map or start a mission, then drive toward it. Arrows show up within the **Appear within** distance of a turn and disappear before you take it. Each turn shows them once.
 
 **Arrows show through buildings.**
-Check that **Arrows > Hide behind objects** is on. If they still do, take a screenshot of the **Debug** page and include it in your report.
+They shouldn't anymore. The arrows and the road band are real objects in the game now, so anything in front of them covers them. If you still see it, take a screenshot of the **Debug** page and include it in your report. The **Objects** row there shows how many arrow objects ViceCam has.
+
+**The arrows or the road band never show up, even with a route.**
+They need VISE 0.7.0 or newer, which can spawn objects from scripts. Open **Page Up > Debug** and look at the **Objects** row. If it says "spawning off", check `vise.log` for a line that starts with `vicecam:` and include it in your report.
 
 **The camera sways like crazy.**
 That's the **Drunk cam**. Turn it off under **Camera**, or bring the intensity down.
 
+**The camera goes into a wall or loses the car.**
+Open **Page Up > Debug** right where it happens and take a screenshot. The **Collision** row says what stopped the camera and whether ViceCam thinks the car is in view. If bushes keep pulling the camera in, try **Probes see foliage** off on that page and tell us whether walls still stop it.
+
 **Nitro does nothing to the camera.**
 Check **Effects > Nitro effects** and make sure **Effects strength** isn't at 0. Then open **Debug** while you boost. The **Motion** row should say "nitro on". If it stays off, take a screenshot of that page and include it in your report.
 
-**The car flickers or looks blocky at speed.**
-Turn off **Effects > Motion blur**. It's off by default for this reason.
+**Is there motion blur or a scenery warp?**
+No. GTA VI 1.0.2.1 doesn't draw blur on a script camera, and it has no warp effect a script can play. ViceCam's overlay draws on top of the picture, so it can't smear the scenery either.
 
 **The effects are too much (or not enough).**
 Move **Effects > Effects strength**. It scales everything at once, and saving the preset keeps it.

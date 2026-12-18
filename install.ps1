@@ -49,6 +49,7 @@ Copy-Item -LiteralPath (Join-Path $source "vicecam.luau") -Destination $Target -
 Get-ChildItem -LiteralPath (Join-Path $source "lib") -Filter "vicecam_*.luau" | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $libTarget -Force
 }
+Remove-Item -LiteralPath (Join-Path $libTarget "vicecam_arrival.luau") -Force -ErrorAction SilentlyContinue
 
 # The overlay menu uses Segoe UI like VISE Menu. VISE only loads fonts from under scripts\,
 # so copy this PC's own copy there. Without it the menu uses the overlay's default font.

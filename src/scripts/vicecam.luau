@@ -1,8 +1,8 @@
 --!nonstrict
 -- ViceCam for VODKA 0.7.7 (VISE Luau).
 --
--- A fully tunable driving camera (the Coil V15 drone look by default), solid 3D turn chevrons driven by the
--- GPS route (pink for missions, light blue for the player waypoint), a graceful handoff to
+-- A fully tunable driving camera (the Coil V15 drone look by default), neon turn chevrons and a road band
+-- driven by the GPS route (pink for missions, light blue for the player waypoint), a graceful handoff to
 -- the game's own camera while aiming or shooting from a vehicle, and an in-game menu.
 --
 -- Page Up opens the menu, Page Down toggles the camera (both rebindable in the menu). The
@@ -11,17 +11,20 @@
 
 local Config = require("vicecam_config")
 local Camera = require("vicecam_camera")
+local Collision = require("vicecam_collision")
 local Combat = require("vicecam_combat")
 local Route = require("vicecam_route")
 local Raster = require("vicecam_raster")
 local Arrows = require("vicecam_arrows")
+local Road = require("vicecam_road")
+local Props = require("vicecam_props")
 local Menu = require("vicecam_menu")
 local ViseMenu = require("vicecam_vise_menu")
 local Presets = require("vicecam_presets")
 local Dynamics = require("vicecam_dynamics")
 local Fx = require("vicecam_fx")
 local Profile = require("vicecam_profile")
-
+local Scene = require("vicecam_scene")
 local IN_VEHICLE_TRUST_SECONDS = 3.0
 
 Config.load()
@@ -33,13 +36,14 @@ local pending_restore = false
 local hot = vise.hot.take()
 if type(hot) == "table" then
 	Camera.adopt(hot.camera)
+	Props.adopt(hot.props)
 	was_in_vehicle = hot.was_in_vehicle == true
 	Presets.load() -- a script edit: keep the look on screen, unsaved changes included
 else
 	Profile.startup() -- a fresh start: the saved settings, or the preset last loaded or saved
 end
 vise.hot.keep(function()
-	return { camera = Camera.export(), was_in_vehicle = was_in_vehicle }
+	return { camera = Camera.export(), was_in_vehicle = was_in_vehicle, props = Props.export() }
 end)
 
 local ctx = {
@@ -62,7 +66,6 @@ local ctx = {
 	nav = false, -- Quick Navigation or the cinematic camera has the view
 	gas = false, -- throttle held
 	brake = false, -- brake or reverse held
-	burnout = false, -- Street chase, Low and tight, or Cinematic chase is active
 }
 
 -- PED::IS_PED_IN_ANY_VEHICLE takes three flags on 1.0.2.1 ("h,b,b,b->b"). All false asks for
@@ -164,8 +167,6 @@ local function read_context(dt: number)
 	ctx.nav = false
 	ctx.gas = false
 	ctx.brake = false
-	ctx.burnout = false
-
 	local ok_ped, ped = native("PLAYER::PLAYER_PED_ID", "->h")
 	if not ok_ped or not vise.native.handle_valid(ped) then
 		ctx.ped = nil
@@ -225,6 +226,8 @@ end
 local function restore_all()
 	Camera.shutdown()
 	Arrows.reset()
+	Road.reset()
+	Props.destroy()
 	Fx.reset()
 	Raster.clear()
 	Menu.close()
@@ -239,28 +242,33 @@ vise.on_unload(function(reason: string)
 		return -- natives are unavailable and the game is closing
 	end
 	if reason == "reload" then
-		return -- the new version adopted the camera through vise.hot
+		return -- the new version adopted the camera and the objects through vise.hot
 	end
 	Config.flush(0, true)
 	Camera.shutdown()
+	Props.destroy()
 end)
 
 Menu.set_info("camera", Camera.status)
+Menu.set_info("collision", Collision.status)
 Menu.set_info("combat", Combat.status)
+Menu.set_info("scene", Scene.status)
 Menu.set_info("route", Route.status)
 Menu.set_info("turn", Arrows.status)
-Menu.set_info("occlusion", Arrows.occlusion_status)
+Menu.set_info("road", Road.status)
+Menu.set_info("objects", Props.status)
 Menu.set_info("projection", Raster.status)
 Menu.set_info("raster", Raster.span_status)
 Menu.set_info("motion", Dynamics.status)
 Menu.set_info("profile", Profile.status)
 Menu.set_info("fx", Fx.status)
 Menu.set_info("vise_menu", ViseMenu.status)
-
 local function toggle_view()
 	local cfg = Config.values
 	if not cfg.cam_enabled then
 		Menu.toast("ViceCam is turned off in the menu")
+	elseif Scene.active() then
+		Menu.toast("ViceCam waits for the scene to end")
 	elseif not ctx.in_vehicle then
 		Menu.toast("Get in a vehicle to use ViceCam")
 	else
@@ -304,6 +312,8 @@ local function tick(dt: number)
 	elseif not ctx.in_vehicle and was_in_vehicle then
 		Camera.set_desired(false)
 		Arrows.reset()
+		Road.reset()
+		Props.park_all()
 		Fx.reset()
 	end
 	was_in_vehicle = ctx.in_vehicle
@@ -315,9 +325,27 @@ local function tick(dt: number)
 	end
 
 	ctx.menu = Menu.is_open()
+
+	-- A cutscene or scripted scene: everything ViceCam draws or renders stands down at once,
+	-- like the phone, whatever the combat settings say.
+	local in_scene, scene_started = Scene.tick(ctx, Camera.handle(), Camera.rendering(), (Camera.settled_pose()))
+	if in_scene then
+		if scene_started then
+			Camera.yield_to_scene(Scene.foreign_camera())
+			Combat.reset()
+			Arrows.reset()
+			Road.reset()
+			Props.park_all()
+			Fx.reset()
+			Raster.clear()
+		end
+		nav_held = 0
+		Props.tick(dt, ctx)
+		Config.flush(dt)
+		return
+	end
+
 	ctx.nav = nav_active(dt, ctx.menu)
-	local preset = Presets.active_key()
-	ctx.burnout = preset == "b:street_chase" or preset == "b:low_tight" or preset == "b:cinematic"
 	local suspended, ease_ms, arrow_factor, view_factor = Combat.tick(dt, ctx, cfg)
 	Camera.tick(dt, ctx, cfg, suspended, ease_ms)
 	Route.tick(dt, ctx, cfg)
@@ -333,8 +361,12 @@ local function tick(dt: number)
 		end
 	end
 	Fx.build(dt, ctx, cfg, if settled then view_factor else 0)
-	Arrows.build(dt, ctx, cfg, Route.current(), arrow_factor)
 	Raster.end_frame(dt)
+
+	-- Arrows and the road band are game objects: they never touch the raster.
+	Props.tick(dt, ctx)
+	Road.build(dt, ctx, cfg, Route.current(), arrow_factor)
+	Arrows.build(dt, ctx, cfg, Route.current(), arrow_factor)
 
 	Config.flush(dt)
 end

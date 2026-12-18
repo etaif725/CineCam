@@ -2,8 +2,8 @@
 -- Speed, nitro and drift: how the vehicle is moving, turned into camera offsets.
 --
 -- Speed widens the lens a little and adds a light rumble. Nitro stacks the full set on top: a
--- FOV punch with an overshoot, a kick that drops the camera back and down, a strong rumble and
--- motion blur. A drift lets the camera lean toward where the car is travelling instead of where
+-- FOV punch with an overshoot, a kick that drops the camera back and down, and a strong rumble.
+-- A drift lets the camera lean toward where the car is travelling instead of where
 -- it points, so the side of the car comes into view.
 --
 -- Camera.solve_pose calls Dynamics.update once per tick and adds `out` to the pose. The drawn
@@ -25,7 +25,10 @@ local SPEED_K_RATE = 1.5 -- the speed effects follow speed slowly, so the lens n
 local BOOST_IN, BOOST_OUT = 10.0, 2.0
 local PUNCH_DECAY = 3.0 -- the overshoot after each nitro press fades at this rate
 local PUNCH_ATTACK = 18.0 -- and builds this quickly, so the kick never snaps
-local FOV_PUNCH = 0.5 -- share of the nitro FOV added again at the peak of the punch
+-- Share of the FOV punch setting held while boosting, and added on top by the launch punch.
+-- Their sum is clamped to 1, so nitro never widens the lens past the setting on any preset.
+local NOS_HOLD = 0.65
+local NOS_PUNCH = 0.55
 local KICK_BACK, KICK_DOWN, HOLD_BACK = 1.8, 0.4, 0.6 -- metres
 local MAX_FOV_ADD = 40.0
 
@@ -35,8 +38,6 @@ local MAX_FOV_ADD = 40.0
 local RUMBLE_PITCH, RUMBLE_YAW, RUMBLE_ROLL = 0.3, 0.2, 0.5 -- degrees
 local RUMBLE_SIDE, RUMBLE_LIFT = 0.03, 0.025 -- metres
 local SPEED_RUMBLE = 0.2
-local BLUR_SPEED, BLUR_NOS = 0.25, 0.75
-
 local DRIFT_SPEED = 8.0 -- m/s below which sliding is not a drift
 local DRIFT_MIN, DRIFT_FULL = math.rad(12), math.rad(30) -- slip where the drift cam starts and is full
 local DRIFT_K_RATE = 4.0
@@ -45,9 +46,9 @@ local DRIFT_MAX = math.rad(40)
 local DRIFT_IN, DRIFT_OUT = 2.0, 1.4
 local DRIFT_YAW_RATE = math.rad(28) -- fastest the drift cam may swing, so a noisy slip cannot pop the view
 local DRIFT_LOOSEN = 0.18 -- follow smoothing drops by up to this share while drifting
--- A continuous 360 spins the nose faster than the camera can chase it. Past this yaw rate the
--- follow target blends toward the travel direction, so the car turns in the shot.
-local SPIN_RATE = math.rad(160)
+-- A 360 is the car rotating while it slides. 75 deg/s is a full turn in about five seconds,
+-- quicker than a hard corner and slow enough that a real drift spin reaches it.
+local SPIN_RATE = math.rad(75)
 local SPIN_SLIP = math.rad(25)
 local SPIN_SPEED = 6.0
 local SPIN_IN, SPIN_OUT = 6.0, 2.2
@@ -85,11 +86,12 @@ Dynamics.out = {
 	pitch = 0.0,
 	yaw = 0.0,
 	roll = 0.0,
-	blur = 0.0,
 	drift_yaw = 0.0, -- radians added to the follow target
 	smoothing = 1.0, -- multiplier for the follow smoothing
 	spin = 0.0, -- 0..1 follow the travel direction through a 360
 	travel_yaw = 0.0,
+	yaw_rate = 0.0, -- radians/s, positive when the nose is turning left
+	slip = 0.0,
 }
 
 local function approach(current: number, target: number, rate: number, dt: number): number
@@ -107,9 +109,10 @@ end
 
 local function clear_out()
 	local o = Dynamics.out
-	o.fov, o.dist, o.lift, o.side, o.pitch, o.yaw, o.roll, o.blur = 0, 0, 0, 0, 0, 0, 0, 0
+	o.fov, o.dist, o.lift, o.side, o.pitch, o.yaw, o.roll = 0, 0, 0, 0, 0, 0, 0
 	o.drift_yaw, o.smoothing = 0, 1
 	o.spin, o.travel_yaw = 0, 0
+	o.yaw_rate, o.slip = 0, 0
 end
 
 function Dynamics.reset()
@@ -189,7 +192,8 @@ function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boo
 
 	local k = cfg.fx_strength
 	local boost, punch, speed_k = s.boost, s.punch, s.speed_k
-	o.fov = math.min(MAX_FOV_ADD, k * (cfg.speed_fov * speed_k + cfg.nos_fov * (boost + FOV_PUNCH * punch)))
+	local nos_fov = cfg.nos_fov * math.min(1, k) * math.clamp(NOS_HOLD * boost + NOS_PUNCH * punch, 0, 1)
+	o.fov = math.min(MAX_FOV_ADD, k * cfg.speed_fov * speed_k + nos_fov)
 	if cfg.nos_kick then
 		o.dist = k * (KICK_BACK * punch + HOLD_BACK * boost)
 		o.lift = -k * KICK_DOWN * punch
@@ -218,8 +222,6 @@ function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boo
 	else
 		o.pitch, o.yaw, o.roll, o.side = 0, 0, 0, 0
 	end
-
-	o.blur = if cfg.nos_blur then math.clamp(k * (BLUR_SPEED * speed_k + BLUR_NOS * boost), 0, 1) else 0
 
 	-- Drift: the angle between where the car points and where it travels. Both are smoothed the
 	-- same way, so a car that simply turns (its velocity lagging its nose by the same amount)
@@ -251,13 +253,18 @@ function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boo
 	else
 		s.travel = travel
 	end
+	local spinning = drift_ok and not reversing and s.speed > SPIN_SPEED and math.abs(s.yaw_rate) > SPIN_RATE
 	local spin_want = 0.0
-	if drift_ok and not reversing and s.speed > SPIN_SPEED and math.abs(s.yaw_rate) > SPIN_RATE and math.abs(slip) > SPIN_SLIP then
+	-- Slip has to be there to enter. Once the shot is up, a moment where the nose points along
+	-- the road must not drop it.
+	if spinning and (math.abs(slip) > SPIN_SLIP or s.spin > 0.35) then
 		spin_want = 1.0
 	end
 	s.spin = approach(s.spin, spin_want, if spin_want > s.spin then SPIN_IN else SPIN_OUT, dt)
 	o.spin = s.spin
 	o.travel_yaw = s.travel
+	o.yaw_rate = s.yaw_rate
+	o.slip = s.slip
 	if s.spin > 0.001 then
 		o.smoothing *= 1 - 0.35 * s.spin
 	end

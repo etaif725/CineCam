@@ -2,6 +2,54 @@
 
 Every notable change to ViceCam lives here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- The road band and turn arrows fade to red over the last 80 m of a GPS route.
+- Neon turn arrows. A level row of glowing arrows stands side by side across the far side of your next turn, above the car roofs, every tip pointing into the turn. Each arrow is two nested chevrons, and Arrows > Arrows sets how many, 1 to 4. A right turn reads left to right and a left turn mirrors it. On a U-turn the arrows arc over the top like the U-turn sign. The row flickers on, then a single pulse lights each chevron in turn. Glow at zero turns off the pulse and keeps the route colour.
+- Road band. Your GPS route is laid on the road in the route color, starting a few car lengths ahead and reaching out to 315 ft. It's solid, since the game dithers anything see-through. It's its own switch (Arrows > Road band), so it works with the arrows or without them. Road opacity sets how solid it is.
+- Your own waypoint now always wins over a mission route, the way the minimap shows it. Before, a mission slot holding a route the minimap didn't draw could take over, so the arrows showed in pink at the wrong turn.
+- Two rows on the Debug page: Road band, and Objects (the game objects the arrows and the band use).
+- A Collision row on the Debug page shows what stopped the camera and whether the car is in view. A test switch next to it, Probes see foliage, makes camera collision ignore bushes and leaves.
+
+### Removed
+- **Motion blur** and **Scenery warp** are gone from both menus. GTA VI 1.0.2.1 doesn't draw blur on a script camera, and it has no warp effect a script can play, so neither switch did anything. ViceCam still clears any blur an older version left on the camera.
+- **Size** and **Hide behind objects** are gone from the Arrows menus. Game objects come in one size, and the game covers them by itself. Saved files that still have them load fine.
+
+### Fixed
+- Arrival clears the road band and turn arrows. ViceCam ignores old mission routes left in GPS slots when you reach a waypoint or mission destination.
+- Road and turn chevrons can reappear after the game unloads their objects. Short approaches keep a final road chevron closer to the destination.
+- Cutscenes and the game's in-engine scenes no longer play through the ViceCam view. When one starts, the camera, the arrows, the road band and the speed effects all switch off at once, like they do for the phone. A mission's own camera shots are left alone, and fades to black count too. Before, ViceCam could make its camera again in the middle of a scene and cover it, and the arrows and effects kept drawing. About a second after the scene ends, ViceCam eases back in. It only watches for scenes while you're in a vehicle, since on foot it has nothing on screen. The Debug page has a Scene row that says what paused it.
+- Camera collision keeps your car in the shot on every preset. When a wall pulls the camera in, the lens turns to keep the car where it was in the frame. Before, the car slid off the bottom of the screen.
+- With a wall right behind the car, the camera comes in front of it and rises over the car. It used to stop inside the wall.
+- In garages and tunnels the camera stays under the ceiling, behind the car. It used to end up above the slab.
+- A low wall or a hill crest that hides the car lifts the camera until the car shows again. Then it settles back down.
+- Poles, signs, bins, people and passing cars no longer pull the camera in. A wall behind a bus still does.
+- The low shots, like the burnout and Low and tight, stay above the road on hills.
+- The rear view on RS no longer bobs up and down. Up and down now come straight from the right stick, and the press itself does not tilt the shot.
+- The car flickers or drops to a blocky model on every view except Cinematic chase. The scripted camera now keeps a tight near plane, and the car you are in stays on its detailed model from a high or wide shot too.
+- Long drives with the GPS on no longer stop ViceCam at random. Drawing the arrows on the overlay could run the script out of its tick budget, mostly on long sessions with lots of routing. The arrows don't use the overlay at all anymore.
+- The arrows no longer slide, flicker or jump when you look around or the camera moves.
+- The arrows no longer show on top of people and cars that are in front of them.
+- The arrows and the road band no longer show up with no waypoint and no mission. The game can leave an old route sitting in a mission GPS slot, and ViceCam used to follow it to nowhere. A mission route now has to pass within 40 m of your car to count. The Debug page's route row says when a slot was ignored.
+
+### Changed
+- The drunk cam now defaults to 0.5x intensity and 0.5x sway speed.
+- The nitro FOV punch now defaults to +3 deg, and that is the most nitro ever adds on any preset. Effects strength can make it gentler, never wider. If your settings or saved settings still hold an old default (+14 deg, or 1.0x for the drunk cam), they move to the new one. Values you chose yourself stay.
+- A 360 is a high diagonal on the car, still aimed at its middle. A right drift keeps the camera on the right flank, and a left drift mirrors it. The shot eases in and out the same way the burnout does.
+- In Dead Eye the template stays where it is, and nothing else moves the lens. The reverse camera, the drift cam and the burnout cam stay off, and the game's own aim does not turn the view. The right stick is the only control, parked or driving. The view holds until Dead Eye ends, then goes back to the template.
+- Letting go of RS restores the chase view immediately, parked or driving forward. ViceCam ignores the game's own rear-view animation until its camera settles behind the car.
+- The road band fades out as you reach it, the same way new pieces fade in. It used to vanish at full brightness, and at speed that was a single frame.
+- Raised arrows and road chevrons now refresh their own HDR glow every frame. The brightest colour channel gets the most boost to keep waypoint blue and mission pink distinct in daylight. The moving light still pulses only on the raised arrows.
+- Holding the right stick click while stopped or driving forward cuts straight to the rear view. You can still look around. Backing up still uses the reverse flip.
+- Presets only set camera values now: distance, height, pitch, lens, smoothing and effect levels. Every behavior works on all of them, including the burnout cam, the 360, the rear view and Dead Eye. The burnout cam used to work only on Street chase, Low and tight and Cinematic chase.
+- The arrows and the road band are real objects in the game now. The game draws them, so buildings, people and passing cars cover them, and the camera can't move them.
+- The arrow row is planted just past the corner, where the approach meets the exit, snapped to the road. It's placed once per turn and then stays put. It used to run along the lane, so from behind the car the chevrons piled up into one smeared stack.
+- Road opacity defaults to 100% again, and the band no longer fades up from faint near the car. Both left it see-through, and the game drew it as a checkerboard dither. A saved 60% that you never changed moves to 100%.
+- Under a bridge the arrows drop to fit below the deck. If there's no room above the cars, that turn skips them.
+- Opacity is now Brightness, and Glow sets the neon light that runs along the chevrons.
+- Chevrons (2 to 6) is now Arrows (1 to 4), two chevrons per arrow. A saved chevron count carries over as half as many arrows, rounded up.
+
 ## [1.1.0] - 2026-12-17
 
 Speed, nitro and drift.

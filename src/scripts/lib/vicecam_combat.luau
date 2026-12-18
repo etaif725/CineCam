@@ -73,6 +73,8 @@ local function reset()
 	by_nav = false
 end
 
+Combat.reset = reset
+
 -- Returns:
 --   suspended:    the ViceCam camera must not render (the game has the view)
 --   ease_ms:      ease time for a suspend change made this tick, or nil
