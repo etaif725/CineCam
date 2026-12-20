@@ -6,7 +6,7 @@ Drone shot, low chase cam or a wide street view. Put the camera exactly where yo
 
 ViceCam starts on **Cinematic chase**, a low long-lensed view. It turns on when you get in a vehicle. From there, every part of the shot is yours.
 
-**[1.3.0](CHANGELOG.md):** ViceCam changes the driving camera shot only. Markers, Focus, look, reverse, and steering stay vanilla.
+**[1.3.0](CHANGELOG.md):** ViceCam changes the driving camera shot and leaves Focus, markers, the loadout, shops, look, reverse and steering to the game. Defaults start on Cinematic chase. Burnout zoom pulls back for larger vehicles.
 
 ![ViceCam gameplay](docs/screenshots/ViceCam-demo.webp)
 
