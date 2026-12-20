@@ -8,7 +8,7 @@ Every notable change to ViceCam lives here. The format follows [Keep a Changelog
 
 ViceCam now changes the driving camera shot and leaves the rest of driving to the game. Focus, markers, the loadout, reverse, look and steering stay vanilla. Car shops and mod shops give the camera back, and Home previews the car while you customize.
 
-Look around follows the game's mouse and stick, including up and down. After you let go while driving, the chase shot centers again. Reverse, drift and 360 shots ease in more slowly. Collision keeps the lens outside walls and the car, and the car's detailed model stays loaded at speed in town.
+Look around follows the game's mouse and stick, including up and down. After you let go while driving, the chase shot centers again. **Camera > Auto-center** matches Keyboard vehicle controls: Console, Off, or 1.5 s. Reverse, drift and 360 shots ease in more slowly. Collision keeps the lens outside walls and the car, and the car's detailed model stays loaded at speed in town.
 
 Defaults start on Cinematic chase, Auto mode, turn arrows off and drunk cam on. Burnout zoom pulls back for larger vehicles.
 
@@ -18,6 +18,7 @@ Defaults start on Cinematic chase, Auto mode, turn arrows off and drunk cam on. 
 - **Home** previews the car with ViceCam while a shop has the game camera. Press it again to give the shop camera back. The key is rebindable under Hotkeys, and a small hint shows the current key while the shop is up.
 - **Burnout zoom** in the Camera menu: Auto, Close, Mid or Far. Auto keeps Close on cars and motorcycles, the original tire shot. Mid is for SUVs, vans and pickups. Far is for trucks and buses. The 360 diagonal uses the same family, so a large vehicle stays in that shot too.
 - Look around now includes up and down, at the game's own mouse and stick sensitivity. Looking up or down tilts the boom around the car, and the lens stays with it.
+- **Camera > Auto-center**: Console, Off, or 1.5 s. Match Keyboard vehicle controls. Console keeps the vanilla delay. Off leaves the look where you put it. 1.5 s waits 1.5 seconds after you let go.
 - The Quick Navigation control hands the view back even when D-pad Down is not the mapped button. R3 on that overlay sets a destination. It does not become a rear-view shot.
 - The Debug camera row names the burnout zoom in use. `vise.log` now prints the ViceCam version on load.
 
@@ -25,7 +26,7 @@ Defaults start on Cinematic chase, Auto mode, turn arrows off and drunk cam on. 
 - LS + RS hands the view back to the game, so Focus look and highlights stay vanilla. In 1.2, Dead Eye kept the ViceCam template and the right stick turned that lens.
 - Focus, markers, the loadout and shops hide the arrows and the road band while the game camera is up, the same way the phone already did.
 - Look around copies the hidden gameplay camera, including up and down. ViceCam never resets that hidden camera. Drive-by and Focus keep the game camera as you left it.
-- While driving, the chase camera centers again after you let go, even when the hidden camera stays still under the script cam. If the game camera does swing home, ViceCam follows that auto-center.
+- While driving, the chase camera centers again after you let go, even when the hidden camera stays still under the script cam. If the game camera does swing home, ViceCam follows that auto-center. Console waits 1 second, 1.5 s waits 1.5 seconds, and Off leaves the look where you put it.
 - Reverse flip waits a full second of backing up, and the swing itself is slower. Coming home on gas is slower too, so a tap of reverse or a stab of throttle does not whip the view.
 - Drift cam swings less far and eases in more slowly. The 360 flank shot eases in and out on its own slower timing.
 - Defaults now match the current saved setup: Cinematic chase (25 ft back, 6 ft up, pitch -6, FOV 50, smoothing 2.5, effects 1.5x, drift freedom 85%), Auto mode, turn arrows off, and drunk cam on. Coil V15 stays in the preset list, with drift freedom at 35%.
@@ -43,6 +44,7 @@ Defaults start on Cinematic chase, Auto mode, turn arrows off and drunk cam on. 
 - After reverse, look still comes home even if the hidden camera stays swung out. A late hidden-camera return no longer pulls a centered shot off the car.
 - Reverse flip waits while you look around, and it ignores the game's own reverse camera swing. Press gas and the chase shot comes back, even if the car is still rolling backward. Look still works in reverse when the hidden camera is frozen.
 - Mid-drive, the chase camera returns behind the car after you look around, even when the hidden gameplay camera stays still.
+- Look around now honors Console, Off, and 1.5 s. Set **Camera > Auto-center** to the same choice as Keyboard vehicle controls.
 - The camera no longer drifts ahead of the car when you stop. Sparse position updates are bridged for a short lead, then the pivot comes back onto the car. This was easiest to see from the side.
 - Walls shorten the boom without pushing the car out of frame. The camera moves back out once the wall clears.
 - Collision keeps the camera outside your car. A wall close behind used to shove the lens into the body, and the car vanished in chunks. This holds on every preset, including burnout, reverse and look-behind.

@@ -41,6 +41,8 @@ local SCHEMA = {
 	{ key = "cam_smoothing", kind = "number", default = 2.5, min = 1.0, max = 12.0, was = { 4.0 } },
 	{ key = "cam_reverse_flip", kind = "bool", default = true },
 	{ key = "cam_look", kind = "bool", default = true },
+	-- Console is vanilla. Off keeps the look. 1.5 s waits like the PC hold.
+	{ key = "cam_autocenter", kind = "enum", default = "console", options = { "console", "off", "1.5" } },
 	-- Auto picks close, mid or far from the vehicle class and size. The other three force a zoom.
 	{ key = "burnout_zoom", kind = "enum", default = "auto", options = { "auto", "close", "mid", "far" } },
 	{ key = "cam_collision", kind = "bool", default = true },

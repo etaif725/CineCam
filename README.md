@@ -186,7 +186,8 @@ Everything is in the Page Up menu, and nearly everything is in VISE Menu too. Di
 | Field of view | 50 deg | 40 to 90 deg | Lens width |
 | Smoothing | 2.5 | 1 to 12 | How quickly it swings with the car. Higher is snappier |
 | Reverse flip | On | On / Off | Glides to the front while you back up (never on boats) |
-| Look around | On | On / Off | Mouse or right stick swings the camera. While driving, the shot returns behind the car after you let go |
+| Look around | On | On / Off | Mouse or right stick swings the camera. Auto-center decides when the shot returns behind the car |
+| Auto-center | Console | Console / Off / 1.5 s | Match Keyboard vehicle controls. Console is vanilla. Off keeps the look. 1.5 s waits 1.5 seconds after you let go |
 | Burnout zoom | Auto | Auto / Close / Mid / Far | Auto picks the burnout and 360 zoom for the vehicle. Close is cars and motorcycles. Mid is SUVs, vans and pickups. Far is trucks and buses |
 | Camera collision | On | On / Off | Keeps the camera out of walls, hulls and low ceilings, with your car in the shot. It rises over the car when there's no room behind. At high speed those moves ease in more slowly |
 | Drunk cam | On | On / Off | The woozy sway, cars and bikes only |
@@ -276,6 +277,9 @@ They need VISE 0.7.0 or newer, which can spawn objects from scripts. Open **Page
 
 **The camera sways like crazy.**
 That's the **Drunk cam**. Turn it off under **Camera**, or bring the intensity down.
+
+**Look around centers too soon, or never comes back.**
+Open **Camera > Auto-center** and match **Keyboard vehicle controls > Vehicle camera auto-center**. Console is vanilla. Off keeps the look. 1.5 s waits 1.5 seconds after you let go.
 
 **The camera goes into a wall or loses the car.**
 Open **Page Up > Debug** right where it happens and take a screenshot. The **Collision** row says what stopped the camera and whether ViceCam thinks the car is in view. If bushes keep pulling the camera in, try **Probes see foliage** off on that page and tell us whether walls still stop it.

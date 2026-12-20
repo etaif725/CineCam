@@ -63,8 +63,9 @@ local GP_RESET_SKIP = 4 -- ticks to ignore after a camera handoff, while the hid
 local FOLLOW_RATE = 1.5
 -- While ViceCam renders, the hidden gameplay camera often sits still and never runs its own
 -- auto-center. Follow that camera when it does swing back. When it stays put, return the
--- chase shot the way vanilla does: after a short delay, and only while the car is moving.
-local RECENTER_DELAY = 1.0
+-- chase shot after the Auto-center delay, and only while the car is moving. Off leaves the look.
+local RECENTER_DELAY = 1.0 -- Console / vanilla
+local RECENTER_HOLD = 1.5 -- launcher 1.5 s hold
 local RECENTER_RATE = 2.5
 local RECENTER_SPEED = 1.5 -- m/s
 local RECENTER_SYNC = math.rad(12) -- hidden camera and chase look still agree
@@ -159,6 +160,8 @@ local s = {
 	gp_skip = 0, -- ticks to ignore after resetting the hidden camera
 	follow = 0.0, -- 0..1: whether the hidden camera follows the car's turning on this build
 	last_input = -math.huge,
+	ac_mode = "console", -- Console / Off / 1.5 s
+	ac_logged = nil :: string?,
 	last_gp_reset = -math.huge,
 	last_turn = -math.huge, -- last tick the car was turning, so a reset waits until the turn ends
 	veh = nil :: string?, -- the vehicle the size below belongs to
@@ -256,6 +259,19 @@ local function cam_exists(): boolean
 end
 
 local clock = 0.0
+
+local function autocenter_mode(cfg): string
+	local mode = cfg.cam_autocenter
+	if mode ~= "off" and mode ~= "1.5" then
+		mode = "console"
+	end
+	s.ac_mode = mode
+	if s.ac_logged ~= mode then
+		s.ac_logged = mode
+		vise.log("vicecam: auto-center " .. mode)
+	end
+	return mode
+end
 
 local function render(on: boolean, ease_ms: number)
 	local ms = math.max(0, math.floor(ease_ms + 0.5))
@@ -490,6 +506,7 @@ local function update_look(dt: number, cfg, car_yaw: number, ctx_menu: boolean, 
 	local look_x, look_y = look_axes()
 	local looking = look_x ~= 0 or look_y ~= 0
 	local gp_moved = false
+	local ac = autocenter_mode(cfg)
 
 	if s.rs_down or s.gp_center_time ~= nil or s.reverse_view then
 		-- The return can start several frames after the reset. Only resume
@@ -581,18 +598,22 @@ local function update_look(dt: number, cfg, car_yaw: number, ctx_menu: boolean, 
 				end
 				-- After ViceCam has already centered, the hidden camera can still be swung
 				-- out. Its return must not drag the chase shot past center.
+				-- Off keeps the look, so a hidden-camera swing home is ignored.
 				if not looking and not ctx_menu then
 					local rel_prev = wrap_pi((s.gp_prev or gp_yaw) - (car_yaw - car_delta))
 					local rel_now = wrap_pi(gp_yaw - car_yaw)
 					local synced = math.abs(wrap_pi(s.look - rel_prev)) <= RECENTER_SYNC
 					local returning = math.abs(rel_now) + 1e-4 < math.abs(rel_prev)
 					-- Follow the hidden camera home only while the chase look is still out with it.
-					if returning and (math.abs(s.look) < math.rad(2) or not synced) then
+					if returning and (ac == "off" or math.abs(s.look) < math.rad(2) or not synced) then
 						input = 0
 					end
-					if math.abs(s.look_pitch) < 1 and math.abs(pitch_input) > LOOK_EPSILON then
+					if math.abs(pitch_input) > LOOK_EPSILON then
 						local next_pitch = s.look_pitch + math.deg(pitch_input)
-						if math.abs(next_pitch) <= math.abs(s.look_pitch) + 0.05 then
+						local pitch_returning = math.abs(next_pitch) <= math.abs(s.look_pitch) + 0.05
+						if ac == "off" and pitch_returning then
+							pitch_input = 0
+						elseif math.abs(s.look_pitch) < 1 and pitch_returning then
 							pitch_input = 0
 						end
 					end
@@ -609,8 +630,10 @@ local function update_look(dt: number, cfg, car_yaw: number, ctx_menu: boolean, 
 
 	-- The hidden camera's own return wins when it is moving. When it sits still, ViceCam
 	-- brings the chase shot back itself. The hidden camera is never reset.
+	-- Console waits 1.0 s, 1.5 s waits 1.5 s, Off leaves the look where it is.
 	if cfg.cam_look and not looking and not gp_moved and not ctx_menu and not s.rs_down then
-		if clock - s.last_input > RECENTER_DELAY and math.abs(s.speed) > RECENTER_SPEED then
+		local delay = if ac == "off" then nil elseif ac == "1.5" then RECENTER_HOLD else RECENTER_DELAY
+		if delay ~= nil and clock - s.last_input > delay and math.abs(s.speed) > RECENTER_SPEED then
 			s.look = approach(s.look, 0, RECENTER_RATE, dt)
 			s.look_pitch = approach(s.look_pitch, 0, RECENTER_RATE, dt)
 			if math.abs(s.look) < 0.002 then
@@ -1424,7 +1447,8 @@ function Camera.status(): string
 		local drunk = if s.drunk > 0.01 then string.format(", drunk %.0f%%", s.drunk * 100) else ""
 		local burn = if s.burnout > 0.2 then ", burnout " .. s.zoom_now else ""
 		local label = if s.behind then "ViceCam view (behind)" elseif s.reversing then "ViceCam view (reverse)" else "ViceCam view"
-		return label .. drunk .. burn
+		local center = if s.ac_mode == "off" then ", center off" elseif s.ac_mode == "1.5" then ", center 1.5 s" else ", center console"
+		return label .. drunk .. burn .. center
 	end
 	return if s.desired then "suspended" else "idle"
 end

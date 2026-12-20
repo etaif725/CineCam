@@ -2432,6 +2432,43 @@ return function(require)
 	check(yank_step < 1.6 and yank_off < left_off + 2, string.format("a hidden-camera snap during a left turn does not swing the shot (step %.2f deg, %.1f deg off)", yank_step, yank_off))
 	yank_step, yank_off = turn_step_max(-0.75, true)
 	check(yank_step < 1.6 and yank_off < right_off + 2, string.format("a hidden-camera snap during a right turn does not swing the shot (step %.2f deg, %.1f deg off)", yank_step, yank_off))
+	-- Keyboard vehicle controls: Off keeps the look, 1.5 s waits longer than Console.
+	world.gp_yaw = car_yaw_deg()
+	world.gp_pitch = Config.get("cam_pitch")
+	drive(30)
+	for _ = 1, 20 do
+		world.gp_yaw += 4.5
+		tick()
+	end
+	tick(10)
+	Config.set("cam_autocenter", "off")
+	local held_off = yaw_offset()
+	drive(200)
+	check(math.abs(yaw_offset() - held_off) < 8, string.format("Off keeps the look after you let go (%.1f deg, was %.1f)", yaw_offset(), held_off))
+	Config.set("cam_autocenter", "1.5")
+	world.gp_yaw = car_yaw_deg()
+	drive(40)
+	for _ = 1, 20 do
+		world.gp_yaw += 4.5
+		tick()
+	end
+	tick(10)
+	local held_hold = yaw_offset()
+	drive(70) -- 1.17 s, past Console and still inside the 1.5 s hold
+	check(math.abs(yaw_offset() - held_hold) < 8, string.format("1.5 s holds the look past the Console delay (%.1f deg, was %.1f)", yaw_offset(), held_hold))
+	drive(200)
+	check(math.abs(yaw_offset()) < 6, string.format("1.5 s still centers once the hold ends (%.1f deg off)", yaw_offset()))
+	Config.set("cam_autocenter", "console")
+	world.gp_yaw = car_yaw_deg()
+	drive(40)
+	for _ = 1, 20 do
+		world.gp_yaw += 4.5
+		tick()
+	end
+	tick(10)
+	drive(200)
+	check(math.abs(yaw_offset()) < 6, string.format("Console still centers after the vanilla delay (%.1f deg off)", yaw_offset()))
+	Config.reset("cam_autocenter")
 	Config.set("cam_look", false)
 	for _ = 1, 20 do
 		world.gp_yaw += 4.5

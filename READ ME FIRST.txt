@@ -22,7 +22,7 @@ UPDATE
 CONTROLS
   Page Down        ViceCam on or off (in a vehicle). Auto mode starts it on entry.
   Page Up          Menu
-  Mouse / R stick  Look around, including up and down
+  Mouse / R stick  Look around, including up and down. Camera > Auto-center matches Console, Off, or 1.5 s.
   LS + RS / L3 + R3  Focus look and highlights stay with the game camera.
   Hold RS / R3     Look behind. Release to return to chase.
   Hold LB / Tab    Loadout stays with the game. ViceCam steps aside.

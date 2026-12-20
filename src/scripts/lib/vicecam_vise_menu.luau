@@ -102,7 +102,15 @@ local function build(MenuBridge)
 	add_number(camera, "cam_fov", "Field of view", "Camera field of view.")
 	add_number(camera, "cam_smoothing", "Smoothing", "How quickly the camera swings with the car.")
 	add_toggle(camera, "cam_reverse_flip", "Reverse flip", "Swing the camera to the front while reversing. Look around and the reverse shot waits. Gas brings chase back.", "cam_reverse_flip")
-	add_toggle(camera, "cam_look", "Look around", "Mouse or right stick swings the camera around the car. While driving, the shot returns behind the car after you let go.", "cam_look")
+	add_toggle(camera, "cam_look", "Look around", "Mouse or right stick swings the camera around the car. Auto-center decides when the shot returns behind the car.", "cam_look")
+	add_action(camera, "cam_autocenter", "Match Keyboard vehicle controls. Console is vanilla. Off keeps the look. 1.5 s waits 1.5 seconds after you let go.", function()
+		local names = { console = "Console", off = "Off", ["1.5"] = "1.5 s" }
+		return "Auto-center: " .. (names[Config.get("cam_autocenter")] or "Console") .. "   ( > )"
+	end, function()
+		local options = Config.schema("cam_autocenter").options
+		local i = table.find(options, Config.get("cam_autocenter")) or 1
+		Config.set("cam_autocenter", options[i % #options + 1])
+	end)
 	add_action(camera, "burnout_zoom", "Auto picks a burnout zoom for the vehicle. Close, Mid and Far force one.", function()
 		local names = { auto = "Auto", close = "Close", mid = "Mid", far = "Far" }
 		return "Burnout zoom: " .. (names[Config.get("burnout_zoom")] or "Auto") .. "   ( > )"
