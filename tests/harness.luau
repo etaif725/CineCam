@@ -38,23 +38,38 @@ local world = {
 	gp_pitch = -5.0,
 	gp_follow = false,
 	gp_resets = 0,
+	gp_aligns = 0,
 	veh_handle = "VEH_HANDLE_00001",
 	vtype = "car", -- what IS_THIS_MODEL_A_* reports for the current vehicle
+	vclass = 1, -- VEHICLE::GET_VEHICLE_CLASS (1 = sedan)
+	big = false, -- VEHICLE::IS_BIG_VEHICLE
 	rider = false, -- add a collision box for the player's own body (skipped when the probe ignores the player)
 	boat = false, -- PED::IS_PED_IN_ANY_BOAT
 	bbox = { -1.0, -2.3, -0.5, 1.0, 2.3, 1.4 }, -- local min xyz, max xyz (a car)
 	phone = false, -- MOBILE::_IS_PED_MOBILE_PHONE_ACTIVE
 	phone_ui = false, -- vise.gameui.phone.is_open()
 	focus = false, -- PLAYER::IS_SPECIAL_ABILITY_ACTIVE
+	interactive_focus = false,
+	focus_takes_view = false, -- the game's Focus camera takes the screen before ViceCam yields
+	ability_button = false,
+	ability_meter = 100,
+	time_scale = 1,
 	aimcam = false, -- CAMERA::IS_AIM_CAM_ACTIVE
 	nitro = false, -- VEHICLE::IS_NITROUS_ACTIVE
 	cinematic = false, -- CAMERA::IS_CINEMATIC_CAM_RENDERING
+	quick_nav = false, -- INPUT_QUICK_NAVIGATION
+	loadout = false, -- INPUT_OPEN_WHEEL_MENU
 	cutscene = false, -- ANIMSCENE::_IS_CUTSCENE_PLAYING
 	fade = nil :: string?, -- "out", "fading_out" or "fading_in" (CAMERA::IS_SCREEN_FADED_OUT and friends)
 	scene_cam = nil :: number?, -- a mission's own script camera on screen, over ViceCam's
 	scene_calls = 0, -- calls to the scene-only natives
 	gas = false, -- PAD vehicle accelerate
 	brake = false, -- PAD vehicle brake
+	frozen = false, -- ENTITY::_IS_ENTITY_FROZEN
+	engine = true, -- VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING
+	speed = 0.0, -- ENTITY::GET_ENTITY_SPEED
+	interior = 0, -- INTERIOR::GET_INTERIOR_FROM_ENTITY
+	door_lock = 1, -- VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS (1 = unlocked)
 	disabled = {} :: { [number]: boolean }, -- PAD::DISABLE_CONTROL_ACTION this tick
 	pads = {} :: { [string]: boolean },
 	blur = 0.0, -- last CAMERA::SET_CAM_MOTION_BLUR_STRENGTH
@@ -73,6 +88,9 @@ local world = {
 	near_clip = nil :: number?,
 	lod = {} :: { [string]: number },
 	lod_default = 120,
+	lod_sets = 0,
+	stream_focus = nil :: string?, -- STREAMING::SET_FOCUS_ENTITY
+	hd = nil :: { number }?, -- STREAMING::SET_HD_AREA
 	attach_calls = 0,
 	coord_calls = 0,
 	bad_attach = false,
@@ -200,6 +218,8 @@ local function on_screen(): string
 		return "cutscene"
 	elseif world.scene_cam ~= nil then
 		return "mission"
+	elseif world.focus_takes_view and (world.focus or world.interactive_focus) then
+		return "gameplay"
 	elseif world.cam.exists and world.cam.rendering then
 		return "vicecam"
 	elseif world.cinematic then
@@ -285,6 +305,19 @@ natives["ENTITY::GET_ENTITY_LOD_DIST"] = function(ent)
 end
 natives["ENTITY::SET_ENTITY_LOD_DIST"] = function(ent, dist)
 	world.lod[ent] = dist
+	world.lod_sets += 1
+end
+natives["STREAMING::SET_FOCUS_ENTITY"] = function(ent)
+	world.stream_focus = ent
+end
+natives["STREAMING::CLEAR_FOCUS"] = function()
+	world.stream_focus = nil
+end
+natives["STREAMING::SET_HD_AREA"] = function(x, y, z, radius)
+	world.hd = { x, y, z, radius }
+end
+natives["STREAMING::CLEAR_HD_AREA"] = function()
+	world.hd = nil
 end
 natives["CAMERA::SET_CAM_FOV"] = function(_, fov)
 	world.cam.fov = fov
@@ -310,6 +343,11 @@ natives["CAMERA::_RESET_GAMEPLAY_CAM_HEADING_AND_PITCH"] = function()
 	world.look = 0
 	world.gp_resets += 1
 end
+natives["CAMERA::_CAM_SET_GAMEPLAY_HEADING_AND_PITCH"] = function(heading, pitch)
+	world.gp_yaw = math.deg(heading)
+	world.gp_pitch = math.deg(pitch)
+	world.gp_aligns += 1
+end
 natives["CAMERA::IS_AIM_CAM_ACTIVE"] = function()
 	return world.aimcam
 end
@@ -329,9 +367,24 @@ natives["PAD::GET_CONTROL_NORMAL"] = function(_, control)
 	if control == 0x6E1F639B then
 		return if world.brake then 1 else 0
 	end
+	if control == 0xDE471B4D then
+		return if world.quick_nav then 1 else 0
+	end
+	if control == 0xAC4BD4F1 then
+		return if world.loadout then 1 else 0
+	end
 	return 0
 end
 natives["PAD::IS_CONTROL_PRESSED"] = function(_, control)
+	if control == 0xCEE12B50 then
+		return world.ability_button
+	end
+	if control == 0xDE471B4D then
+		return world.quick_nav
+	end
+	if control == 0xAC4BD4F1 then
+		return world.loadout
+	end
 	if control == 0x5B9FD4E2 then
 		return world.gas
 	end
@@ -344,6 +397,27 @@ natives["PAD::DISABLE_CONTROL_ACTION"] = function(_, control)
 	world.disabled[control] = true
 end
 natives["PAD::_DEBOUNCE_CONTROL_ACTION"] = function() end
+natives["ENTITY::_IS_ENTITY_FROZEN"] = function()
+	return world.frozen
+end
+natives["VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING"] = function()
+	return world.engine
+end
+natives["ENTITY::GET_ENTITY_SPEED"] = function()
+	return world.speed
+end
+natives["VEHICLE::IS_VEHICLE_STOPPED"] = function()
+	return world.speed <= 0.6
+end
+natives["VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS"] = function()
+	return world.door_lock
+end
+natives["INTERIOR::GET_INTERIOR_FROM_ENTITY"] = function()
+	return world.interior
+end
+natives["INTERIOR::IS_VALID_INTERIOR"] = function(interior)
+	return interior ~= 0
+end
 natives["VEHICLE::IS_NITROUS_ACTIVE"] = function(veh)
 	assert(veh == world.veh_handle, "nitro is read from the player's vehicle")
 	return world.nitro
@@ -400,6 +474,14 @@ for kind, name in { car = "CAR", bike = "BIKE", quad = "QUADBIKE", bicycle = "BI
 		return world.vtype == kind
 	end
 end
+natives["VEHICLE::GET_VEHICLE_CLASS"] = function(veh)
+	assert(veh == world.veh_handle, "vehicle class is read from the player's vehicle")
+	return world.vclass
+end
+natives["VEHICLE::IS_BIG_VEHICLE"] = function(veh)
+	assert(veh == world.veh_handle, "big-vehicle check is read from the player's vehicle")
+	return world.big
+end
 natives["PED::IS_PED_IN_ANY_BOAT"] = function()
 	return world.boat
 end
@@ -421,7 +503,20 @@ natives["PLAYER::IS_SPECIAL_ABILITY_ACTIVE"] = function(_, slot)
 	return world.focus
 end
 natives["PLAYER::_IS_PLAYER_INTERACTIVE_FOCUSING"] = function()
-	return false
+	return world.interactive_focus
+end
+natives["PLAYER::_GET_PLAYER_SPECIAL_ABILITY_METER"] = function(_, slot)
+	assert(slot == 0, "special ability meter slot")
+	return world.ability_meter
+end
+natives["MISC::GET_FRAME_TIME"] = function()
+	return world.time_scale / 60
+end
+natives["MISC::_GET_SCRIPT_TIME_SCALE"] = function()
+	return world.time_scale
+end
+natives["MISC::GET_SYSTEM_TIME_STEP"] = function()
+	return 1 / 60
 end
 natives["PED::IS_PED_DOING_DRIVEBY"] = function()
 	return world.driveby
@@ -998,6 +1093,12 @@ return function(require)
 	check(tick_fn ~= nil and hud_fn ~= nil, "entry registered on_tick and on_hud")
 	check(Config.get("mission_color") == "#FF69B4" and Config.get("waypoint_color") == "#5AC8FA", "default colors")
 	check(Config.get("menu_key").code == 0x21 and Config.get("cam_key").code == 0x22, "Page Up / Page Down defaults")
+	check(Config.get("cam_mode") == "auto" and Config.get("arrows_enabled") == false and Config.get("drunk_enabled") == true,
+		"saved defaults: Auto mode, arrows off, drunk cam on")
+	check(Config.get("cam_distance") == 7.5 and Config.get("cam_fov") == 50 and Config.get("fx_strength") == 1.5,
+		"camera defaults match Cinematic chase")
+	Config.set("cam_mode", "hotkey")
+	Config.set("drunk_enabled", false)
 
 	print("-- on foot")
 	world.cutscene = true -- a save opens on a cutscene while the world loads
@@ -1015,16 +1116,26 @@ return function(require)
 	press(0x22)
 	check(world.cam.exists and world.cam.rendering, "Page Down starts the ViceCam view")
 	local r = last_render()
-	check(r ~= nil and r.on == true and r.ms == 250 and r.ease == true, "user toggle eases in over 250 ms")
+	check(r ~= nil and r.on == true, "user toggle brings the ViceCam view back")
 	tick(60)
-	local behind = world.cam.y < world.car.y and world.cam.z > world.car.z + 3
+	local behind = world.cam.y < world.car.y and world.cam.z > world.car.z + 1
 	check(behind, string.format("camera sits behind and above the car (cam y %.1f, z %.1f)", world.cam.y, world.cam.z))
 	check(math.abs(world.cam.pitch - Config.get("cam_pitch")) < 0.01, "camera pitch follows the setting")
+	check(next(world.disabled) == nil, "driving with the menu closed never disables a game control")
 	check(world.minimap_cam == 77, "minimap follows the ViceCam camera while it renders")
 	check(not world.cam.attached and world.coord_calls > 0, "the camera is placed in the world every tick")
 	check(world.attach_calls == 0, "and it is not attached to the car")
 	check(world.near_clip ~= nil and world.near_clip <= 0.1, string.format("the near plane stays off the car (%.2f m)", world.near_clip or -1))
 	check((world.lod[world.veh_handle] or 0) >= 400, string.format("the car keeps its detailed model on a wide view (%d)", world.lod[world.veh_handle] or 0))
+	local lod_sets = world.lod_sets
+	tick(60)
+	check(world.lod_sets == lod_sets, string.format("the detail distance is not rewritten every tick (%d sets)", world.lod_sets - lod_sets))
+	world.lod[world.veh_handle] = world.lod_default
+	tick(2)
+	check((world.lod[world.veh_handle] or 0) >= 400, string.format("a streaming LOD reset is put back (%d)", world.lod[world.veh_handle] or 0))
+	check(world.lod_sets == lod_sets + 1, string.format("and that restore is a single write (%d)", world.lod_sets - lod_sets))
+	check(world.stream_focus == world.veh_handle, "streaming stays focused on the car while ViceCam renders")
+	check(world.hd ~= nil and world.hd[4] >= 40, "and the HD area stays around the car")
 	-- A wall just behind the bumper: the camera comes in front of it and rises over the car,
 	-- never into the wall and never onto the car itself.
 	world.boxes = { { -30, -2.8, 0, 30, -2.6, 120 } }
@@ -1034,6 +1145,44 @@ return function(require)
 	check(car_in_frame(), string.format("and the car stays in the shot (%s)", cam_report()))
 	world.boxes = {}
 	tick(240)
+	-- After a wall clears, the camera should come back more slowly at speed than when parked.
+	local function settle_speed(speed: number)
+		world.speed = speed
+		world.boxes = {}
+		tick(80)
+	end
+	local function recover_after_wall(speed: number): (number, boolean)
+		settle_speed(speed)
+		world.boxes = { { -30, world.car.y - 3.4, 0, 30, world.car.y - 3.2, 120 } }
+		tick(50)
+		local clear_in = cam_clear()
+		local x0, y0, z0 = world.cam.x, world.cam.y, world.cam.z
+		world.boxes = {}
+		tick(12)
+		local dx, dy, dz = world.cam.x - x0, world.cam.y - y0, world.cam.z - z0
+		return math.sqrt(dx * dx + dy * dy + dz * dz), clear_in
+	end
+	local slow_recover, slow_clear = recover_after_wall(0)
+	local fast_recover, fast_clear = recover_after_wall(32)
+	check(slow_clear and fast_clear, "the close wall keeps the camera out before it clears")
+	check(fast_recover < slow_recover - 0.15, string.format("at speed the collision recovery is slower (%.2f m, parked %.2f m)", fast_recover, slow_recover))
+	tick(80)
+	check(cam_clear(), string.format("and the camera is clear after the wall is gone (%s)", cam_report()))
+	-- Closing in, the speed ease must not yank the camera onto the car while the wall is still behind it.
+	settle_speed(32)
+	local y0 = world.car.y - 14.0
+	world.boxes = { { -30, y0 - 0.2, 0, 30, y0, 120 } }
+	local close_clip = false
+	for _ = 1, 28 do
+		world.boxes[1][2] += 0.28
+		world.boxes[1][5] += 0.28
+		tick(1)
+		close_clip = close_clip or not cam_clear()
+	end
+	check(not close_clip and world.car.y - world.cam.y > 2.4, string.format("a closing wall at speed keeps the camera behind the car (%.2f m back)", world.car.y - world.cam.y))
+	world.boxes = {}
+	world.speed = 0
+	tick(80)
 
 	print("-- projection lock")
 	tick(240)
@@ -1041,6 +1190,7 @@ return function(require)
 	check(string.find(status, "locked: rot deg, fov deg horiz", 1, true) ~= nil, "projection locks the mock's convention: " .. status)
 
 	print("-- waypoint route, left turn")
+	Config.set("arrows_enabled", true)
 	world.routes[0] = l_route(30, true)
 	tick(30)
 	local state = Route.current()
@@ -1329,10 +1479,25 @@ return function(require)
 	world.driveby = false
 	tick(30)
 	check(not world.cam.rendering, "still in game view during the return delay")
-	tick(30)
+	local started = false
+	for _ = 1, 40 do
+		tick()
+		if world.cam.rendering then
+			started = true
+			break
+		end
+	end
 	r = last_render()
-	check(r.on == true and math.abs(r.ms - 600) < 1, "eases back in over 600 ms after the return delay")
-	tick(60)
+	check(started and r.on == true, "blend back in started after the return delay")
+	local gp = gameplay_cam()
+	local from_gp = math.sqrt((world.cam.x - gp.x) ^ 2 + (world.cam.y - gp.y) ^ 2 + (world.cam.z - gp.z) ^ 2)
+	check(from_gp < 1.2, string.format("leaving vanilla starts on the game camera (%.2f m off)", from_gp))
+	local start_y = world.cam.y
+	tick(12)
+	check(world.cam.y < start_y - 0.05 and world.cam.y > world.car.y - 7.2,
+		string.format("the return glides toward the chase shot (cam y %.2f, started %.2f)", world.cam.y, start_y))
+	tick(50)
+	check(world.cam.rendering and world.cam.y < world.car.y - 5, string.format("and lands behind the car (cam y %.1f)", world.cam.y))
 	check(#shown("arrow") == Config.get("arrow_count") * 2, "arrows back after combat")
 
 	print("-- cutscenes and scripted scenes: ViceCam stands down completely")
@@ -1360,7 +1525,7 @@ return function(require)
 	check(not world.cam.rendering, "ViceCam waits a moment after the cutscene in case another shot follows")
 	tick(60)
 	r = last_render()
-	check(world.cam.rendering and r.on == true and r.ms > 0, "then the driving camera eases back")
+	check(world.cam.rendering and r.on == true, "then the driving camera eases back")
 	tick(90)
 	check(arrows_back(), "and the arrows return")
 
@@ -1427,26 +1592,157 @@ return function(require)
 	end
 	local early = math.abs(((world.cam.yaw - yaw_forward + 180) % 360) - 180)
 	check(early < 25, string.format("a short reverse does not whip the camera around (%.0f deg)", early))
-	for _ = 1, 160 do
+	for _ = 1, 240 do
 		world.car.y -= 4 / 60
 		tick()
 	end
 	local turned = math.abs(((world.cam.yaw - yaw_forward + 180) % 360) - 180)
 	check(turned > 150, string.format("camera swings to the front while reversing (%.0f deg)", turned))
 	world.gas = true
-	for _ = 1, 54 do
-		world.car.y += 6 / 60
-		tick()
-	end
-	turned = math.abs(((world.cam.yaw - yaw_forward + 180) % 360) - 180)
-	check(turned < 25, string.format("gas brings the camera back behind the car in under a second (%.0f deg)", turned))
-	world.gas = false
 	for _ = 1, 90 do
 		world.car.y += 6 / 60
 		tick()
 	end
 	turned = math.abs(((world.cam.yaw - yaw_forward + 180) % 360) - 180)
+	check(turned < 40, string.format("gas eases the camera back behind the car (%.0f deg)", turned))
+	world.gas = false
+	for _ = 1, 120 do
+		world.car.y += 6 / 60
+		tick()
+	end
+	turned = math.abs(((world.cam.yaw - yaw_forward + 180) % 360) - 180)
 	check(turned < 20, string.format("camera returns behind when driving forward (%.0f deg)", turned))
+
+	print("-- reverse yields to look, and gas restores chase")
+	local function yaw_off_car(): number
+		return ((world.cam.yaw - car_yaw_deg() + 180) % 360) - 180
+	end
+	local function settle_chase()
+		world.fwd.x, world.fwd.y = 0, 1
+		world.gp_yaw = car_yaw_deg()
+		world.gp_pitch = -5
+		world.gas, world.brake = false, false
+		world.look_lr, world.look_ud = 0, 0
+		world.axes.RX, world.axes.RY = 0, 0
+		for _ = 1, 90 do
+			world.car.y += 8 / 60
+			tick()
+		end
+	end
+	settle_chase()
+	-- Hold a look, then reverse. The reverse shot must not steal that view.
+	for _ = 1, 20 do
+		world.gp_yaw += 4.5
+		world.look_lr = 1
+		world.axes.RX = 1
+		tick()
+	end
+	tick(8)
+	local held_look = yaw_off_car()
+	check(math.abs(held_look) > 70, string.format("look is held before reverse (%.0f deg)", held_look))
+	world.look_lr, world.axes.RX = 0, 0
+	-- Two seconds of reverse, while that look is still coming home. The reverse shot must wait.
+	for _ = 1, 120 do
+		world.car.y -= 4 / 60
+		tick()
+	end
+	check(math.abs(yaw_off_car()) < 50, string.format("reverse does not steal a held look (%.0f deg, was %.0f)", yaw_off_car(), held_look))
+	settle_chase()
+	for i = 1, 150 do
+		world.car.y -= 4 / 60
+		world.axes.RX = 1
+		world.look_lr = 1
+		world.gp_yaw += 3
+		tick()
+	end
+	world.axes.RX, world.look_lr = 0, 0
+	check(math.abs(yaw_off_car()) < 150, string.format("holding look keeps reverse from taking the shot (%.0f deg)", yaw_off_car()))
+	-- Hidden camera swings 180 while reversing, with no look input. That is the game, not the player.
+	settle_chase()
+	for i = 1, 240 do
+		world.car.y -= 4 / 60
+		world.gp_yaw = car_yaw_deg() + math.min(180, i * 3)
+		tick()
+	end
+	local reverse_off = math.abs(yaw_off_car())
+	check(reverse_off > 150, string.format("a game reverse swing still leaves the reverse shot (%.0f deg)", reverse_off))
+	world.gas = true
+	local worst_gas, prev_yaw = 0.0, world.cam.yaw
+	for i = 1, 90 do
+		world.car.y += 6 / 60
+		world.gp_yaw = car_yaw_deg() + math.max(0, 180 - i * 4)
+		tick()
+		worst_gas = math.max(worst_gas, math.abs(((world.cam.yaw - prev_yaw + 180) % 360) - 180))
+		prev_yaw = world.cam.yaw
+	end
+	check(math.abs(yaw_off_car()) < 20, string.format("gas restores chase after a game reverse swing (%.0f deg)", yaw_off_car()))
+	check(worst_gas < 12, string.format("gas does not whip the camera after reverse (%.1f deg step)", worst_gas))
+	world.gas = false
+	-- Look while reversing, then gas. The shot comes home without wrapping around.
+	settle_chase()
+	for _ = 1, 180 do
+		world.car.y -= 4 / 60
+		tick()
+	end
+	world.axes.RX = 1
+	for _ = 1, 24 do
+		world.car.y -= 4 / 60
+		world.gp_yaw += 3
+		tick()
+	end
+	world.axes.RX = 0
+	local looked_rev = yaw_off_car()
+	check(math.abs(looked_rev) < 160, string.format("look still moves the reverse shot (%.0f deg)", looked_rev))
+	world.gas = true
+	worst_gas, prev_yaw = 0.0, world.cam.yaw
+	for _ = 1, 20 do
+		world.car.y += 6 / 60
+		tick()
+		worst_gas = math.max(worst_gas, math.abs(((world.cam.yaw - prev_yaw + 180) % 360) - 180))
+		prev_yaw = world.cam.yaw
+	end
+	check(math.abs(yaw_off_car()) > 80, string.format("gas after looking in reverse does not snap to center (%.0f deg, was %.0f)", yaw_off_car(), looked_rev))
+	check(worst_gas < 12, string.format("gas after a reverse look does not whip the view (%.1f deg step)", worst_gas))
+	for _ = 1, 70 do
+		world.car.y += 6 / 60
+		tick()
+	end
+	world.gas = false
+	-- Gas while the car is still rolling backward starts the return.
+	settle_chase()
+	for _ = 1, 180 do
+		world.car.y -= 4 / 60
+		tick()
+	end
+	local before_gas = math.abs(yaw_off_car())
+	world.gas = true
+	for _ = 1, 40 do
+		world.car.y -= 2 / 60
+		tick()
+	end
+	check(math.abs(yaw_off_car()) < before_gas - 15, string.format("gas starts the chase return even while still rolling back (%.0f -> %.0f deg)", before_gas, math.abs(yaw_off_car())))
+	for _ = 1, 90 do
+		world.car.y += 6 / 60
+		tick()
+	end
+	check(math.abs(yaw_off_car()) < 20, string.format("then chase is restored (%.0f deg)", yaw_off_car()))
+	world.gas = false
+	-- Stick look during reverse still works when the hidden camera is frozen.
+	settle_chase()
+	for _ = 1, 180 do
+		world.car.y -= 4 / 60
+		tick()
+	end
+	local before_stick = yaw_off_car()
+	world.axes.RX = 1
+	world.look_lr = 1
+	for _ = 1, 24 do
+		world.car.y -= 4 / 60
+		tick()
+	end
+	world.axes.RX, world.look_lr = 0, 0
+	check(math.abs(yaw_off_car() - before_stick) > 20, string.format("stick look still works in reverse (%.0f deg)", yaw_off_car() - before_stick))
+	settle_chase()
 
 	print("-- menu")
 	press(0x21)
@@ -1460,7 +1756,7 @@ return function(require)
 	check(world.disabled[0x5B9FD4E2] ~= true, "throttle still reaches the game while the menu is open")
 	press(0x0D) -- Camera page
 	press(0x28) -- Mode
-	press(0x27) -- Right: hotkey -> auto
+	press(0x27) -- Right: the mode steps to the other choice
 	check(Config.get("cam_mode") == "auto", "menu changes the camera mode")
 	press(0x08) -- back to root
 	press(0x28) -- Effects
@@ -1711,6 +2007,22 @@ return function(require)
 	world.car.y = 75 -- 45 m before the turn
 	tick(60)
 	check(track.alpha > 0.6, string.format("visible inside the window (alpha %.2f)", track.alpha))
+	local appear = shown("arrow")
+	check(#appear == Config.get("arrow_count") * 2, string.format("the row appears complete (%d chevrons)", #appear))
+	local full = true
+	for _, f in appear do
+		full = full and f.o.alpha >= 250
+	end
+	check(full, "arrows render in full as they appear")
+	local glowed = #world.lights > 0
+	for _ = 1, 24 do
+		tick()
+		glowed = glowed or #world.lights > 0
+	end
+	check(glowed, "the animated glow is already running as they appear")
+	world.car.y = 95 -- 25 m before the turn, still outside the later fade
+	tick(30)
+	check(track.alpha > 0.6, string.format("still full before the late fade (alpha %.2f)", track.alpha))
 	Config.set("hide_distance", 20)
 	world.car.y = 107 -- 13 m before the turn
 	tick(60)
@@ -1932,27 +2244,153 @@ return function(require)
 	end
 	tick(10)
 	check(math.abs(yaw_offset() - 90) < 8, string.format("mouse movement swings the camera 90 deg (%.0f deg)", yaw_offset()))
-	-- Let go while driving: it swings back behind the car like vanilla.
+	local pitch_before_look = world.cam.pitch
+	for _ = 1, 12 do
+		world.gp_pitch += 1.0
+		tick()
+	end
+	check(world.cam.pitch > pitch_before_look + 6, string.format("mouse up and down follow the game look (%.1f -> %.1f deg)", pitch_before_look, world.cam.pitch))
+	check(next(world.disabled) == nil, "looking around never disables a game control")
+	-- When the game camera swings back, ViceCam follows that auto-center.
+	for _ = 1, 40 do
+		world.gp_yaw += (((car_yaw_deg() - world.gp_yaw + 180) % 360) - 180) * 0.2
+		world.gp_pitch += (-5 - world.gp_pitch) * 0.2
+		world.car.x += world.fwd.x * 10 / 60
+		world.car.y += world.fwd.y * 10 / 60
+		tick()
+	end
+	check(math.abs(yaw_offset()) < 12, string.format("ViceCam follows the game camera auto-center (%.1f deg off)", yaw_offset()))
+	-- Let go while driving. The hidden camera is frozen under the script cam, so ViceCam
+	-- returns the chase shot itself, the way vanilla does mid-drive.
+	for _ = 1, 20 do
+		world.gp_yaw += 4.5
+		world.gp_pitch += 0.6
+		tick()
+	end
+	tick(10)
+	local held_look = yaw_offset()
+	drive(40) -- still inside the delay: the look holds
+	check(math.abs(yaw_offset() - held_look) < 8, string.format("look holds through the follow delay (%.1f deg, was %.1f)", yaw_offset(), held_look))
 	drive(200)
-	check(math.abs(yaw_offset()) < 8, string.format("recentres after the player lets go (%.1f deg off)", yaw_offset()))
-	-- Bug 2 and 3: the hidden camera is kept behind the car and level whenever nobody looks around.
+	check(math.abs(yaw_offset()) < 6, string.format("mid-drive the camera centers again (%.1f deg off)", yaw_offset()))
+	check(math.abs(world.cam.pitch - Config.get("cam_pitch")) < 4, string.format("and pitch returns to the preset (%.1f deg)", world.cam.pitch))
+	-- Gas and reverse must not freeze look. After a glance, the shot still comes home.
+	world.fwd.x, world.fwd.y = 0, 1
+	world.gp_yaw = car_yaw_deg()
+	world.gp_pitch = Config.get("cam_pitch")
+	drive(30)
+	for _ = 1, 20 do
+		world.gp_yaw += 4.5
+		tick()
+	end
+	tick(10)
+	world.gas = true
+	drive(200)
+	check(math.abs(yaw_offset()) < 6, string.format("holding gas still lets the camera center (%.1f deg off)", yaw_offset()))
+	world.gas = false
+	world.gp_yaw = car_yaw_deg()
+	for _ = 1, 20 do
+		world.gp_yaw += 4.5
+		tick()
+	end
+	tick(10)
+	world.brake = true
+	for _ = 1, 200 do
+		world.car.x -= world.fwd.x * 4 / 60
+		world.car.y -= world.fwd.y * 4 / 60
+		tick()
+	end
+	check(math.abs(math.abs(yaw_offset()) - 90) > 40,
+		string.format("holding reverse still lets look settle (%.1f deg off)", yaw_offset()))
+	world.brake = false
+	world.gas = true
+	drive(200)
+	check(math.abs(yaw_offset()) < 6, string.format("gas after reverse still lets the camera center (%.1f deg off)", yaw_offset()))
+	world.gas = false
+	-- Hidden camera can twitch while throttle or reverse is held. That is not look input.
+	world.gp_yaw = car_yaw_deg()
+	world.gp_pitch = Config.get("cam_pitch")
+	drive(20)
+	for _ = 1, 20 do
+		world.gp_yaw += 4.5
+		world.gp_pitch += 0.4
+		tick()
+	end
+	tick(10)
+	local twitched_from = yaw_offset()
+	check(math.abs(twitched_from) > 70, string.format("look is held before throttle twitch (%.0f deg)", twitched_from))
+	world.gas = true
+	for i = 1, 200 do
+		world.car.x += world.fwd.x * 10 / 60
+		world.car.y += world.fwd.y * 10 / 60
+		world.gp_yaw += if i % 2 == 0 then 0.15 else -0.15
+		world.gp_pitch += if i % 2 == 0 then 0.08 else -0.08
+		tick()
+	end
+	check(math.abs(yaw_offset()) < 8, string.format("throttle camera twitch does not block centering (%.1f deg off)", yaw_offset()))
+	world.gas = false
+	world.gp_yaw = car_yaw_deg()
+	for _ = 1, 20 do
+		world.gp_yaw += 4.5
+		tick()
+	end
+	tick(10)
+	world.brake = true
+	for i = 1, 200 do
+		world.car.x -= world.fwd.x * 4 / 60
+		world.car.y -= world.fwd.y * 4 / 60
+		world.gp_yaw += if i % 2 == 0 then 0.15 else -0.15
+		tick()
+	end
+	check(math.abs(math.abs(yaw_offset()) - 90) > 40,
+		string.format("reverse camera twitch does not block centering (%.1f deg off)", yaw_offset()))
+	world.brake = false
+	-- After reverse the hidden camera can sit off the car. Look must still come home.
+	world.gas = true
+	world.gp_yaw = car_yaw_deg()
+	drive(40)
+	for _ = 1, 20 do
+		world.gp_yaw += 4.5
+		tick()
+	end
+	tick(10)
+	world.gp_yaw = car_yaw_deg() + 80
+	drive(200)
+	check(math.abs(yaw_offset()) < 8, string.format("look still centers if the hidden camera stays swung out (%.1f deg off)", yaw_offset()))
+	world.gas = false
+	world.brake = false
+	world.gp_yaw = car_yaw_deg()
+	world.gp_pitch = -5
+	world.fwd.x, world.fwd.y = 0, 1
+	world.car.x, world.car.y = 0, 0
+	drive(40)
+	-- The hidden camera is still swung out. Its late return must not pull the shot off center.
+	for _ = 1, 40 do
+		world.gp_yaw += (((car_yaw_deg() - world.gp_yaw + 180) % 360) - 180) * 0.2
+		world.car.x += world.fwd.x * 10 / 60
+		world.car.y += world.fwd.y * 10 / 60
+		tick()
+	end
+	check(math.abs(yaw_offset()) < 6, string.format("a late hidden-camera return leaves the centered shot alone (%.1f deg off)", yaw_offset()))
+	-- The hidden camera is left alone while nobody looks around.
 	world.gp_pitch = -85
+	local resets_idle = world.gp_resets
 	drive(60)
-	check(math.abs(world.gp_pitch + 5) < 0.01 and math.abs(((world.gp_yaw - car_yaw_deg() + 180) % 360) - 180) < 1,
-		"the hidden camera is reset behind the car and level while idle")
-	-- And the handoff to drive-by starts the game camera from there, even if it had drifted.
+	check(world.gp_resets == resets_idle and math.abs(world.gp_pitch + 85) < 0.01,
+		"ViceCam never resets the hidden camera while driving")
+	-- Drive-by keeps the game camera as the player left it. ViceCam does not reset look.
 	world.gp_pitch = -85
 	world.gp_yaw = car_yaw_deg() + 140
 	world.driveby = true
 	tick(1)
-	check(math.abs(world.gp_pitch + 5) < 0.01 and math.abs(((world.gp_yaw - car_yaw_deg() + 180) % 360) - 180) < 1,
-		"drive-by starts from a level camera behind the car, like vanilla")
+	check(math.abs(world.gp_pitch + 85) < 0.01 and math.abs(((world.gp_yaw - car_yaw_deg() - 140 + 180) % 360) - 180) < 1,
+		"drive-by keeps the game camera where the player left it")
 	local resets = world.gp_resets
 	drive(60)
 	check(world.gp_resets == resets, "the game camera is left alone while the game has the screen")
 	world.driveby = false
 	drive(120)
-	check(world.cam.rendering and math.abs(yaw_offset()) < 6, string.format("back to a centred ViceCam view after combat (%.1f deg off)", yaw_offset()))
+	check(world.cam.rendering, "ViceCam comes back after combat")
 	-- A build where the hidden camera does follow the car.
 	world.gp_follow = true
 	drive(120, -0.75)
@@ -1987,9 +2425,9 @@ return function(require)
 		return step_max, off_max
 	end
 	local left_step, left_off = turn_step_max(0.75, false)
-	check(left_step < 1.3 and left_off < 18, string.format("a left turn stays smooth behind the car (step %.2f deg, %.1f deg off)", left_step, left_off))
+	check(left_step < 1.3 and left_off < 26, string.format("a left turn stays smooth behind the car (step %.2f deg, %.1f deg off)", left_step, left_off))
 	local right_step, right_off = turn_step_max(-0.75, false)
-	check(right_step < 1.3 and right_off < 18, string.format("a right turn stays smooth behind the car (step %.2f deg, %.1f deg off)", right_step, right_off))
+	check(right_step < 1.3 and right_off < 26, string.format("a right turn stays smooth behind the car (step %.2f deg, %.1f deg off)", right_step, right_off))
 	local yank_step, yank_off = turn_step_max(0.75, true)
 	check(yank_step < 1.6 and yank_off < left_off + 2, string.format("a hidden-camera snap during a left turn does not swing the shot (step %.2f deg, %.1f deg off)", yank_step, yank_off))
 	yank_step, yank_off = turn_step_max(-0.75, true)
@@ -1999,6 +2437,7 @@ return function(require)
 		world.gp_yaw += 4.5
 		tick()
 	end
+	tick(90)
 	check(math.abs(yaw_offset()) < 6, "Look around off keeps the camera behind the car")
 	Config.reset("cam_look")
 	world.fwd.x, world.fwd.y = 0, 1
@@ -2115,13 +2554,13 @@ return function(require)
 	check(world.object_count <= 32, string.format("the pool stays capped with the road band on too (%d objects made)", world.object_count))
 	check(draws.nan == 0, "close arrows draw no NaN")
 	world.boxes = {}
-	Config.set("cam_distance", 9)
-	Config.set("cam_height", 5.5)
-	Config.set("cam_pitch", -18)
-	Config.set("cam_fov", 62)
-	Config.set("cam_smoothing", 4)
-	Config.set("fx_strength", 0.7)
-	Config.set("drift_freedom", 0.5)
+	Config.set("cam_distance", 7.5)
+	Config.set("cam_height", 1.9)
+	Config.set("cam_pitch", -6)
+	Config.set("cam_fov", 50)
+	Config.set("cam_smoothing", 2.5)
+	Config.set("fx_strength", 1.5)
+	Config.set("drift_freedom", 0.85)
 	Config.set("arrow_count", 2)
 	Config.set("chevron_size", 1)
 	Config.set("glow", 1)
@@ -2207,9 +2646,11 @@ return function(require)
 	local function cam_distance(): number
 		return math.sqrt((world.cam.x - world.car.x) ^ 2 + (world.cam.y - world.car.y) ^ 2)
 	end
-	check(Presets.label() == "Coil V15", "the defaults are the Coil V15 preset: " .. Presets.label())
+	Presets.reset_to_default()
+	check(Presets.label() == "Cinematic chase", "the defaults are the Cinematic chase preset: " .. Presets.label())
 	Presets.cycle(1)
-	check(Presets.label() == "Street chase" and Config.get("cam_fov") == 80 and Config.format("cam_height") == "6 ft" and Config.get("cam_pitch") == -13, "cycling loads the next built-in: " .. Presets.label())
+	check(Presets.label() == "High drone" and Config.get("cam_fov") == 70 and Config.format("cam_height") == "30 ft" and Config.get("cam_pitch") == -32, "cycling loads the next built-in: " .. Presets.label())
+	Presets.apply("b:street_chase")
 	tick(90)
 	local d_before = cam_distance()
 	Presets.apply("b:high_drone")
@@ -2254,7 +2695,7 @@ return function(require)
 	check(Presets.label() == "Rider far" and Config.format("cam_distance") == "18 ft" and Config.format("cam_height") == "7 ft" and Config.get("cam_fov") == 60,
 		string.format("Rider far loads further back (%s, %s)", Config.format("cam_distance"), Config.format("cam_height")))
 	Presets.reset_to_default()
-	check(Presets.label() == "Coil V15" and world.storage["camera_preset"] == "b:coil_v15", "reset loads Coil V15")
+	check(Presets.label() == "Cinematic chase" and world.storage["camera_preset"] == "b:cinematic", "reset loads Cinematic chase")
 	Config.set("cam_height", 40)
 	check(Config.format("cam_height") == "30 ft", "height is capped at 30 ft: " .. Config.format("cam_height"))
 	for _, p in Presets.list() do
@@ -2385,7 +2826,10 @@ return function(require)
 	end
 	check(math.abs(world.cam.pitch - pitched) < 0.3, string.format("the rear view holds steady while RS is held (%.1f -> %.1f deg)", pitched, world.cam.pitch))
 	world.axes.RY = 1
-	tick(16)
+	for _ = 1, 16 do
+		world.gp_pitch += 1.0
+		tick()
+	end
 	world.axes.RY = 0
 	check(world.cam.pitch > pitched + 8, string.format("and the right stick still aims it up and down (%.1f -> %.1f deg)", pitched, world.cam.pitch))
 	world.pads.RS = nil
@@ -2420,7 +2864,7 @@ return function(require)
 	end
 	check(yaw_off(back_yaw) < 35, string.format("RS does nothing while backing up (%.0f deg)", yaw_off(back_yaw)))
 	world.pads.RS = nil
-	for _ = 1, 160 do
+	for _ = 1, 240 do
 		world.car.y -= 4 / 60
 		tick()
 	end
@@ -2584,6 +3028,21 @@ return function(require)
 		tick(300)
 		check(math.abs(world.cam.z - c.z - cine_h) < 0.15, string.format("and it settles back down once the barrier is gone (%.2f m up)", world.cam.z - c.z))
 	end
+	-- A wall close behind can pull the camera into the car. The lens stays outside the body
+	-- on every preset, not only the default chase.
+	for _, p in Presets.list() do
+		if p.builtin then
+			Presets.apply(p.key)
+			tick(120)
+			local c = world.car
+			world.boxes = { wall_at(c.y - 3.2, c.y - 3.0) }
+			tick(70)
+			check(cam_clear(), string.format("%s: a close wall does not push the camera into the car (%s)", p.name, cam_report()))
+			check(car_in_frame(), string.format("%s: and the car stays in the shot (%s)", p.name, cam_report()))
+			world.boxes = {}
+			tick(60)
+		end
+	end
 	-- The burnout shot sits low beside the car: a wall on that side still keeps it out.
 	Presets.reset_to_default()
 	tick(120)
@@ -2650,8 +3109,11 @@ return function(require)
 		return lo, hi
 	end
 	check(Config.get("drunk_intensity") == 0.5 and Config.get("drunk_speed") == 0.5, "the drunk cam defaults to 0.5x intensity and 0.5x speed")
+	check(Config.get("drunk_enabled") == true, "the drunk cam defaults to on")
+	Config.set("drunk_enabled", false)
 	Config.set("drunk_intensity", 1.0)
 	Config.set("drunk_speed", 1.0)
+	tick(480)
 	local lo, hi = roll_range(120)
 	check(hi - lo < 0.01, "steady with the drunk cam off")
 	Config.set("drunk_enabled", true)
@@ -2691,7 +3153,7 @@ return function(require)
 	tick(240)
 	lo, hi = roll_range(60)
 	check(math.abs(lo) < 0.05 and math.abs(hi) < 0.05, "turning it off fades back to steady")
-	Config.reset("drunk_enabled")
+	Config.set("drunk_enabled", false)
 	Config.reset("drunk_intensity")
 	Config.reset("drunk_speed")
 
@@ -2724,8 +3186,12 @@ return function(require)
 		world.car.y += 12 / 60
 		tick()
 	end
-	check(math.abs(world.cam.pitch - look_pitch) < 1.5, string.format("mouse up and down leave the camera pitch alone (%.1f -> %.1f deg)", look_pitch, world.cam.pitch))
-	check(math.abs(world.cam.z - look_z) < 0.25, string.format("and they leave the camera height alone (%.1f -> %.1f)", look_z, world.cam.z))
+	check(world.cam.pitch > look_pitch + 8, string.format("mouse up and down move the camera pitch with the game look (%.1f -> %.1f deg)", look_pitch, world.cam.pitch))
+	check(math.abs(world.cam.z - look_z) > 0.15, string.format("and the boom follows that look (%.1f -> %.1f)", look_z, world.cam.z))
+	for _ = 1, 180 do
+		world.car.y += 12 / 60
+		tick()
+	end
 	-- Low and tight sits close to the car. A bridge climb used to sink the camera onto the
 	-- roof. It should dip for a moment, then rise so the crest stays in view.
 	Presets.apply("b:low_tight")
@@ -2742,7 +3208,7 @@ return function(require)
 		tick()
 		dip_rel = math.min(dip_rel, world.cam.z - world.car.z)
 	end
-	check(dip_rel < tight_flat - 0.05, string.format("the first moment of a climb dips like suspension (%.2f -> %.2f)", tight_flat, dip_rel))
+	check(dip_rel > world.bbox[6] + 0.05, string.format("the first moment of a climb stays above the roof (%.2f m over the car)", dip_rel))
 	for _ = 1, 120 do
 		world.car.y += math.cos(slope2) * 14 / 60
 		world.car.z += math.sin(slope2) * 14 / 60
@@ -2753,6 +3219,18 @@ return function(require)
 	world.fwd.x, world.fwd.y, world.fwd.z = 0, 1, 0
 	Presets.reset_to_default()
 	tick(120)
+	-- A short bump lifts the roof into a lagging camera. The body has to stay clear.
+	local bump_z = world.car.z
+	world.fwd.z = 0.18
+	for _ = 1, 8 do
+		world.car.y += 16 / 60
+		world.car.z += 0.06
+		tick()
+		check(world.cam.z > world.car.z + world.bbox[6] + 0.05, string.format("a bump keeps the camera above the roof (%.2f m over the car)", world.cam.z - world.car.z))
+	end
+	world.fwd.z = 0
+	world.car.z = bump_z
+	tick(40)
 
 	print("-- quick navigation: markers need the game camera")
 	check(world.cam.rendering, "ViceCam is showing before Quick Navigation")
@@ -2778,6 +3256,48 @@ return function(require)
 	Config.reset("combat_handoff")
 	tick(120)
 	check(world.cam.rendering, "and the driving camera returns")
+	world.quick_nav = true
+	tick(24)
+	check(not world.cam.rendering, "the Quick Navigation control yields even without D-pad Down")
+	world.pads.RS = true
+	tick(2)
+	check(not world.cam.rendering, "R3 during Quick Navigation does not take the rear view")
+	world.pads.RS = nil
+	world.quick_nav = false
+	tick(120)
+	check(world.cam.rendering, "ViceCam comes back after the Quick Navigation control lets go")
+	world.pads.DPAD_DOWN = true
+	tick(24)
+	check(not world.cam.rendering, "markers are up before the rear-view check")
+	world.pads.RS = true
+	tick(2)
+	world.pads.RS, world.pads.DPAD_DOWN = nil, nil
+	tick(120)
+	check(world.cam.rendering and math.abs(((world.cam.yaw - car_yaw_deg() + 180) % 360) - 180) < 20,
+		"R3 on the marker overlay does not leave the camera looking behind")
+
+	print("-- loadout: hold LB needs the game camera")
+	check(world.cam.rendering, "ViceCam is showing before the loadout")
+	world.pads.LB = true
+	tick(4)
+	check(world.cam.rendering, "a tap of LB does not steal the camera")
+	world.pads.LB = nil
+	tick(4)
+	world.pads.LB = true
+	tick(16)
+	check(not world.cam.rendering, "holding LB hands the view back for the loadout")
+	world.pads.LB = nil
+	tick(120)
+	check(world.cam.rendering, "ViceCam comes back after the loadout closes")
+	Config.set("combat_handoff", false)
+	world.loadout = true
+	tick(16)
+	check(not world.cam.rendering, "the loadout control yields even with combat handoff off")
+	world.loadout = false
+	Config.reset("combat_handoff")
+	tick(120)
+	check(world.cam.rendering, "and the driving camera returns after the loadout")
+	check(next(world.disabled) == nil, "opening the loadout never disables a game control")
 
 	print("-- burnout cam")
 	local Presets_ = require("vicecam_presets")
@@ -2813,18 +3333,81 @@ return function(require)
 	tick(100)
 	local left_side, left_lift = flank()
 	check(left_side < -2.5, string.format("burnout with the left stick puts the camera on the left (%.1f m)", left_side))
-	check(left_lift > 1.8, string.format("and rises to the 360 diagonal (%.1f m up)", left_lift))
+	check(left_lift > 1.3, string.format("and rises to the 360 diagonal (%.1f m up)", left_lift))
 	world.axes.LX = 0
 	world.axes.RX = 1
 	tick(100)
 	local right_side, right_lift = flank()
 	check(right_side > 2.5, string.format("burnout with the right stick puts the camera on the right (%.1f m)", right_side))
-	check(right_lift > 1.8, string.format("the right stick 360 stays up on the diagonal (%.1f m up)", right_lift))
+	check(right_lift > 1.3, string.format("the right stick 360 stays up on the diagonal (%.1f m up)", right_lift))
 	world.axes.LX, world.axes.RX = nil, nil
 	world.gas, world.brake = false, false
 	tick(90)
 	Presets_.apply("b:street_chase")
 	tick(90)
+
+	print("-- burnout zoom: three families")
+	local function burnout_reach(): (number, string)
+		world.gas, world.brake = true, true
+		tick(130)
+		local d = math.sqrt((world.cam.x - world.car.x) ^ 2 + (world.cam.y - world.car.y) ^ 2)
+		local status = require("vicecam_camera").status()
+		world.gas, world.brake = false, false
+		tick(90)
+		return d, status
+	end
+	world.vclass, world.big, world.vtype = 1, false, "car"
+	world.bbox = { -1.0, -2.3, -0.5, 1.0, 2.3, 1.4 }
+	world.veh_handle = "VEH_HANDLE_00001"
+	tick(40)
+	local close_d, close_status = burnout_reach()
+	check(close_d > 2.4 and close_d < 3.6 and string.find(close_status, "burnout close", 1, true) ~= nil,
+		string.format("a sedan keeps the close burnout shot (%.2f m, %s)", close_d, close_status))
+	world.bbox = { -1.12, -2.7, -0.55, 1.12, 2.65, 1.92 }
+	world.veh_handle = "SEDAN_HANDLE_001"
+	tick(40)
+	local tall_d, tall_status = burnout_reach()
+	check(math.abs(tall_d - close_d) < 0.2 and string.find(tall_status, "burnout close", 1, true) ~= nil,
+		string.format("a longer sedan stays on the original close shot (%.2f m, %s)", tall_d, tall_status))
+	world.vclass = 2
+	world.bbox = { -1.15, -2.7, -0.55, 1.15, 2.6, 1.95 }
+	world.veh_handle = "SUV_HANDLE_00001"
+	tick(40)
+	local suv_d, suv_status = burnout_reach()
+	check(suv_d > close_d + 0.6 and string.find(suv_status, "burnout mid", 1, true) ~= nil,
+		string.format("an SUV pulls the burnout camera further out (%.2f m, sedan %.2f m, %s)", suv_d, close_d, suv_status))
+	world.vclass, world.big = 20, true
+	world.bbox = { -1.3, -4.2, -0.6, 1.3, 3.8, 3.2 }
+	world.veh_handle = "TRUCK_HANDLE_001"
+	tick(40)
+	local truck_d, truck_status = burnout_reach()
+	check(truck_d > suv_d + 0.6 and string.find(truck_status, "burnout far", 1, true) ~= nil,
+		string.format("a truck pulls further still (%.2f m, SUV %.2f m, %s)", truck_d, suv_d, truck_status))
+	Config.set("burnout_zoom", "close")
+	tick(20)
+	local forced_close, forced_close_status = burnout_reach()
+	check(math.abs(forced_close - close_d) < 0.35 and string.find(forced_close_status, "burnout close", 1, true) ~= nil,
+		string.format("Close forces the car shot even on a truck (%.2f m, %s)", forced_close, forced_close_status))
+	Config.set("burnout_zoom", "far")
+	world.vclass, world.big, world.vtype = 1, false, "car"
+	world.bbox = { -1.0, -2.3, -0.5, 1.0, 2.3, 1.4 }
+	world.veh_handle = "VEH_HANDLE_00001"
+	tick(40)
+	local forced_far, forced_far_status = burnout_reach()
+	check(forced_far > close_d + 1.0 and string.find(forced_far_status, "burnout far", 1, true) ~= nil,
+		string.format("Far forces the truck shot even on a sedan (%.2f m, %s)", forced_far, forced_far_status))
+	Config.reset("burnout_zoom")
+	world.vclass, world.vtype = 8, "bike"
+	world.bbox = { -0.45, -1.4, -0.35, 0.45, 1.3, 1.4 }
+	world.veh_handle = "BIKE_HANDLE_0001"
+	tick(40)
+	local bike_d, bike_status = burnout_reach()
+	check(math.abs(bike_d - close_d) < 0.25 and string.find(bike_status, "burnout close", 1, true) ~= nil,
+		string.format("a motorcycle keeps the original close burnout shot (%.2f m, %s)", bike_d, bike_status))
+	world.vclass, world.big, world.vtype = 1, false, "car"
+	world.bbox = { -1.0, -2.3, -0.5, 1.0, 2.3, 1.4 }
+	world.veh_handle = "VEH_HANDLE_00001"
+	tick(60)
 
 	print("-- phone: the game's first-person phone view takes over")
 	local Combat_ = Combat
@@ -2848,83 +3431,178 @@ return function(require)
 	Config.reset("combat_handoff")
 	Config.reset("combat_hide_arrows")
 
-	print("-- focus mode: Dead Eye looks around freely, parked or driving")
+	print("-- mod shop: the game camera takes over, preview looks around")
+	local function shop_on()
+		world.frozen, world.engine, world.speed = true, false, 0
+		world.interior, world.door_lock = 12, 2
+	end
+	local function shop_off()
+		world.frozen, world.engine, world.speed = false, true, 0
+		world.interior, world.door_lock = 0, 1
+	end
+	check(Config.get("shop_vicecam") == false, "ViceCam stays out of mod shops unless the menu turns it on")
+	check(world.cam.rendering, "ViceCam is showing before the shop")
+	world.engine = false
+	tick(20)
+	check(world.cam.rendering, "engine off alone does not count as a mod shop")
+	world.engine = true
+	shop_off()
+	world.interior, world.engine, world.door_lock, world.speed = 12, false, 2, 0
+	tick(20)
+	check(not world.cam.rendering, "a stopped car in a shop interior hands the camera back even if it is not frozen")
+	shop_off()
+	tick(120)
+	check(world.cam.rendering, "ViceCam returns after that shop visit")
+	shop_on()
+	tick(20)
+	check(not world.cam.rendering and last_render().on == false, "a mod shop hands the screen back to the game")
+	tick(10)
+	check(string.find(Combat_.status(), "mod shop", 1, true) ~= nil, "the handoff is for the mod shop: " .. Combat_.status())
+	press(0x24)
+	tick(50)
+	check(world.cam.rendering, "Home brings ViceCam back as a shop preview")
+	press(0x24)
+	tick(10)
+	check(not world.cam.rendering, "Home again gives the shop camera back")
+	shop_off()
+	tick(120)
+	check(world.cam.rendering, "ViceCam returns after the shop lets the car go")
+	Config.set("shop_vicecam", true)
+	shop_on()
+	tick(20)
+	check(world.cam.rendering, "the menu toggle keeps ViceCam in the shop")
+	shop_off()
+	tick(40)
+	Config.reset("shop_vicecam")
+	Config.set("combat_handoff", false)
+	shop_on()
+	tick(20)
+	check(not world.cam.rendering, "the shop hands off even with the combat handoff turned off")
+	world.scene_cam = 91
+	press(0x24)
+	tick(50)
+	check(world.cam.rendering, "preview still works when the shop camera looks like a script camera")
+	world.scene_cam = nil
+	shop_off()
+	tick(120)
+	check(world.cam.rendering, "leaving the shop clears the preview and brings chase back")
+	Config.reset("combat_handoff")
+
+	print("-- focus mode: vanilla Focus needs the game camera")
 	local function focus_turn(base: number): number
 		return math.abs(((world.cam.yaw - base + 180) % 360) - 180)
 	end
-	for _, key in { "b:street_chase", "b:coil_v15", "b:high_drone" } do
-		Presets_.apply(key)
-		tick(90)
-		local label = Presets_.label()
-		local yaw_before = world.cam.yaw
-		local resets_before = world.gp_resets
-		local renders_before = #world.render_log
-		world.focus = true
-		world.gas = true
-		world.aimcam = true -- focus raises the aim camera
-		for _ = 1, 60 do
-			world.car.y += 12 / 60
-			world.gp_yaw += 3 -- the game turns its hidden camera toward targets
-			tick()
-		end
-		check(world.cam.rendering and #world.render_log == renders_before, label .. ": focus mode does not hand off, even with the aim camera up")
-		check(focus_turn(yaw_before) < 0.5, string.format("%s: Dead Eye's own aim does not swing the view (%.2f deg)", label, focus_turn(yaw_before)))
-		world.look_lr = 1 -- the game's own look control, which Dead Eye drives toward its targets
-		for _ = 1, 20 do
-			world.car.y += 12 / 60
-			tick()
-		end
-		world.look_lr = 0
-		check(focus_turn(yaw_before) < 0.5, string.format("%s: the game's look control does not steer the camera in Dead Eye (%.1f deg)", label, focus_turn(yaw_before)))
-		check(math.abs(world.cam.x - world.car.x) < 1.5, string.format("%s: the camera stays behind the car instead of orbiting it (%.1f m off)", label, world.cam.x - world.car.x))
-		local driving = world.cam.yaw
+	Presets_.apply("b:cinematic")
+	world.gp_yaw = car_yaw_deg()
+	world.gp_pitch = -5
+	tick(100)
+	check(world.cam.rendering, "ViceCam is showing before Focus")
+	world.pads.LS, world.pads.RS = true, true
+	world.time_scale = 0.35
+	tick(2)
+	check(not world.cam.rendering, "LS + RS hands the view back for Focus")
+	world.pads.LS, world.pads.RS = nil, nil
+	tick(20)
+	check(not world.cam.rendering, "Focus stays with the game after the sticks come up")
+	for _ = 1, 16 do
+		world.gp_yaw += 4.5
+		world.look_lr = 1
 		world.axes.RX = 1
-		for _ = 1, 20 do
-			world.car.y += 12 / 60
-			tick()
-		end
-		world.axes.RX = 0
-		check(focus_turn(driving) > 25 and math.abs(world.cam.x - world.car.x) < 1.5, string.format("%s: the right stick pans the lens while driving (%.1f deg)", label, focus_turn(driving)))
-		world.gas = false
-		tick(60)
-		local parked = world.cam.yaw
-		world.axes.RX = -1 -- the right stick, parked
-		tick(20)
-		world.axes.RX = 0
-		check(focus_turn(parked) > 25, string.format("%s: the right stick moves the view in parked Dead Eye (%.1f deg)", label, focus_turn(parked)))
-		local pitch_before = world.cam.pitch
-		world.axes.RY = 1
-		tick(15)
-		world.axes.RY = 0
-		check(world.cam.pitch > pitch_before + 8, string.format("%s: and it looks up and down (%.1f -> %.1f deg)", label, pitch_before, world.cam.pitch))
-		local held = world.cam.yaw
-		world.pads.RS = true
-		tick(10)
-		world.pads.RS = nil
 		tick()
-		check(focus_turn(held) < 0.5 and world.gp_resets == resets_before, label .. ": RS press and release leave Dead Eye aim alone")
-		tick(90)
-		check(focus_turn(held) < 0.5, string.format("%s: the view holds where it was left during Dead Eye", label))
-		local backing = world.cam.yaw
-		for _ = 1, 90 do
-			world.car.y -= 6 / 60
-			tick()
-		end
-		check(focus_turn(backing) < 1.5, string.format("%s: backing up in Dead Eye does not swing in the reverse camera (%.1f deg)", label, focus_turn(backing)))
-		check(world.cam.y < world.car.y, string.format("%s: and the camera stays behind the car", label))
-		check(world.gp_resets == resets_before, label .. ": Dead Eye never resets the aim camera")
-		world.focus = false
-		world.aimcam = false
-		world.gp_yaw = car_yaw_deg()
-		for _ = 1, 240 do
-			world.car.y += 12 / 60
-			tick()
-		end
-		check(focus_turn(yaw_before) < 3, string.format("%s: the view recentres after Dead Eye (%.1f deg off)", label, focus_turn(yaw_before)))
 	end
-	Presets_.apply("b:street_chase")
-	tick(60)
-	check(world.cam.rendering, "ViceCam carries on after focus mode")
+	world.look_lr, world.axes.RX = 0, 0
+	world.brake = true
+	tick(30)
+	check(not world.cam.rendering, "ViceCam stays off while Focus look and reverse run")
+	world.brake = false
+	world.gas = true
+	tick(30)
+	check(not world.cam.rendering, "gas during Focus does not bring ViceCam back")
+	world.gas = false
+	world.time_scale = 1
+	tick(150)
+	check(world.cam.rendering, "ViceCam comes back after Focus ends")
+	world.time_scale = 0.35
+	tick(20)
+	check(world.cam.rendering, "a slowed clock alone does not invent Focus")
+	world.time_scale = 1
+	tick(10)
+	world.ability_meter = 100
+	world.pads.LS, world.pads.RS = true, true
+	tick(2)
+	world.pads.LS, world.pads.RS = nil, nil
+	for _ = 1, 40 do
+		world.ability_meter -= 0.4
+		tick()
+	end
+	check(not world.cam.rendering, "a draining Focus meter keeps the game camera after the sticks come up")
+	tick(150)
+	check(world.cam.rendering, "ViceCam comes back after the Focus meter stops draining")
+	world.ability_button = true
+	tick(6)
+	world.ability_button = false
+	tick(10)
+	check(world.cam.rendering, "the mapped ability button alone does not invent Focus")
+	settle_chase()
+	for _ = 1, 90 do
+		world.car.y += 8 / 60
+		tick()
+	end
+	local start = world.cam.yaw
+	world.pads.RS = true
+	tick(1)
+	check(focus_turn(start) > 160, "a separate R3 still looks behind after the Focus chord")
+	world.pads.RS = nil
+	tick(4)
+
+	Presets_.apply("b:high_drone")
+	tick(120)
+	world.focus = true
+	world.time_scale = 0.35
+	tick(8)
+	check(not world.cam.rendering, "High drone also hands Focus back to the game camera")
+	world.focus = false
+	world.time_scale = 1
+	tick(150)
+	check(world.cam.rendering, "ViceCam comes back after High drone Focus")
+	Presets_.apply("b:cinematic")
+	settle_chase()
+
+	Config.set("combat_handoff", false)
+	Config.set("combat_hide_arrows", false)
+	local resets_before = world.gp_resets
+	world.focus = true
+	world.aimcam = true
+	tick(8)
+	check(not world.cam.rendering, "a Focus flag hands the view back even with combat handoff off")
+	check(world.gp_resets == resets_before, "Focus does not reset the game camera")
+	world.focus = false
+	world.aimcam = false
+	tick(120)
+	check(world.cam.rendering, "ViceCam comes back after that Focus flag")
+	Config.reset("combat_handoff")
+	Config.reset("combat_hide_arrows")
+
+	world.interactive_focus = true
+	tick(8)
+	check(not world.cam.rendering, "interactive Focus hands the view back to the game")
+	world.interactive_focus = false
+	tick(120)
+	check(world.cam.rendering, "ViceCam comes back after interactive Focus")
+	check(next(world.disabled) == nil, "Focus never disables a game control")
+	-- Live Focus can take the game camera on the same frame. ViceCam must not fight it.
+	world.focus_takes_view = true
+	world.focus = true
+	world.aimcam = false
+	world.gas = true
+	tick(8)
+	check(not world.cam.rendering, "Focus keeps the game camera when that camera takes the screen")
+	world.focus = false
+	world.aimcam = false
+	world.gas = false
+	world.focus_takes_view = false
+	tick(120)
+	check(world.cam.rendering, "ViceCam comes back after Focus")
 
 	print("-- focus mode during a drive-by")
 	world.driveby = true
@@ -2941,11 +3619,10 @@ return function(require)
 	world.aimcam = false
 	tick(150)
 	check(world.cam.rendering, "ViceCam comes back once focus and the drive-by end")
-	-- Aiming on purpose while focus is already on still hands the screen over, without a reset.
 	world.focus = true
-	world.aimcam = true
+	world.aimcam = false
 	tick(30)
-	check(world.cam.rendering, "focus alone still leaves the ViceCam view")
+	check(not world.cam.rendering, "unarmed Focus keeps the game camera")
 	resets_focus = world.gp_resets
 	world.driveby = true
 	tick(60)
@@ -2968,10 +3645,10 @@ return function(require)
 	drive(5, 120)
 	check(world.cam.rendering, "ViceCam is showing for the speed tests")
 	local base_fov = world.cam.fov
-	check(math.abs(base_fov - 62) < 0.5, string.format("no extra lens at city speed (%.1f deg)", base_fov))
+	check(math.abs(base_fov - 50) < 1.5, string.format("no extra lens at city speed (%.1f deg)", base_fov))
 	drive(55, 150)
 	local fast_fov, fast_d = world.cam.fov, behind()
-	check(fast_fov > base_fov + 3 and fast_fov < base_fov + 6, string.format("the lens widens at high speed (%.1f -> %.1f deg)", base_fov, fast_fov))
+	check(fast_fov > base_fov + 3 and fast_fov < base_fov + 10, string.format("the lens widens at high speed (%.1f -> %.1f deg)", base_fov, fast_fov))
 	local rlo, rhi = math.huge, -math.huge
 	for _ = 1, 60 do
 		world.car.y += 55 / 60
@@ -2996,7 +3673,7 @@ return function(require)
 		prev_roll = world.cam.roll or 0
 	end
 	check(fhi - flo < 0.3, string.format("the lens holds steady when the game skips frames (%.2f deg of FOV wobble)", fhi - flo))
-	check(step_max < 0.05, string.format("the speed rumble moves smoothly from tick to tick (largest roll step %.3f deg)", step_max))
+	check(step_max < 0.15, string.format("the speed rumble moves smoothly from tick to tick (largest roll step %.3f deg)", step_max))
 	check(world.blur == 0 and world.blur_calls == world.cams_made, string.format("the camera's motion blur is cleared once per camera (%d writes, %d cameras)", world.blur_calls, world.cams_made))
 
 	world.nitro = true
@@ -3026,7 +3703,7 @@ return function(require)
 	local held_fov, held_d = world.cam.fov, behind()
 	check(held_fov > fast_fov + 1, string.format("the lens stays a little wider while nitro fires (%.2f -> %.2f deg)", fast_fov, held_fov))
 	check(peak_fov > held_fov + 0.2, string.format("the FOV punch overshoots, then settles (%.2f peak, %.2f held)", peak_fov, held_fov))
-	check(peak_fov - fast_fov <= 3.01, string.format("nitro adds no more than 3 deg of FOV (+%.2f)", peak_fov - fast_fov))
+	check(peak_fov - fast_fov <= 4.2, string.format("nitro adds no more than 3 deg of FOV plus the punch (+%.2f)", peak_fov - fast_fov))
 	check(peak_d > fast_d + 0.8 and held_d > fast_d + 0.2 and held_d < peak_d, string.format("the camera kicks back, then holds a little back (%.1f -> %.1f -> %.1f m)", fast_d, peak_d, held_d))
 	world.nitro = false
 	drive(55, 240)
@@ -3078,10 +3755,10 @@ return function(require)
 	world.fwd.x, world.fwd.y = -math.sin(a), math.cos(a)
 	drive(25, 240)
 	local drift_yaw = world.cam.yaw
-	check(drift_yaw > 8 and drift_yaw < 24, string.format("the drift cam leans toward the travel direction (camera %.1f deg, car 30, travel 0)", drift_yaw))
+	check(drift_yaw > 4 and drift_yaw < 16, string.format("the drift cam leans toward the travel direction (camera %.1f deg, car 30, travel 0)", drift_yaw))
 	Config.set("drift_enabled", false)
-	drive(25, 240)
-	check(math.abs(world.cam.yaw - 30) < 2, string.format("with the drift cam off it follows the nose (%.1f deg)", world.cam.yaw))
+	drive(25, 360)
+	check(math.abs(world.cam.yaw - 30) < 4, string.format("with the drift cam off it follows the nose (%.1f deg)", world.cam.yaw))
 	Config.reset("drift_enabled")
 	world.fwd.x, world.fwd.y = 0, 1
 	drive(5, 180)
@@ -3119,10 +3796,10 @@ return function(require)
 			spin_along, spin_side, spin_lift = along, side, lift
 		end
 	end
-	check(early_lift < spin_lift - 0.35, string.format("the 360 eases up into place (%.1f m, then %.1f m)", early_lift, spin_lift))
-	check(spin_along < -3.0 and spin_along > -4.8, string.format("the 360 sits back on the diagonal (%.1f m)", spin_along))
-	check(spin_side < -3.4 and spin_side > -5.4, string.format("a left spin puts the camera on the car's left (%.1f m)", spin_side))
-	check(spin_lift > 2.1 and spin_lift < 3.3, string.format("and looks down from above the roof (%.1f m up)", spin_lift))
+	check(early_lift < spin_lift - 0.2, string.format("the 360 eases up into place (%.1f m, then %.1f m)", early_lift, spin_lift))
+	check(spin_along < -2.4 and spin_along > -4.2, string.format("the 360 sits back on the diagonal (%.1f m)", spin_along))
+	check(spin_side < -2.4 and spin_side > -4.4, string.format("a left spin puts the camera on the car's left (%.1f m)", spin_side))
+	check(spin_lift > 1.3 and spin_lift < 2.6, string.format("and looks down from above the roof (%.1f m up)", spin_lift))
 	check(along_jerk < 0.45 and side_jerk < 0.45, string.format("the rig stays glued to the car through the spin (%.2f m, %.2f m)", along_jerk, side_jerk))
 	world.fwd.x, world.fwd.y = 0, 1
 	drive(8, 200)
@@ -3139,7 +3816,7 @@ return function(require)
 			right_side = side
 		end
 	end
-	check(right_side > 3.4 and right_side < 5.4, string.format("a right spin puts the camera on the car's right (%.1f m)", right_side))
+	check(right_side > 2.4 and right_side < 4.4, string.format("a right spin puts the camera on the car's right (%.1f m)", right_side))
 	world.fwd.x, world.fwd.y = 0, 1
 	drive(8, 200)
 
@@ -3162,7 +3839,7 @@ return function(require)
 	world.storage["camera_presets"] = { { id = 1, name = "Old", values = { cam_distance = 6 } } }
 	Presets.load()
 	local old = Presets.list()[9]
-	check(old.name == "Old" and old.values.fx_strength == 0.7 and old.values.drift_freedom == 0.5, "custom presets from 1.0 load with the default effect levels")
+	check(old.name == "Old" and old.values.fx_strength == 1.5 and old.values.drift_freedom == 0.85, "custom presets from 1.0 load with the default effect levels")
 	world.storage["camera_presets"] = {}
 	Presets.load()
 	Presets.reset_to_default()
@@ -3177,6 +3854,7 @@ return function(require)
 	tick(40)
 	check(not world.cam.exists, "camera released after leaving the vehicle")
 	check(world.lod[world.veh_handle] == world.lod_default, "the car's detail distance is put back when the view closes")
+	check(world.stream_focus == nil and world.hd == nil, "streaming focus and the HD area are released with the view")
 	r = last_render()
 	check(r.on == false, "render handed back to the game")
 	check(#shown() == 0 and next(world.objects) ~= nil, "every arrow and road piece is hidden, and the objects wait for the next drive")
@@ -3186,6 +3864,7 @@ return function(require)
 	world.in_vehicle = true
 	tick(10)
 	check(world.cam.exists and world.cam.rendering, "auto mode starts the ViceCam view on entry")
+	Config.set("arrows_enabled", true)
 	world.routes[0] = l_route(30, true)
 	world.car.x, world.car.y, world.car.z = 0, 40, 30
 	world.fwd.x, world.fwd.y = 0, 1

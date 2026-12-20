@@ -13,7 +13,7 @@ ViceCam is a set of Luau scripts that VISE loads and hot-reloads. Edit the files
 | `src/scripts/lib/vicecam_camera.luau` | The driving camera |
 | `src/scripts/lib/vicecam_dynamics.luau` | Speed, nitro and drift, turned into camera offsets |
 | `src/scripts/lib/vicecam_fx.luau` | Drawn nitro effects: 3D wind streaks and white speed lines |
-| `src/scripts/lib/vicecam_combat.luau` | Handoffs for drive-bys, the phone and focus mode |
+| `src/scripts/lib/vicecam_combat.luau` | Handoffs for drive-bys, the phone, Focus, markers, the loadout and shops |
 | `src/scripts/lib/vicecam_scene.luau` | Spots cutscenes, scripted scenes and fades, so everything stands down |
 | `src/scripts/lib/vicecam_route.luau` | Reads the GPS route and finds turns |
 | `src/scripts/lib/vicecam_arrows.luau` | The neon turn arrows |

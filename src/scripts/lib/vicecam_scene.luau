@@ -11,6 +11,9 @@
 --     showing: another script's camera took over
 --   * ViceCam is off the screen, and neither the gameplay, vehicle nor cinematic camera renders
 --
+-- Focus look and highlights use the game camera. While that is up, a missing gameplay
+-- report is not a mission script cam.
+--
 -- The two camera checks only count once the native has answered true on this build, so a
 -- wrong answer cannot keep ViceCam off for good.
 --
@@ -60,6 +63,14 @@ local function own_cam_lost(own_cam: number?, own_settled: boolean): boolean
 		own_trust = true
 		return false
 	end
+	-- Focus, Dead Eye and a drive-by take the game camera. That is not a mission script cam.
+	if
+		call_bool("CAMERA::IS_AIM_CAM_ACTIVE", "->b")
+		or call_bool("CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b")
+		or call_bool("CAMERA::_IS_VEHICLE_CAM_RENDERING", "->b")
+	then
+		return false
+	end
 	return own_trust
 end
 
@@ -75,14 +86,10 @@ local function game_view_gone(clock: number): boolean
 	return view_trust and not call_bool("CAMERA::IS_CINEMATIC_CAM_RENDERING", "->b")
 end
 
-local function detect(clock: number, own_cam: number?, own_rendering: boolean, own_settled: boolean): (boolean, string)
+local function detect(clock: number, own_cam: number?, own_rendering: boolean, own_settled: boolean, focusing: boolean): (boolean, string)
 	other_cam = false
 	if call_bool("ANIMSCENE::_IS_CUTSCENE_PLAYING", "->b") then
 		return true, "cutscene"
-	end
-	if own_cam_lost(own_cam, own_settled) then
-		other_cam = true
-		return true, "scripted camera"
 	end
 	if
 		call_bool("CAMERA::IS_SCREEN_FADED_OUT", "->b")
@@ -90,6 +97,13 @@ local function detect(clock: number, own_cam: number?, own_rendering: boolean, o
 		or call_bool("CAMERA::IS_SCREEN_FADING_IN", "->b")
 	then
 		return true, "screen fade"
+	end
+	if focusing then
+		return false, ""
+	end
+	if own_cam_lost(own_cam, own_settled) then
+		other_cam = true
+		return true, "scripted camera"
 	end
 	if not own_rendering and game_view_gone(clock) then
 		return true, "scripted camera"
@@ -109,7 +123,7 @@ function Scene.tick(ctx, own_cam: number?, own_rendering: boolean, own_settled: 
 	if own_rendering then
 		last_own = ctx.clock
 	end
-	local hot, why = detect(ctx.clock, own_cam, own_rendering, own_settled)
+	local hot, why = detect(ctx.clock, own_cam, own_rendering, own_settled, ctx.focus == true)
 	if hot then
 		last_hot = ctx.clock
 		reason = why
@@ -130,6 +144,10 @@ end
 -- Another script's camera is on screen, so script cameras must not be switched off.
 function Scene.foreign_camera(): boolean
 	return other_cam
+end
+
+function Scene.reason(): string
+	return reason
 end
 
 function Scene.status(): string

@@ -58,7 +58,7 @@ end
 local function build(MenuBridge)
 	bridge = MenuBridge.new()
 
-	local camera = bridge:add_menu("vicecam.camera", "ViceCam: Camera", "Fully tunable driving camera. Coil V15 look by default.")
+	local camera = bridge:add_menu("vicecam.camera", "ViceCam: Camera", "Fully tunable driving camera. Cinematic chase look by default.")
 	add_action(camera, "view", "Switch ViceCam on or off for this ride (in a vehicle).", function()
 		return "Toggle ViceCam now"
 	end, function()
@@ -67,6 +67,7 @@ local function build(MenuBridge)
 		end
 	end)
 	add_toggle(camera, "cam_enabled", "ViceCam", "Turns the ViceCam driving camera on or off.", "cam_enabled")
+	add_toggle(camera, "shop_vicecam", "ViceCam in mod shops", "Off: car shops and mod shops keep the game camera. On: ViceCam stays on while you customize.", "shop_vicecam")
 	add_action(camera, "preset.next", "Switch to the next camera preset. The preset you load or save is the one ViceCam starts with.", function()
 		return "Preset: " .. Presets.label() .. "   ( > )"
 	end, function()
@@ -100,8 +101,16 @@ local function build(MenuBridge)
 	add_number(camera, "cam_pitch", "Pitch", "How steeply the camera looks down.")
 	add_number(camera, "cam_fov", "Field of view", "Camera field of view.")
 	add_number(camera, "cam_smoothing", "Smoothing", "How quickly the camera swings with the car.")
-	add_toggle(camera, "cam_reverse_flip", "Reverse flip", "Swing the camera to the front while reversing.", "cam_reverse_flip")
-	add_toggle(camera, "cam_look", "Look around", "Mouse or right stick swings the camera around the car. Height stays with the road.", "cam_look")
+	add_toggle(camera, "cam_reverse_flip", "Reverse flip", "Swing the camera to the front while reversing. Look around and the reverse shot waits. Gas brings chase back.", "cam_reverse_flip")
+	add_toggle(camera, "cam_look", "Look around", "Mouse or right stick swings the camera around the car. While driving, the shot returns behind the car after you let go.", "cam_look")
+	add_action(camera, "burnout_zoom", "Auto picks a burnout zoom for the vehicle. Close, Mid and Far force one.", function()
+		local names = { auto = "Auto", close = "Close", mid = "Mid", far = "Far" }
+		return "Burnout zoom: " .. (names[Config.get("burnout_zoom")] or "Auto") .. "   ( > )"
+	end, function()
+		local options = Config.schema("burnout_zoom").options
+		local i = table.find(options, Config.get("burnout_zoom")) or 1
+		Config.set("burnout_zoom", options[i % #options + 1])
+	end)
 	add_toggle(camera, "cam_collision", "Camera collision", "Keep the camera out of walls, hulls and low ceilings, with your car in the shot.", "cam_collision")
 	add_toggle(camera, "drunk_enabled", "Drunk cam", "A woozy GTA IV style sway for cars and bikes.", "drunk_enabled")
 	add_number(camera, "drunk_intensity", "Drunk intensity", "How far the camera sways and tilts.")
@@ -128,8 +137,8 @@ local function build(MenuBridge)
 	add_number(arrows, "arrow_opacity", "Brightness", "How bright the chevrons glow.")
 	add_number(arrows, "road_opacity", "Road opacity", "How solid the road band is.")
 	add_number(arrows, "show_distance", "Appear within", "Arrows start to appear when the turn is this close.")
-	add_number(arrows, "fade_distance", "Fade length", "Distance over which arrows ease in and out.")
-	add_number(arrows, "hide_distance", "Hide closer than", "Arrows ease out as you approach and are gone at this distance, before you start turning.")
+	add_number(arrows, "fade_distance", "Fade length", "How gradually the arrows fade out on approach.")
+	add_number(arrows, "hide_distance", "Hide closer than", "Arrows stay full until close, then ease out and are gone at this distance, before you start turning.")
 	add_number(arrows, "arrow_count", "Arrows", "How many arrows in the row, two chevrons each.")
 	add_number(arrows, "glow", "Glow", "Strength of the neon light running along the chevrons.")
 	add_action(arrows, "units", "Units used for every ViceCam distance.", function()
@@ -146,22 +155,23 @@ local function build(MenuBridge)
 	add_number(more, "return_delay", "Return delay", "Quiet time before ViceCam comes back.")
 	add_action(more, "rebind", "Opens the ViceCam overlay on its Hotkeys page, where keys can be captured.", function()
 		return string.format(
-			"Rebind keys (menu %s, camera %s, aim %s)",
+			"Rebind keys (menu %s, camera %s, aim %s, shop preview %s)",
 			Config.bind_label(Config.get("menu_key")),
 			Config.bind_label(Config.get("cam_key")),
-			Config.bind_label(Config.get("aim_key"))
+			Config.bind_label(Config.get("aim_key")),
+			Config.bind_label(Config.get("shop_preview_key"))
 		)
 	end, function()
 		if hooks.open_overlay then
 			hooks.open_overlay()
 		end
 	end)
-	add_action(more, "reset_all", "Restore every ViceCam setting to the Coil V15 defaults.", function()
-		return "Reset all to Coil V15 defaults"
+	add_action(more, "reset_all", "Restore every ViceCam setting to the Cinematic chase defaults.", function()
+		return "Reset all to Cinematic chase defaults"
 	end, function()
 		Config.reset_all()
 		Presets.reset_to_default()
-		Menu.toast("Coil V15 defaults restored")
+		Menu.toast("Cinematic chase defaults restored")
 	end)
 
 	local saved = bridge:add_menu("vicecam.saved", "ViceCam: Saved settings", "Save your setup and load it every time ViceCam starts.")

@@ -295,17 +295,21 @@ local function deactivate()
 	track.miss_since = nil
 end
 
--- Eased visibility for the distance to the turn: fades in over `fade` metres inside the show
--- distance, out again before the hide distance, and out after the car passes the turn.
+-- Visibility for the distance to the turn. Inside the show distance the row is fully on.
+-- Fade-out starts later, over a short stretch before the hide distance, and finishes after
+-- the car passes the turn.
 local function distance_window(d: number, cfg): number
-	local fade = math.max(1, cfg.fade_distance)
-	local far = smoothstep((cfg.show_distance - d) / fade)
+	if d > cfg.show_distance then
+		return 0
+	end
 	local near = 1
 	if cfg.hide_distance > 0 then
-		near = smoothstep((d - cfg.hide_distance) / math.max(1, math.min(fade, cfg.hide_distance)))
+		local fade = math.max(1, cfg.fade_distance)
+		local out = math.max(4, math.min(fade, cfg.hide_distance) * 0.5)
+		near = smoothstep((d - cfg.hide_distance) / out)
 	end
 	local past = smoothstep((d - PAST_END) / (PAST_START - PAST_END))
-	return far * near * past
+	return near * past
 end
 
 -- Drawing ------------------------------------------------------------------------------------
@@ -331,7 +335,8 @@ local function show_row(ctx, cfg, fade: number, color)
 		return
 	end
 	local visible = fade > 0.003 and not row.hidden
-	Props.demand(OWNER, if visible then #row.slots else 0)
+	-- Keep the pool filled even before the row is on screen, so it can appear complete.
+	Props.demand(OWNER, if row.hidden then 0 else #row.slots)
 	if not visible then
 		for _, slot in row.slots do
 			if slot.h ~= nil then
@@ -339,6 +344,18 @@ local function show_row(ctx, cfg, fade: number, color)
 				slot.h = nil
 			end
 		end
+		track.lit_at = nil
+		return
+	end
+	-- Wait until every chevron has an object. A partial row is not the shot.
+	local ready = true
+	for _, slot in row.slots do
+		slot.h = Props.acquire(OWNER, slot.h)
+		if slot.h == nil then
+			ready = false
+		end
+	end
+	if not ready then
 		track.lit_at = nil
 		return
 	end
@@ -354,19 +371,21 @@ local function show_row(ctx, cfg, fade: number, color)
 	-- The props already glow, so there is no standing light between them.
 	local phase = ((ctx.clock - track.lit_at) / PULSE_PERIOD % 1) * #row.slots
 	local active = math.floor(phase) + 1
+	-- Full opacity while the row is on. Partial alpha is only for the short fade-out,
+	-- because the game dithers anything see-through.
+	local body = if fade > 0.97 then 1 else fade
 	for i, slot in row.slots do
-		slot.h = Props.acquire(OWNER, slot.h)
 		local h = slot.h
 		if h ~= nil then
 			Props.pose(h, slot.x, slot.y, slot.z, slot.tx, slot.ty, slot.tz, row.fx, row.fy, 0)
-			local shown = Props.show(h, fade)
+			local shown = Props.show(h, body)
 			if shown and i == active and cfg.glow > 0 then
 				local brightness = neon(ctx.clock, track.lit_at, cfg)
 				local wave = math.sin(math.pi * (phase % 1)) ^ 2
 				local range = row.light_range
 				local ahead = 0.7 * range
 				-- Reduce power with distance squared for small, tightly spaced models.
-				local intensity = LIGHT_INTENSITY * range ^ 2 * brightness * cfg.glow * fade * wave
+				local intensity = LIGHT_INTENSITY * range ^ 2 * brightness * cfg.glow * body * wave
 				draw_light(slot.x + row.fx * ahead, slot.y + row.fy * ahead, slot.z, color, range, intensity)
 			end
 		end
@@ -438,11 +457,16 @@ function Arrows.build(dt: number, ctx, cfg, route, combat_factor: number)
 	elseif track.miss_since ~= nil and ctx.clock - track.miss_since > MISS_GRACE then
 		target, by_distance = 0, false
 	end
-	track.vis = approach(track.vis, target, rate, dt)
-	if by_distance and track.vis > target then
-		-- Fading with distance follows the distance curve exactly (it is already smooth), so
-		-- the arrows are fully gone at the hide distance and never trail into the turn.
-		track.vis = target
+	if by_distance and target >= 0.999 then
+		-- Appear in full. The animated glow starts on that same frame.
+		track.vis = 1
+	else
+		track.vis = approach(track.vis, target, rate, dt)
+		if by_distance and track.vis > target then
+			-- Fading with distance follows the distance curve exactly (it is already smooth), so
+			-- the arrows are fully gone at the hide distance and never trail into the turn.
+			track.vis = target
+		end
 	end
 	if track.vis < 0.01 and target == 0 then
 		if track.switching and pending ~= nil then

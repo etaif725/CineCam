@@ -1,10 +1,10 @@
 --!nonstrict
--- ViceCam driving camera (Coil V15 drone look by default): a scripted camera that floats behind and above the
+-- ViceCam driving camera (Cinematic chase look by default): a scripted camera that floats behind and above the
 -- vehicle like a drone, follows a smoothed heading, and swings to the front while reversing.
 --
 -- Rendering is owned here. Callers say whether the player wants the view (`desired`) and
--- whether combat has suspended it; this module turns that into RENDER_SCRIPT_CAMS calls with
--- the right ease time.
+-- whether combat has suspended it. Leaving a vanilla camera starts on the shot already on
+-- screen and glides to ViceCam. Handing the screen back still uses RENDER_SCRIPT_CAMS ease.
 
 local Dynamics = require("vicecam_dynamics")
 local Collision = require("vicecam_collision")
@@ -16,23 +16,29 @@ local ROT_ORDER = 2 -- ZYX, angles in radians on 1.0.2.1
 local USER_BLEND_MS = 250
 local SNAP_DISTANCE = 30.0 -- metres moved in one tick that count as a teleport
 local REVERSE_SPEED = 2.2 -- m/s along the car's forward axis
-local REVERSE_HOLD = 0.7 -- seconds of backing up before the camera swings to the front
+local REVERSE_HOLD = 1.0 -- seconds of backing up before the camera swings to the front
 local FORWARD_SPEED = 1.0 -- m/s: once the car is rolling forward again, the reverse shot lets go
 local FORWARD_HOLD = 0.12 -- seconds of forward travel before the camera starts coming back
 -- Hold RS while stopped or rolling forward, and the rear view is on that same frame. It does
 -- not swing around the car. Backing up keeps the slow reverse flip.
 local LOOK_BEHIND_DEADZONE = 0.3
-local STICK_YAW_RATE = 2.8 -- radians per second at a full push
+local LOOK_DEADZONE = 0.12
+-- Used only when the hidden camera is frozen or still returning, so a look control still moves the shot.
+local LOOK_FALLBACK_YAW = 2.8 -- radians per second at a full push
+local LOOK_FALLBACK_PITCH = 70 -- degrees per second at a full push
 local INPUT_LOOK_LR = 0xA987235F
+local INPUT_LOOK_UD = 0xD2047988
 local GP_CENTER_TOLERANCE = math.rad(2)
-local LOOK_BEHIND_PITCH_RATE = 70 -- degrees per second at a full push
-local LOOK_BEHIND_PITCH_MAX = 30
-local FLIP_RATE = 1.35 -- the reverse swing, slow enough that a tap of reverse does not whip the view
-local FLIP_BACK = 4.8 -- coming home when gas is pressed, finished well under a second
+local LOOK_PITCH_MAX = 40
+local FLIP_RATE = 0.9 -- the reverse swing, slow enough that a tap of reverse does not whip the view
+local FLIP_BACK = 1.8 -- coming home when gas is pressed, without snapping the shot
 local HEADING_RATE = 9.0 -- heading follows the car, without copying every small twitch
 local YAW_CATCHUP = math.rad(1.2) -- extra camera turn allowed past the car's own turn, per frame
 local STILL_TIME = 0.25
+local MAX_PREDICTION = 1 / 30 -- bridge a missing position update, not a quarter-second of driving
+local MAX_LEAD = 0.65 -- metres, even at highway speeds
 local HEIGHT_RATE = 8.0 -- vertical follow, slow enough that a hill does not snap the shot
+local HEIGHT_RISE = 22.0 -- a bump lifts the car faster than the follow, and the roof can reach the lens
 local CLIMB_LEAD = 0.22 -- seconds of climb speed fed forward, so the camera does not sink under the car
 local CLIMB_LIFT = 0.7 -- extra height on a climb, as a share of distance, so the view clears the crest
 local CLIMB_LIFT_RATE = 2.4 -- how fast that extra height comes in after the first dip
@@ -47,44 +53,61 @@ local LOOK_RATE = 5.0 -- how fast distance, height, pitch and FOV glide to new v
 local LOOK_EPSILON = 0.0006 -- radians a tick of hidden-camera movement must exceed to be input
 local LOOK_SNAP = math.rad(18) -- a bigger jump is a reset or a glitch, not the player looking
 local LOOK_TURN_SLACK = math.rad(1.5) -- extra hidden-camera motion a turn may drag along
-local RECENTER_DELAY = 1.0 -- seconds without look input before the camera swings back
-local RECENTER_RATE = 2.5
-local RECENTER_SPEED = 1.5 -- m/s: like vanilla, only recentre while the car is moving
--- Dead Eye: the right stick alone turns the lens. The game's look control is what Dead Eye
--- itself drives, so reading it spins the view on its own.
-local FOCUS_DEADZONE = 0.12
-local FOCUS_PITCH_RATE = 70 -- degrees per second at a full push
-local GP_RESET_IDLE = 0.25 -- seconds without look input before the hidden camera is reset
-local GP_RESET_INTERVAL = 0.5
-local GP_RESET_SKIP = 4 -- ticks to ignore after a reset, while the hidden camera settles
-local TURN_HOLD = 0.2 -- seconds after the car stops turning before the hidden camera may reset
+-- Gas and reverse can twitch the hidden camera. That is not the player looking around.
+local IDLE_LOOK_YAW = math.rad(0.45)
+local IDLE_LOOK_PITCH = math.rad(0.30)
+local IDLE_PITCH_SNAP = math.rad(2.0) -- a idle pitch jump is the game camera, not the mouse
+local GP_CENTER_IDLE = 0.25 -- seconds the hidden camera must sit behind the car after look-behind
+local GP_CENTER_MAX = 0.70 -- give up waiting if the hidden camera never comes home
+local GP_RESET_SKIP = 4 -- ticks to ignore after a camera handoff, while the hidden camera settles
 local FOLLOW_RATE = 1.5
+-- While ViceCam renders, the hidden gameplay camera often sits still and never runs its own
+-- auto-center. Follow that camera when it does swing back. When it stays put, return the
+-- chase shot the way vanilla does: after a short delay, and only while the car is moving.
+local RECENTER_DELAY = 1.0
+local RECENTER_RATE = 2.5
+local RECENTER_SPEED = 1.5 -- m/s
+local RECENTER_SYNC = math.rad(12) -- hidden camera and chase look still agree
 -- Every preset: gas and brake together for half a second
 -- drops the camera to a low rear three-quarter shot of the tires and smoke.
 local BURNOUT_HOLD = 0.5
 local BURNOUT_IN = 2.6
 local BURNOUT_OUT = 3.0
+local SPIN_CAM_IN = 1.6 -- the 360 flank shot eases in slower than the burnout drop
+local SPIN_CAM_OUT = 2.2
 local BURNOUT_SPEED = 8.0 -- m/s: a burnout is a standing or crawling spin, not a highway stop
-local BURNOUT_BACK = 2.15
-local BURNOUT_SIDE = 2.45
-local BURNOUT_HEIGHT = 0.36
-local BURNOUT_AIM_BACK = 1.05
-local BURNOUT_AIM_SIDE = 0.82
-local BURNOUT_AIM_UP = 0.22
-local BURNOUT_FOV = 56.0
--- The burnout rig, pulled out into a high diagonal and aimed at the middle of the car.
--- The camera sits on the outside of the drift: the right flank for a right drift, the left for a left one.
-local SPIN_BACK = 3.8
-local SPIN_SIDE = 4.4
-local SPIN_HEIGHT = 2.65
-local SPIN_AIM_UP = 0.7
-local SPIN_FOV = 64.0
+-- Three burnout zooms. Close is the original tire shot for cars and motorcycles. Mid pulls
+-- back for SUVs, vans and pickups. Far is for trucks, buses and other big bodies.
+-- The 360 diagonal uses the same family, so a large vehicle stays in that shot too.
+local BURN_RIG = {
+	close = {
+		back = 2.15, side = 2.45, height = 0.36, aim_back = 1.05, aim_side = 0.82, aim_up = 0.22, fov = 56.0,
+		spin_back = 3.2, spin_side = 3.3, spin_height = 1.85, spin_aim = 0.55, spin_fov = 60.0,
+	},
+	mid = {
+		back = 2.85, side = 3.25, height = 0.52, aim_back = 1.35, aim_side = 1.05, aim_up = 0.32, fov = 58.0,
+		spin_back = 4.15, spin_side = 4.25, spin_height = 2.35, spin_aim = 0.75, spin_fov = 62.0,
+	},
+	far = {
+		back = 3.70, side = 4.15, height = 0.70, aim_back = 1.70, aim_side = 1.30, aim_up = 0.42, fov = 60.0,
+		spin_back = 5.20, spin_side = 5.30, spin_height = 2.95, spin_aim = 1.00, spin_fov = 64.0,
+	},
+}
+-- GTA VI eVehicleClass. Close: compact, sedan, coupe, muscle, classics, sport, super,
+-- motorcycle, cycle. Mid: SUV, off-road, van, buggy, pickup. Far: industrial, utility,
+-- service, military, commercial, rail.
+local CLOSE_CLASS = { [0] = true, [1] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true, [13] = true }
+local MID_CLASS = { [2] = true, [9] = true, [12] = true, [22] = true, [29] = true }
+local FAR_CLASS = { [10] = true, [11] = true, [17] = true, [19] = true, [20] = true, [21] = true }
 -- The scripted camera's default near plane cuts through the car on the closer and wider views.
 -- Cinematic chase sits far enough back on a long lens that the body never reaches it.
 local NEAR_CLIP = 0.05
 -- Keep the occupied car on its detailed model. A high or wide shot would otherwise drop a LOD
 -- and the body flickers. Cinematic chase is close enough that this already happens on its own.
 local VEHICLE_LOD = 800
+-- A script camera does not move the game's streaming focus. At speed the car's HD model
+-- then drops and pops back, especially in town and when a turn or drift swings the camera.
+local HD_RADIUS = 80.0
 
 -- Vehicle size: presets are tuned for a car whose origin sits about this far from its back
 -- and its roof. Bigger vehicles (boats, buses, trucks) push the camera out by the difference,
@@ -114,14 +137,12 @@ local s = {
 	z = nil :: number?,
 	flip = 0.0,
 	behind = false, -- RS held: the low-camera look-behind shot
-	rs_down = false, -- physical button, independent of reverse gear and shot eligibility
+	rs_down = false, -- a standalone RS press, never the Focus chord
 	gp_center_time = nil :: number?, -- after RS, wait for the hidden camera to settle behind the car
-	look_pitch = 0.0, -- degrees added while looking behind, so the stick can aim up and down
+	look_pitch = 0.0, -- degrees of vertical look relative to the preset
 	orbit = 0.0, -- shown look angle around the car (radians, smoothed toward `look`)
 	look = 0.0, -- look angle built from the player's mouse / stick movement only
-	focus_on = false, -- Dead Eye owns the lens: yaw and pitch come from the stick alone
-	focus_yaw = 0.0, -- degrees, held while Dead Eye is on
-	focus_pitch = 0.0,
+	reverse_view = false, -- reverse flip is on, or still easing home
 	car_pitch = 0.0, -- smoothed road pitch, radians, positive when the nose is up
 	pitch_prev = 0.0,
 	dip = 0.0, -- suspension compression when a climb starts
@@ -133,6 +154,7 @@ local s = {
 	spin_k = 0.0, -- 0..1 blend into the 360 shot, eased like the burnout
 	spin_sign = 1.0, -- +1 camera on the car's right (a right drift), -1 on the left
 	gp_prev = nil :: number?, -- hidden gameplay camera yaw last tick
+	gp_prev_pitch = nil :: number?, -- hidden gameplay camera pitch last tick
 	car_prev = nil :: number?,
 	gp_skip = 0, -- ticks to ignore after resetting the hidden camera
 	follow = 0.0, -- 0..1: whether the hidden camera follows the car's turning on this build
@@ -143,14 +165,21 @@ local s = {
 	extra_back = 0.0, -- metres the vehicle reaches further back than a car
 	extra_up = 0.0, -- metres it reaches higher than a car
 	top = CAR_TOP, -- metres from the origin to the roof (or deck, or mast)
+	length = 0.0, -- metres nose to tail, from the bounding box
+	width = 0.0,
+	vclass = nil :: number?, -- GET_VEHICLE_CLASS, or nil when the native is missing
+	big = false, -- IS_BIG_VEHICLE
+	bike = false, -- motorcycle, not a bicycle
+	family = "close", -- close, mid or far: which burnout zoom this vehicle uses
+	zoom_now = "close", -- the zoom actually in use, after the menu override
 	drunk_ok = false, -- the current vehicle is a car, motorbike, quad or bicycle
 	drunk = 0.0, -- 0..1 how much of the drunk sway is applied (fades in and out)
 	drunk_t = 0.0,
 	roll = 0.0, -- degrees
-	dist = 9.0, -- distance, height, pitch and FOV as currently shown (gliding to the settings)
-	height = 5.5,
-	pitch_now = -18.0,
-	fov_now = 62.0,
+	dist = 7.5, -- distance, height, pitch and FOV as currently shown (gliding to the settings)
+	height = 1.9,
+	pitch_now = -6.0,
+	fov_now = 50.0,
 	reversing = false,
 	rev_t = 0.0,
 	fwd_t = 0.0,
@@ -178,8 +207,22 @@ local s = {
 	blur_cleared = false, -- a camera from an older build may still carry motion blur
 	needs_detach = false, -- a hot-reloaded camera may still be attached to the car
 	settled_at = 0.0, -- when the last render ease ends
+	-- Leaving a vanilla camera: start from the shot on screen and glide to the chase pose.
+	-- The start pose is stored in the car's frame so a moving car does not leave it behind.
+	blend_t = 0.0,
+	blend_dur = 0.0,
+	from_lx = 0.0,
+	from_ly = 0.0,
+	from_lz = 0.0,
+	from_yaw = 0.0, -- degrees relative to the car
+	from_pitch = 0.0,
+	from_roll = 0.0,
+	from_fov = 50.0,
 	lod_veh = nil :: string?,
 	lod_prev = nil :: number?,
+	lod_held = false, -- GET confirmed the detailed model, so a later drop can be put back
+	stream_on = false, -- streaming focus and the HD area are held on the car
+	stream_logged = false,
 }
 
 local function call(name: string, sig: string, ...): (boolean, ...any)
@@ -192,6 +235,16 @@ end
 
 local function approach(current: number, target: number, rate: number, dt: number): number
 	return current + (target - current) * (1 - math.exp(-rate * dt))
+end
+
+local function smoothstep(t: number): number
+	t = math.clamp(t, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+local function lerp_deg(a: number, b: number, k: number): number
+	local d = (b - a + 180) % 360 - 180
+	return a + d * k
 end
 
 local function cam_exists(): boolean
@@ -216,39 +269,66 @@ local function render(on: boolean, ease_ms: number)
 	s.settled_at = clock + ms / 1000 + 0.1
 end
 
--- Puts the game's own (hidden) gameplay camera back behind the car and level ("->", verified
--- at 0x03CD6210). While the ViceCam view renders, that camera neither follows nor recentres,
--- so mouse movement would leave it pointing anywhere, including straight down, and the
--- game's drive-by and Dead Eye cameras would start from there.
-local function reset_gameplay()
-	call("CAMERA::_RESET_GAMEPLAY_CAM_HEADING_AND_PITCH", "->")
-	s.last_gp_reset = clock
-	s.gp_skip = GP_RESET_SKIP
-	s.gp_prev = nil
+
+local function release_stream()
+	if not s.stream_on then
+		return
+	end
+	call("STREAMING::CLEAR_FOCUS", "->")
+	call("STREAMING::CLEAR_HD_AREA", "->")
+	s.stream_on = false
 end
 
 local function release_detail()
+	release_stream()
 	if s.lod_veh ~= nil and s.lod_prev ~= nil then
 		call("ENTITY::SET_ENTITY_LOD_DIST", "h,i32->", s.lod_veh, s.lod_prev)
 	end
 	s.lod_veh = nil
 	s.lod_prev = nil
+	s.lod_held = false
+end
+
+-- Keep the world streaming around the car while ViceCam's camera is the one on screen.
+local function hold_stream(veh, ctx)
+	if not s.stream_logged then
+		s.stream_logged = true
+		vise.log("vicecam: stream hold uses STREAMING::SET_FOCUS_ENTITY")
+	end
+	call("STREAMING::SET_FOCUS_ENTITY", "h->", veh)
+	if ctx ~= nil then
+		call("STREAMING::SET_HD_AREA", "v3,f32->", ctx.px, ctx.py, ctx.pz, HD_RADIUS)
+	end
+	s.stream_on = true
 end
 
 -- While this view is on screen, hold the car's detailed model out far enough for every preset.
-local function hold_detail(veh, on: boolean)
+-- The game can put the streaming LOD back every few seconds, especially at speed in a city.
+-- SET is only called when GET shows the detail distance actually dropped, never every tick.
+local function hold_detail(veh, on: boolean, ctx)
 	if not on or veh == nil then
 		release_detail()
 		return
 	end
+	hold_stream(veh, ctx)
 	if s.lod_veh == veh then
+		local ok, dist = call("ENTITY::GET_ENTITY_LOD_DIST", "h->i32", veh)
+		if ok and type(dist) == "number" then
+			if dist >= VEHICLE_LOD then
+				s.lod_held = true
+			elseif s.lod_held then
+				call("ENTITY::SET_ENTITY_LOD_DIST", "h,i32->", veh, VEHICLE_LOD)
+			end
+		end
 		return
 	end
 	release_detail()
+	hold_stream(veh, ctx)
 	local ok, dist = call("ENTITY::GET_ENTITY_LOD_DIST", "h->i32", veh)
 	if ok and type(dist) == "number" then
 		s.lod_veh = veh
 		s.lod_prev = dist
+		s.lod_held = dist >= VEHICLE_LOD
 		if dist < VEHICLE_LOD then
 			call("ENTITY::SET_ENTITY_LOD_DIST", "h,i32->", veh, VEHICLE_LOD)
 		end
@@ -271,6 +351,8 @@ local function destroy_now()
 	s.rendering = false
 	s.destroy_at = nil
 	s.needs_detach = false
+	s.blend_t = 0.0
+	s.blend_dur = 0.0
 end
 
 local function reset_motion()
@@ -283,7 +365,7 @@ local function reset_motion()
 	s.look_pitch = 0.0
 	s.orbit = 0.0
 	s.look = 0.0
-	s.focus_on = false
+	s.reverse_view = false
 	s.car_pitch = 0.0
 	s.pitch_prev = 0.0
 	s.dip = 0.0
@@ -295,6 +377,7 @@ local function reset_motion()
 	s.spin_k = 0.0
 	s.spin_sign = 1.0
 	s.gp_prev = nil
+	s.gp_prev_pitch = nil
 	s.car_prev = nil
 	s.gp_skip = 0
 	s.last_turn = -math.huge
@@ -310,6 +393,8 @@ local function reset_motion()
 	s.since_move = 0.0
 	s.vel_x, s.vel_y, s.vel_z = 0, 0, 0
 	s.heading_prev = nil
+	s.blend_t = 0.0
+	s.blend_dur = 0.0
 	Dynamics.reset()
 end
 
@@ -322,26 +407,27 @@ local function pad_axis(name: string): number
 	return if ok and type(v) == "number" and v == v then v else 0
 end
 
-local function gameplay_yaw(): number?
-	local ok, _, _, yaw = call("CAMERA::GET_GAMEPLAY_CAM_ROT", "i32->v3", ROT_ORDER)
+local function gameplay_angles(): (number?, number?)
+	local ok, pitch, _, yaw = call("CAMERA::GET_GAMEPLAY_CAM_ROT", "i32->v3", ROT_ORDER)
 	if not ok or type(yaw) ~= "number" or yaw - yaw ~= 0 then
-		return nil
+		return nil, nil
 	end
-	return if math.abs(yaw) > 2 * math.pi + 0.1 then math.rad(yaw) else yaw
+	if type(pitch) ~= "number" or pitch - pitch ~= 0 then
+		pitch = nil
+	end
+	-- VISE reports radians. A heading past a full turn is still radians. Degrees show up as
+	-- values a radian pitch or yaw cannot reach, such as -18 or 90.
+	local degrees = (pitch ~= nil and math.abs(pitch) > math.pi / 2 + 0.2)
+		or (math.abs(yaw) > 2 * math.pi + 0.1 and (pitch == nil or math.abs(pitch) > math.pi / 2 + 0.2))
+	if degrees then
+		return math.rad(yaw), if pitch then math.rad(pitch) else nil
+	end
+	return yaw, pitch
 end
 
--- The game's own rear-view animation can look exactly like a slow mouse turn.
--- While it plays, use actual controls instead of inferring input from its yaw.
-local function direct_look(): number
-	local rx = pad_axis("RX")
-	if s.rs_down then
-		return math.sign(rx) * math.max(0, math.abs(rx) - LOOK_BEHIND_DEADZONE) / (1 - LOOK_BEHIND_DEADZONE)
-	end
-	if math.abs(rx) > FOCUS_DEADZONE then
-		return rx
-	end
+local function control_axis(hash: number): number
 	for _, pad in { 0, 2 } do
-		local ok, v = call("PAD::GET_CONTROL_NORMAL", "i32,u32->f32", pad, INPUT_LOOK_LR)
+		local ok, v = call("PAD::GET_CONTROL_NORMAL", "i32,u32->f32", pad, hash)
 		if ok and type(v) == "number" and math.abs(v) > LOOK_EPSILON then
 			return math.clamp(v, -1, 1)
 		end
@@ -349,52 +435,104 @@ local function direct_look(): number
 	return 0
 end
 
-local function update_look(dt: number, cfg, car_yaw: number, focus: boolean, ctx_menu: boolean, rs_released: boolean)
+-- Right / up positive. Rear view uses a wider dead zone so the RS click itself does not look.
+local function look_axes(): (number, number)
+	local dead = if s.rs_down then LOOK_BEHIND_DEADZONE else LOOK_DEADZONE
+	local rx, ry = pad_axis("RX"), pad_axis("RY")
+	local lr = if math.abs(rx) > dead then rx else control_axis(INPUT_LOOK_LR)
+	-- Stick up is positive. INPUT_LOOK_UD is down-positive, so flip it.
+	local ud = if math.abs(ry) > dead then ry else -control_axis(INPUT_LOOK_UD)
+	if math.abs(lr) <= dead then
+		lr = 0
+	end
+	if math.abs(ud) <= dead then
+		ud = 0
+	end
+	return lr, ud
+end
+
+local function apply_look(yaw_delta: number, pitch_delta: number)
+	if math.abs(yaw_delta) > LOOK_EPSILON then
+		s.look = wrap_pi(s.look + yaw_delta)
+		s.last_input = clock
+	end
+	if math.abs(pitch_delta) > LOOK_EPSILON then
+		s.look_pitch = math.clamp(s.look_pitch + math.deg(pitch_delta), -LOOK_PITCH_MAX, LOOK_PITCH_MAX)
+		s.last_input = clock
+	end
+end
+
+local function update_look(dt: number, cfg, car_yaw: number, ctx_menu: boolean, rs_released: boolean, driving_input: boolean)
 	local car_delta = if s.car_prev ~= nil then wrap_pi(car_yaw - (s.car_prev :: number)) else 0
 	s.car_prev = car_yaw
 	if math.abs(car_delta) > 0.002 then
 		s.last_turn = clock
 	end
 
-	if focus or not s.rendering or rs_released then
+	if not s.rendering or rs_released then
 		s.gp_prev = nil
+		s.gp_prev_pitch = nil
 		s.look = 0
 		s.orbit = 0
 		s.look_pitch = 0
-		if rs_released and s.rendering and not focus then
-			reset_gameplay()
-		end
 		return
 	end
 
-	if s.rs_down or s.gp_center_time ~= nil then
+	-- The hidden camera jumps as directors change. Leave look alone until the return glide ends.
+	if s.blend_dur > 0 then
+		local gp_yaw, gp_pitch = gameplay_angles()
+		s.gp_prev, s.gp_prev_pitch = gp_yaw, gp_pitch
+		s.orbit = wrap_pi(s.orbit + wrap_pi(s.look - s.orbit) * (1 - math.exp(-ORBIT_RATE * dt)))
+		return
+	end
+
+	local gp_yaw, gp_pitch = gameplay_angles()
+	local look_x, look_y = look_axes()
+	local looking = look_x ~= 0 or look_y ~= 0
+	local gp_moved = false
+
+	if s.rs_down or s.gp_center_time ~= nil or s.reverse_view then
 		-- The return can start several frames after the reset. Only resume
 		-- yaw deltas once the hidden camera has settled behind the car.
-		if not s.rs_down then
-			local yaw = gameplay_yaw()
-			if yaw and math.abs(wrap_pi(yaw - car_yaw)) < GP_CENTER_TOLERANCE then
-				s.gp_center_time += dt
-				if s.gp_center_time >= GP_RESET_IDLE then
-					s.gp_center_time = nil
-					s.gp_skip = 0
-				end
-			else
-				s.gp_center_time = 0
+		if s.gp_center_time ~= nil and not s.rs_down and not s.reverse_view then
+			s.gp_center_time += dt
+			local settled = gp_yaw ~= nil and math.abs(wrap_pi(gp_yaw - car_yaw)) < GP_CENTER_TOLERANCE
+			if (settled and s.gp_center_time >= GP_CENTER_IDLE) or s.gp_center_time >= GP_CENTER_MAX then
+				s.gp_center_time = nil
+				s.gp_skip = GP_RESET_SKIP
 			end
 		end
-		s.gp_prev = nil
 		if cfg.cam_look and not ctx_menu then
-			local axis = direct_look()
-			if axis ~= 0 then
-				s.look = wrap_pi(s.look - axis * STICK_YAW_RATE * dt)
-				s.last_input = clock
+			local yaw_delta, pitch_delta = 0.0, 0.0
+			if looking and gp_yaw and s.gp_prev ~= nil then
+				local d = wrap_pi(gp_yaw - (s.gp_prev :: number))
+				if math.abs(d) > LOOK_EPSILON and math.abs(d) <= LOOK_SNAP then
+					yaw_delta = d
+					gp_moved = true
+				end
 			end
+			if looking and gp_pitch and s.gp_prev_pitch ~= nil then
+				local d = gp_pitch - (s.gp_prev_pitch :: number)
+				if math.abs(d) > LOOK_EPSILON and math.abs(d) <= LOOK_SNAP then
+					pitch_delta = d
+					gp_moved = true
+				end
+			end
+			-- Hidden camera frozen or still playing the rear-view swing: follow the look controls.
+			if yaw_delta == 0 and look_x ~= 0 then
+				yaw_delta = -look_x * LOOK_FALLBACK_YAW * dt
+			end
+			if pitch_delta == 0 and look_y ~= 0 then
+				pitch_delta = look_y * math.rad(LOOK_FALLBACK_PITCH) * dt
+			end
+			apply_look(yaw_delta, pitch_delta)
 		else
 			s.look = 0
+			s.look_pitch = 0
 		end
+		s.gp_prev, s.gp_prev_pitch = gp_yaw, gp_pitch
 	elseif cfg.cam_look then
-		-- Normal chase uses the game's mouse and stick sensitivity.
-		local gp_yaw = gameplay_yaw()
+		-- Normal chase copies the game's mouse and stick sensitivity from the hidden camera.
 		if gp_yaw then
 			if s.gp_skip > 0 then
 				s.gp_skip -= 1
@@ -419,30 +557,95 @@ local function update_look(dt: number, cfg, car_yaw: number, focus: boolean, ctx
 						input = 0
 					end
 				end
+				local pitch_input = 0.0
+				if gp_pitch and s.gp_prev_pitch ~= nil then
+					pitch_input = gp_pitch - (s.gp_prev_pitch :: number)
+					if math.abs(pitch_input) > LOOK_SNAP then
+						pitch_input = 0
+					end
+				end
 				if ctx_menu then
 					-- The sticks are driving the ViceCam menu: that is not looking around.
 					input = 0
+					pitch_input = 0
 				end
-				if math.abs(input) > LOOK_EPSILON then
-					s.look = wrap_pi(s.look + input)
-					s.last_input = clock
+				-- Idle throttle and reverse move the hidden camera. Count that as look
+				-- only when the player is actually moving the mouse or stick.
+				if not looking and not ctx_menu then
+					if driving_input or math.abs(input) < IDLE_LOOK_YAW then
+						input = 0
+					end
+					if driving_input or math.abs(pitch_input) < IDLE_LOOK_PITCH or math.abs(pitch_input) > IDLE_PITCH_SNAP then
+						pitch_input = 0
+					end
 				end
+				-- After ViceCam has already centered, the hidden camera can still be swung
+				-- out. Its return must not drag the chase shot past center.
+				if not looking and not ctx_menu then
+					local rel_prev = wrap_pi((s.gp_prev or gp_yaw) - (car_yaw - car_delta))
+					local rel_now = wrap_pi(gp_yaw - car_yaw)
+					local synced = math.abs(wrap_pi(s.look - rel_prev)) <= RECENTER_SYNC
+					local returning = math.abs(rel_now) + 1e-4 < math.abs(rel_prev)
+					-- Follow the hidden camera home only while the chase look is still out with it.
+					if returning and (math.abs(s.look) < math.rad(2) or not synced) then
+						input = 0
+					end
+					if math.abs(s.look_pitch) < 1 and math.abs(pitch_input) > LOOK_EPSILON then
+						local next_pitch = s.look_pitch + math.deg(pitch_input)
+						if math.abs(next_pitch) <= math.abs(s.look_pitch) + 0.05 then
+							pitch_input = 0
+						end
+					end
+				end
+				gp_moved = math.abs(input) > LOOK_EPSILON or math.abs(pitch_input) > LOOK_EPSILON
+				apply_look(input, pitch_input)
 			end
-			s.gp_prev = gp_yaw
+			s.gp_prev, s.gp_prev_pitch = gp_yaw, gp_pitch
 		end
 	else
 		s.look = 0
+		s.look_pitch = 0
 	end
 
-	if clock - s.last_input > RECENTER_DELAY and math.abs(s.speed) > RECENTER_SPEED then
-		s.look = approach(s.look, 0, RECENTER_RATE, dt)
-	end
-	-- A reset snaps the hidden camera back behind the car. During a turn that snap is large,
-	-- and reading it as look input swings the chase cam off the car. Wait until the turn ends.
-	if not s.rs_down and clock - s.last_turn > TURN_HOLD and clock - s.last_input > GP_RESET_IDLE and clock - s.last_gp_reset > GP_RESET_INTERVAL then
-		reset_gameplay()
+	-- The hidden camera's own return wins when it is moving. When it sits still, ViceCam
+	-- brings the chase shot back itself. The hidden camera is never reset.
+	if cfg.cam_look and not looking and not gp_moved and not ctx_menu and not s.rs_down then
+		if clock - s.last_input > RECENTER_DELAY and math.abs(s.speed) > RECENTER_SPEED then
+			s.look = approach(s.look, 0, RECENTER_RATE, dt)
+			s.look_pitch = approach(s.look_pitch, 0, RECENTER_RATE, dt)
+			if math.abs(s.look) < 0.002 then
+				s.look = 0
+			end
+			if math.abs(s.look_pitch) < 0.05 then
+				s.look_pitch = 0
+			end
+		end
 	end
 	s.orbit = wrap_pi(s.orbit + wrap_pi(s.look - s.orbit) * (1 - math.exp(-ORBIT_RATE * dt)))
+end
+
+-- Picks the burnout zoom for this vehicle. Cars and motorcycles keep the original close shot.
+-- Size only decides when the class is missing or mixed, and only for a clearly larger body.
+local function classify_family(): string
+	if s.bike or (s.vclass ~= nil and CLOSE_CLASS[s.vclass]) then
+		return "close"
+	end
+	if s.vclass ~= nil and FAR_CLASS[s.vclass] then
+		return "far"
+	end
+	if s.vclass ~= nil and MID_CLASS[s.vclass] then
+		if s.length >= 6.8 or s.top >= 2.6 then
+			return "far"
+		end
+		return "mid"
+	end
+	if s.big or s.length >= 6.8 or s.top >= 2.6 or s.width >= 2.7 then
+		return "far"
+	end
+	if s.length >= 5.5 or s.top >= 2.05 or s.width >= 2.35 or s.extra_back >= 0.7 or s.extra_up >= 0.5 then
+		return "mid"
+	end
+	return "close"
 end
 
 -- Reads how far the vehicle reaches back and up from its origin (once per vehicle).
@@ -454,6 +657,7 @@ local function measure_vehicle(veh: string?)
 	end
 	s.veh = veh
 	s.extra_back, s.extra_up, s.top = 0, 0, CAR_TOP
+	s.length, s.width, s.vclass, s.big, s.bike, s.family = 0, 0, nil, false, false, "close"
 	s.drunk_ok = false
 	if veh == nil then
 		return
@@ -465,26 +669,54 @@ local function measure_vehicle(veh: string?)
 			local ok_c, is = call(check, "u64->b", model)
 			if ok_c and is == true then
 				s.drunk_ok = true
+				if check == "VEHICLE::IS_THIS_MODEL_A_BIKE" then
+					s.bike = true
+				end
 				break
 			end
 		end
 	end
+	local ok_class, vclass = call("VEHICLE::GET_VEHICLE_CLASS", "h->i32", veh)
+	if ok_class and type(vclass) == "number" and vclass == vclass and vclass >= 0 and vclass <= 31 then
+		s.vclass = vclass
+	end
+	local ok_big, big = call("VEHICLE::IS_BIG_VEHICLE", "h->b", veh)
+	s.big = ok_big and big == true
 	for _, name in { "ENTITY::_GET_ENTITY_LOCAL_BOUNDING_BOX", "VEHICLE::_GET_VEHICLE_DIMENSIONS" } do
 		buffer.fill(box_min, 0, 0)
 		buffer.fill(box_max, 0, 0)
 		local ok = call(name, "h,buf,buf->", veh, box_min, box_max)
 		if ok then
+			local lo_x = math.min(buffer.readf32(box_min, 0), buffer.readf32(box_max, 0))
+			local hi_x = math.max(buffer.readf32(box_min, 0), buffer.readf32(box_max, 0))
 			local lo_y = math.min(buffer.readf32(box_min, 4), buffer.readf32(box_max, 4))
+			local hi_y = math.max(buffer.readf32(box_min, 4), buffer.readf32(box_max, 4))
 			local hi_z = math.max(buffer.readf32(box_min, 8), buffer.readf32(box_max, 8))
 			local back, top = -lo_y, hi_z
+			local length, width = hi_y - lo_y, hi_x - lo_x
 			if back - back == 0 and top - top == 0 and back > 0.2 and top > 0.2 and back < MAX_EXTENT and top < MAX_EXTENT then
 				s.extra_back = math.max(0, back - CAR_BACK)
 				s.extra_up = math.max(0, top - CAR_TOP)
 				s.top = top
-				return
+				if length - length == 0 and length > 0.4 and length < MAX_EXTENT then
+					s.length = length
+				end
+				if width - width == 0 and width > 0.3 and width < MAX_EXTENT then
+					s.width = width
+				end
+				break
 			end
 		end
 	end
+	s.family = classify_family()
+end
+
+local function burn_family(cfg): string
+	local mode = cfg.burnout_zoom
+	if mode == "close" or mode == "mid" or mode == "far" then
+		return mode
+	end
+	return s.family
 end
 
 -- Collision moved the camera off the spot the shot was framed from (wx, wy, wz). Turn the lens
@@ -533,8 +765,15 @@ local function blend_rig(k: number, fx: number, fy: number, rx: number, ry: numb
 	return want_x, want_y, want_z
 end
 
+-- Keep collision adjustments out of the player's orbit. Reapplying the corrected
+-- lens angle as input would move the camera again every time it touched a wall.
+local function orbit_angles(): (number, number)
+	return (s.yaw or 0) + s.orbit + s.flip * math.pi, s.pitch_now + math.deg(s.car_pitch) * SLOPE_LOOK + s.look_pitch
+end
+
 -- Pose from the vehicle position and forward vector, smoothed over time.
 local function solve_pose(dt: number, ctx, cfg)
+	local focusing = ctx.focus == true
 	local fx, fy, fz = ctx.fx, ctx.fy, ctx.fz or 0
 	local flen = math.sqrt(fx * fx + fy * fy + fz * fz)
 	if flen < 1e-4 then
@@ -573,21 +812,29 @@ local function solve_pose(dt: number, ctx, cfg)
 			s.vel_x, s.vel_y, s.vel_z = dx / span, dy / span, dz / span
 			s.speed = approach(s.speed, (dx * fx + dy * fy) / span, 8.0, span)
 			s.ax, s.ay = ctx.px, ctx.py
-			-- Rise and fall with the road, eased so a hill does not pop the car in the frame.
-			s.az = approach(s.az, ctx.pz, HEIGHT_RATE, span)
+			-- Fall with the road at the usual rate. A rise is followed faster, so a bump does
+			-- not leave the camera inside the car for a frame.
+			local height_rate = if ctx.pz > s.az then HEIGHT_RISE else HEIGHT_RATE
+			s.az = approach(s.az, ctx.pz, height_rate, span)
 			s.since_move = 0
 		else
-			-- The car has not published a new spot yet. Keep the camera moving with it so the
-			-- picture does not freeze and then jump.
-			s.ax += s.vel_x * dt
-			s.ay += s.vel_y * dt
-			s.az += s.vel_z * dt
+			-- Bridge sparse position updates, then bring the entire pivot back
+			-- to the vehicle. A stale forward offset is most visible side-on.
+			if s.since_move <= MAX_PREDICTION then
+				local speed = math.sqrt(s.vel_x ^ 2 + s.vel_y ^ 2 + s.vel_z ^ 2)
+				local remaining = MAX_LEAD / math.max(speed, 1) - (s.since_move - dt)
+				local step = math.clamp(remaining, 0, dt)
+				s.ax += s.vel_x * step
+				s.ay += s.vel_y * step
+				s.az += s.vel_z * step
+			else
+				s.ax = approach(s.ax, ctx.px, ORBIT_RATE, dt)
+				s.ay = approach(s.ay, ctx.py, ORBIT_RATE, dt)
+				s.az = approach(s.az, ctx.pz, HEIGHT_RATE, dt)
+			end
 			if s.since_move > STILL_TIME then
 				s.speed = approach(s.speed, 0, 8.0, dt)
 				s.vel_x, s.vel_y, s.vel_z = 0, 0, 0
-				-- The car has stopped. Ease the anchor back onto it, so a climb does not leave
-				-- the camera hanging above the roof after the car comes to rest.
-				s.az = approach(s.az, ctx.pz, HEIGHT_RATE, dt)
 			end
 		end
 		s.hx = approach(s.hx, fx, HEADING_RATE, dt)
@@ -621,15 +868,16 @@ local function solve_pose(dt: number, ctx, cfg)
 	elseif s.reversing and s.fwd_t > FORWARD_HOLD then
 		s.reversing = false
 	end
+	-- Gas takes the shot back even if the car is still rolling backward.
+	if s.reversing and ctx.gas == true then
+		s.reversing = false
+		s.rev_t = 0
+		s.fwd_t = 0
+	end
 
 	-- Hold RS while stopped or rolling forward and this is the reverse shot, on every preset.
 	-- While actually backing up the slow reverse flip stays in charge.
-	local rs_held = false
-	local input = vise.input
-	if input ~= nil and input.pad_is_down ~= nil then
-		local ok_rs, down = pcall(input.pad_is_down, "RS")
-		rs_held = ok_rs and down == true
-	end
+	local rs_held = ctx.rear_button == true
 	local rs_released = s.rs_down and not rs_held
 	s.rs_down = rs_held
 	if rs_released then
@@ -659,15 +907,12 @@ local function solve_pose(dt: number, ctx, cfg)
 	end
 
 	measure_vehicle(ctx.veh)
+	s.zoom_now = burn_family(cfg)
 	-- Speed, nitro and drift. A drift moves the follow target toward the travel direction and
 	-- loosens the follow, so the car turns inside the frame.
-	local focusing = ctx.focus == true
-	-- Dead Eye keeps the template where it is. Reverse, drift and the 360 do not take the
-	-- camera, and a tap of brake does not swing it round to the front.
+	-- Focus hands the screen to the game. While that flag is still up, reverse, drift
+	-- and the 360 stay off so a leftover shot does not swing as the view comes back.
 	if focusing then
-		s.rev_t = 0
-		s.reversing = false
-		s.flip = 0
 		s.behind = false
 	end
 	local dyn = Dynamics.update(dt, ctx, cfg, s.drunk_ok, s.reversing)
@@ -681,6 +926,7 @@ local function solve_pose(dt: number, ctx, cfg)
 		s.yaw = target_yaw
 		s.z = s.az + s.height + s.extra_up
 		s.flip = if cfg.cam_reverse_flip and s.reversing and not ctx.boat then 1.0 else 0.0
+		s.reverse_view = not s.behind and (s.vel_x * fx + s.vel_y * fy < -0.8 or s.speed < -0.8 or s.reversing or s.flip > 0.04)
 		s.heading_prev = target_yaw
 	else
 		local rate = cfg.cam_smoothing * dyn.smoothing
@@ -698,23 +944,40 @@ local function solve_pose(dt: number, ctx, cfg)
 		-- Height eases with the car. A climb also feeds the vertical speed forward, so the
 		-- camera does not sink under the car while the follow catches up.
 		local base = s.az + s.height + s.extra_up + math.max(0, s.vel_z) * CLIMB_LEAD
-		s.z = approach(s.z :: number, base, HEIGHT_RATE, dt)
-		local flip_goal = if not focusing and cfg.cam_reverse_flip and s.reversing and not ctx.boat then 1.0 else 0.0
+		local height_rate = if base > (s.z :: number) then HEIGHT_RISE else HEIGHT_RATE
+		s.z = approach(s.z :: number, base, height_rate, dt)
+		local look_x, look_y = look_axes()
+		local looking_now = look_x ~= 0 or look_y ~= 0
+		-- Look stays in charge. Reverse waits until the player lets go and the shot is centred.
+		local look_busy = looking_now or math.abs(s.look) > math.rad(10) or math.abs(s.look_pitch) > 5
+		local flip_goal = if focusing then s.flip elseif cfg.cam_reverse_flip and s.reversing and not ctx.boat and not look_busy then 1.0 else 0.0
 		s.flip = approach(s.flip, flip_goal, if flip_goal > s.flip then FLIP_RATE else FLIP_BACK, dt)
 	end
 
-	update_look(dt, cfg, target_yaw, focusing, ctx.menu == true, rs_released)
-	-- Up and down in the rear view come straight from the right stick. The hidden camera's
-	-- pitch is reset behind the car every half second, so following it made the view hop.
-	-- The dead zone keeps the press of RS itself from tilting the shot.
-	if s.behind then
-		local ry = pad_axis("RY")
-		if math.abs(ry) > LOOK_BEHIND_DEADZONE then
-			local push = (math.abs(ry) - LOOK_BEHIND_DEADZONE) / (1 - LOOK_BEHIND_DEADZONE)
-			s.look_pitch = math.clamp(s.look_pitch + math.sign(ry) * push * LOOK_BEHIND_PITCH_RATE * dt, -LOOK_BEHIND_PITCH_MAX, LOOK_BEHIND_PITCH_MAX)
+	local was_reverse_view = s.reverse_view
+	-- Backing up starts before the reverse shot. Ignore the game's reverse swing from the first roll back.
+	local along = s.vel_x * fx + s.vel_y * fy
+	s.reverse_view = not s.behind and (along < -0.8 or s.speed < -0.8 or s.reversing or s.flip > 0.04)
+	if was_reverse_view and not s.reverse_view and not s.rs_down then
+		-- The hidden camera may still be swinging home from the game's reverse view.
+		s.gp_center_time = 0
+	end
+
+	update_look(dt, cfg, target_yaw, ctx.menu == true, rs_released, ctx.gas == true or ctx.brake == true)
+	-- Gas brings the chase shot home, including any look left over from reverse.
+	-- A look the player chose stays until they move the camera again.
+	if not focusing and ctx.gas == true and not s.behind and (was_reverse_view or s.flip > 0.02) and math.abs(s.look) < math.rad(8) then
+		local look_x, look_y = look_axes()
+		if look_x == 0 and look_y == 0 then
+			s.look = approach(s.look, 0, FLIP_BACK, dt)
+			s.look_pitch = approach(s.look_pitch, 0, FLIP_BACK, dt)
+			if math.abs(s.look) < 0.002 then
+				s.look = 0
+			end
+			if math.abs(s.look_pitch) < 0.05 then
+				s.look_pitch = 0
+			end
 		end
-	elseif ctx.focus ~= true then
-		s.look_pitch = approach(s.look_pitch, 0, RECENTER_RATE * 3, dt)
 	end
 
 	-- Drunk cam sway (cars and bikes only), fading in and out.
@@ -740,9 +1003,8 @@ local function solve_pose(dt: number, ctx, cfg)
 	-- or fully gone, on the frame the button changes.
 	-- The camera sits behind the car along the road's slope, so a hill lifts or drops it
 	-- instead of leaving it at a fixed world height.
-	-- Dead Eye does not walk the camera around the car. The template stays behind it.
 	local facing = if s.behind then 1.0 else s.flip
-	local view_yaw = (s.yaw :: number) + facing * math.pi + (if focusing then 0 else s.orbit)
+	local view_yaw = (s.yaw :: number) + facing * math.pi + s.orbit
 	local look_x, look_y = -math.sin(view_yaw), math.cos(view_yaw)
 	local right_x, right_y = math.cos(view_yaw), math.sin(view_yaw)
 	local dist = s.dist + s.extra_back + dyn.dist
@@ -763,10 +1025,25 @@ local function solve_pose(dt: number, ctx, cfg)
 		climb_goal = 0
 	end
 	s.climb_lift = approach(s.climb_lift, climb_goal, CLIMB_LIFT_RATE, dt)
+	local want_z = (s.z :: number) + hill_lift + s.climb_lift - s.dip + lift + dyn.lift
+	if not s.behind and math.abs(s.look_pitch) > 0.001 then
+		-- Tilt the boom around the same point collision uses. Preserve the
+		-- preset's radius, even when the player looks up from a low camera.
+		local pivot = s.az + Collision.focus_height(s.top)
+		local dz = want_z - pivot
+		local radius = math.sqrt(dist * dist + dz * dz)
+		local floor = math.asin(math.clamp((s.az + 0.3 - pivot) / radius, -1, 1))
+		local base = math.atan2(dz, dist)
+		local elevation = math.clamp(base - math.rad(s.look_pitch), math.min(base, floor), math.max(base, math.rad(80)))
+		-- Stop the lens with the boom. Otherwise looking up at ground level
+		-- loses the car and builds a dead stretch when the stick reverses.
+		s.look_pitch = math.deg(base - elevation)
+		dist = radius * math.cos(elevation)
+		want_z = pivot + radius * math.sin(elevation)
+	end
 	local want_x = s.ax - look_x * dist + right_x * side
 	local want_y = s.ay - look_y * dist + right_y * side
-	local want_z = (s.z :: number) + hill_lift + s.climb_lift - s.dip + lift + dyn.lift
-	s.pitch = s.pitch_now + math.deg(s.car_pitch) * SLOPE_LOOK + pitch_off + dyn.pitch + (if focusing then 0 else s.look_pitch)
+	s.pitch = s.pitch_now + math.deg(s.car_pitch) * SLOPE_LOOK + s.look_pitch + pitch_off + dyn.pitch
 	s.view_yaw = math.deg(wrap_pi(view_yaw)) + yaw_off + dyn.yaw
 	s.fov = math.min(MAX_FOV, s.fov_now + fov_off + dyn.fov)
 	s.roll = roll + dyn.roll
@@ -775,7 +1052,7 @@ local function solve_pose(dt: number, ctx, cfg)
 	-- chase cam hand off without a pop. The side is chosen as the shot comes in and then held,
 	-- so a full rotation does not throw the camera to the other flank halfway round.
 	local want_spin = if focusing then 0 elseif dyn.spin > 0.45 then 1 else 0
-	s.spin_k = approach(s.spin_k, want_spin, if want_spin > s.spin_k then BURNOUT_IN else BURNOUT_OUT, dt)
+	s.spin_k = approach(s.spin_k, want_spin, if want_spin > s.spin_k then SPIN_CAM_IN else SPIN_CAM_OUT, dt)
 	if s.spin_k < 0.3 and math.abs(dyn.yaw_rate) > math.rad(40) then
 		-- Positive yaw rate is a left turn. A right drift (negative rate) keeps the camera on the right.
 		s.spin_sign = if dyn.yaw_rate < 0 then 1 else -1
@@ -785,7 +1062,8 @@ local function solve_pose(dt: number, ctx, cfg)
 		local nfx, nfy = if nlen > 1e-4 then ctx.fx / nlen else 0, if nlen > 1e-4 then ctx.fy / nlen else 1
 		local nrx, nry = nfy, -nfx
 		local k = s.spin_k * s.spin_k * (3 - 2 * s.spin_k)
-		want_x, want_y, want_z = blend_rig(k, nfx, nfy, nrx, nry, SPIN_BACK, s.spin_sign * SPIN_SIDE, SPIN_HEIGHT, 0, 0, SPIN_AIM_UP, SPIN_FOV, want_x, want_y, want_z)
+		local rig = BURN_RIG[burn_family(cfg)]
+		want_x, want_y, want_z = blend_rig(k, nfx, nfy, nrx, nry, rig.spin_back, s.spin_sign * rig.spin_side, rig.spin_height, 0, 0, rig.spin_aim, rig.spin_fov, want_x, want_y, want_z)
 	end
 
 	local both = not focusing and ctx.gas == true and ctx.brake == true and not ctx.boat and math.abs(s.speed) < BURNOUT_SPEED
@@ -819,67 +1097,155 @@ local function solve_pose(dt: number, ctx, cfg)
 		if held then
 			s.burn_sign = approach(s.burn_sign, if stick > 0 then 1 else -1, BURNOUT_IN, dt)
 		end
-		s.burn_spin = approach(s.burn_spin, if held then 1 else 0, if held then BURNOUT_IN else BURNOUT_OUT, dt)
+		s.burn_spin = approach(s.burn_spin, if held then 1 else 0, if held then SPIN_CAM_IN else SPIN_CAM_OUT, dt)
 		local u = s.burn_spin
-		local back = BURNOUT_BACK + (SPIN_BACK - BURNOUT_BACK) * u
-		local flank = BURNOUT_SIDE + (SPIN_SIDE - BURNOUT_SIDE) * u
+		local rig = BURN_RIG[burn_family(cfg)]
+		local back = rig.back + (rig.spin_back - rig.back) * u
+		local flank = rig.side + (rig.spin_side - rig.side) * u
 		local side_sign = if u > 0.02 then s.burn_sign else 1
-		local height = BURNOUT_HEIGHT + (SPIN_HEIGHT - BURNOUT_HEIGHT) * u
-		local aim_back = BURNOUT_AIM_BACK * (1 - u)
-		local aim_side = BURNOUT_AIM_SIDE * (1 - u) * side_sign
-		local aim_up = BURNOUT_AIM_UP + (SPIN_AIM_UP - BURNOUT_AIM_UP) * u
-		local fov = BURNOUT_FOV + (SPIN_FOV - BURNOUT_FOV) * u
+		local height = rig.height + (rig.spin_height - rig.height) * u
+		local aim_back = rig.aim_back * (1 - u)
+		local aim_side = rig.aim_side * (1 - u) * side_sign
+		local aim_up = rig.aim_up + (rig.spin_aim - rig.aim_up) * u
+		local fov = rig.fov + (rig.spin_fov - rig.fov) * u
 		local k = s.burnout * s.burnout * (3 - 2 * s.burnout)
 		want_x, want_y, want_z = blend_rig(k, fx, fy, rx, ry, back, flank * side_sign, height, aim_back, aim_side, aim_up, fov, want_x, want_y, want_z)
 	end
 	-- Collision runs on the finished pose, so the low burnout shot still stays out of walls.
 	s.x, s.y, s.cz = Collision.solve(dt, ctx, cfg, s.ax, s.ay, s.az, s.top, want_x, want_y, want_z)
-	if focusing then
-		-- The template still places the camera. From here the lens is the player's: the chase
-		-- aim, the slope, the rumble and the collision correction do not move it.
-		if not s.focus_on then
-			s.focus_on = true
-			s.focus_yaw = s.view_yaw
-			s.focus_pitch = s.pitch
-		end
-		local rx, ry = pad_axis("RX"), pad_axis("RY")
-		if math.abs(rx) > FOCUS_DEADZONE then
-			s.focus_yaw = math.deg(wrap_pi(math.rad(s.focus_yaw) - rx * STICK_YAW_RATE * dt))
-		end
-		if math.abs(ry) > FOCUS_DEADZONE then
-			s.focus_pitch = math.clamp(s.focus_pitch + ry * FOCUS_PITCH_RATE * dt, -75, 45)
-		end
-		s.view_yaw = s.focus_yaw
-		s.pitch = s.focus_pitch
-		s.roll = 0
-	else
-		reaim(want_x, want_y, want_z)
-		if s.focus_on then
-			s.focus_on = false
-			s.look = 0
-			s.orbit = 0
-			s.look_pitch = 0
-		end
+	reaim(want_x, want_y, want_z)
+end
+
+local function stop_return_blend()
+	s.blend_t = 0.0
+	s.blend_dur = 0.0
+end
+
+-- VISE reports radians. A pitch past a right angle, a roll past a right angle, or a
+-- heading past a full turn can only be degrees.
+local function angles_to_deg(pitch: number, roll: number, yaw: number): (number, number, number)
+	local degrees = math.abs(pitch) > math.pi / 2 + 0.2
+		or math.abs(roll) > math.pi / 2 + 0.2
+		or math.abs(yaw) > 2 * math.pi + 0.1
+	if degrees then
+		return pitch, roll, yaw
 	end
+	return math.deg(pitch), math.deg(roll), math.deg(yaw)
+end
+
+local function fov_to_deg(fov: number): number
+	if fov > 0 and fov < 3.2 then
+		return math.deg(fov)
+	end
+	return fov
+end
+
+-- The camera currently on screen. Vanilla may be the gameplay, phone, aim, shop or
+-- cinematic camera, so the final rendered pose is the one the player is looking through.
+local function rendered_pose(): (boolean, number, number, number, number, number, number, number)
+	local ok_c, x, y, z = call("CAMERA::GET_FINAL_RENDERED_CAM_COORD", "->v3")
+	local ok_r, pitch, roll, yaw = call("CAMERA::GET_FINAL_RENDERED_CAM_ROT", "i32->v3", ROT_ORDER)
+	local ok_f, fov = call("CAMERA::GET_FINAL_RENDERED_CAM_FOV", "->f32")
+	if not (ok_c and ok_r and ok_f) then
+		return false, 0, 0, 0, 0, 0, 0, 50
+	end
+	if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number" then
+		return false, 0, 0, 0, 0, 0, 0, 50
+	end
+	if type(pitch) ~= "number" or type(yaw) ~= "number" or type(fov) ~= "number" then
+		return false, 0, 0, 0, 0, 0, 0, 50
+	end
+	if x ~= x or y ~= y or z ~= z or pitch ~= pitch or yaw ~= yaw or fov ~= fov then
+		return false, 0, 0, 0, 0, 0, 0, 50
+	end
+	if type(roll) ~= "number" or roll ~= roll then
+		roll = 0
+	end
+	local pitch_d, roll_d, yaw_d = angles_to_deg(pitch, roll, yaw)
+	return true, x, y, z, pitch_d, roll_d, yaw_d, fov_to_deg(fov)
+end
+
+local function car_axes(ctx): (number, number, number, number, number)
+	local fx, fy = ctx.fx, ctx.fy
+	local len = math.sqrt(fx * fx + fy * fy)
+	if len < 1e-4 then
+		fx, fy = 0.0, 1.0
+	else
+		fx, fy = fx / len, fy / len
+	end
+	return fx, fy, fy, -fx, math.deg(math.atan2(-fx, fy))
+end
+
+-- Remember the vanilla shot in the car's frame, then take the screen on that same pose.
+local function begin_return_blend(ctx, ease_ms: number): boolean
+	local ok, x, y, z, pitch, roll, yaw, fov = rendered_pose()
+	if not ok then
+		stop_return_blend()
+		return false
+	end
+	local fx, fy, rx, ry, car_yaw = car_axes(ctx)
+	local dx, dy = x - ctx.px, y - ctx.py
+	s.from_lx = dx * rx + dy * ry
+	s.from_ly = dx * fx + dy * fy
+	s.from_lz = z - ctx.pz
+	s.from_yaw = (yaw - car_yaw + 180) % 360 - 180
+	s.from_pitch = pitch
+	s.from_roll = roll
+	s.from_fov = fov
+	s.blend_t = 0.0
+	s.blend_dur = math.max(ease_ms, 1) / 1000
+	return true
+end
+
+local function return_blend_pose(ctx): (number, number, number, number, number, number, number)
+	local fx, fy, rx, ry, car_yaw = car_axes(ctx)
+	local from_x = ctx.px + rx * s.from_lx + fx * s.from_ly
+	local from_y = ctx.py + ry * s.from_lx + fy * s.from_ly
+	local from_z = ctx.pz + s.from_lz
+	local from_yaw = car_yaw + s.from_yaw
+	local k = if s.blend_dur > 0 then smoothstep(s.blend_t / s.blend_dur) else 1
+	return from_x + (s.x - from_x) * k,
+		from_y + (s.y - from_y) * k,
+		from_z + (s.cz - from_z) * k,
+		s.from_pitch + (s.pitch - s.from_pitch) * k,
+		s.from_roll + (s.roll - s.from_roll) * k,
+		lerp_deg(from_yaw, s.view_yaw, k),
+		s.from_fov + (s.fov - s.from_fov) * k
 end
 
 -- Place the camera in the world every tick. Attaching it to the vehicle made the whole
 -- driving picture smear, so the camera stays free and DETACH_CAM clears any leftover attach
 -- from a hot reload. ("i32->" and "i32,v3,b->", verified.)
-local function apply_pose()
+local function write_pose(x: number, y: number, z: number, pitch: number, roll: number, yaw: number, fov: number)
 	local cam = s.cam :: number
 	if s.needs_detach then
 		call("CAMERA::DETACH_CAM", "i32->", cam)
 		s.needs_detach = false
 	end
-	call("CAMERA::SET_CAM_COORD", "i32,v3,b->", cam, s.x, s.y, s.cz, false)
-	call("CAMERA::SET_CAM_ROT", "i32,v3,i32,b->", cam, math.rad(s.pitch), math.rad(s.roll), math.rad(s.view_yaw), ROT_ORDER, false)
-	call("CAMERA::SET_CAM_FOV", "i32,f32->", cam, s.fov)
+	call("CAMERA::SET_CAM_COORD", "i32,v3,b->", cam, x, y, z, false)
+	call("CAMERA::SET_CAM_ROT", "i32,v3,i32,b->", cam, math.rad(pitch), math.rad(roll), math.rad(yaw), ROT_ORDER, false)
+	call("CAMERA::SET_CAM_FOV", "i32,f32->", cam, fov)
 	-- A fat near plane slices the car on every view except the long cinematic lens.
 	call("CAMERA::SET_CAM_NEAR_CLIP", "i32,f32->", cam, NEAR_CLIP)
 	if not s.blur_cleared then
 		call("CAMERA::SET_CAM_MOTION_BLUR_STRENGTH", "i32,f32->", cam, 0.0)
 		s.blur_cleared = true
+	end
+end
+
+local function apply_pose()
+	write_pose(s.x, s.y, s.cz, s.pitch, s.roll, s.view_yaw, s.fov)
+end
+
+local function apply_return_blend(ctx, dt: number, first: boolean)
+	if not first then
+		s.blend_t += dt
+	end
+	write_pose(return_blend_pose(ctx))
+	if s.blend_t >= s.blend_dur then
+		stop_return_blend()
+		s.gp_skip = GP_RESET_SKIP
+		apply_pose()
 	end
 end
 
@@ -983,6 +1349,7 @@ end
 
 -- ctx: in_vehicle, px, py, pz, fx, fy, clock. cfg: Config.values.
 -- suspended: combat has the view. ease_ms: ease for a suspend change made this tick, or nil.
+-- A return from vanilla uses that ease as the glide from the camera on screen.
 function Camera.tick(dt: number, ctx, cfg, suspended: boolean, ease_ms: number?)
 	clock = ctx.clock
 	if s.destroy_at ~= nil and ctx.clock >= s.destroy_at then
@@ -992,7 +1359,6 @@ function Camera.tick(dt: number, ctx, cfg, suspended: boolean, ease_ms: number?)
 	if not ctx.in_vehicle or not cfg.cam_enabled then
 		if s.cam ~= nil and s.destroy_at == nil then
 			if s.rendering then
-				reset_gameplay()
 				render(false, USER_BLEND_MS)
 			end
 			s.destroy_at = ctx.clock + USER_BLEND_MS / 1000 + 0.1
@@ -1023,19 +1389,31 @@ function Camera.tick(dt: number, ctx, cfg, suspended: boolean, ease_ms: number?)
 		end
 	end
 	s.destroy_at = nil
-	apply_pose()
 
 	local should = s.desired and not suspended
-	if should ~= s.rendering then
-		if not should and not ctx.focus then
-			-- Handing the screen back (drive-by, phone, toggled off): start the game's camera
-			-- from behind the car and level, the way vanilla would have it. Not during focus
-			-- mode, where the game's camera is aiming at its targets.
-			reset_gameplay()
+	if should and not s.rendering then
+		-- Leaving vanilla: match the shot on screen, then glide to ViceCam.
+		local ms = ease_ms or USER_BLEND_MS
+		if ms > 0 and begin_return_blend(ctx, ms) then
+			apply_return_blend(ctx, dt, true)
+			render(true, 0)
+			s.settled_at = clock + ms / 1000 + 0.1
+		else
+			stop_return_blend()
+			apply_pose()
+			render(true, ms)
 		end
-		render(should, ease_ms or USER_BLEND_MS)
+	elseif not should and s.rendering then
+		stop_return_blend()
+		apply_pose()
+		render(false, ease_ms or USER_BLEND_MS)
+	elseif should and s.blend_dur > 0 then
+		apply_return_blend(ctx, dt, false)
+	else
+		stop_return_blend()
+		apply_pose()
 	end
-	hold_detail(ctx.veh, s.rendering)
+	hold_detail(ctx.veh, s.rendering, ctx)
 end
 
 function Camera.status(): string
@@ -1044,7 +1422,7 @@ function Camera.status(): string
 	end
 	if s.rendering then
 		local drunk = if s.drunk > 0.01 then string.format(", drunk %.0f%%", s.drunk * 100) else ""
-		local burn = if s.burnout > 0.2 then ", burnout" else ""
+		local burn = if s.burnout > 0.2 then ", burnout " .. s.zoom_now else ""
 		local label = if s.behind then "ViceCam view (behind)" elseif s.reversing then "ViceCam view (reverse)" else "ViceCam view"
 		return label .. drunk .. burn
 	end

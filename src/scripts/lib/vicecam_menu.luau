@@ -44,7 +44,7 @@ local TOGGLE_ON_SEL = rgba(13, 138, 78)
 local SHADOW = rgba(0, 0, 0, 72)
 
 local COLOR_KEYS = { "mission_color", "waypoint_color" }
-local HOTKEY_KEYS = { "menu_key", "cam_key" }
+local HOTKEY_KEYS = { "menu_key", "cam_key", "shop_preview_key" }
 
 local PAGES = {
 	root = {
@@ -72,6 +72,7 @@ local PAGES = {
 		items = {
 			{ kind = "toggle", label = "ViceCam", key = "cam_enabled", desc = "Turns the ViceCam driving camera on or off." },
 			{ kind = "enum", label = "Mode", key = "cam_mode", names = { hotkey = "Hotkey", auto = "Auto" }, desc = "Hotkey: the camera key switches the view. Auto: it turns on when you get in a vehicle." },
+			{ kind = "toggle", label = "ViceCam in mod shops", key = "shop_vicecam", desc = "Off: car shops and mod shops keep the game camera. On: ViceCam stays on while you customize the car." },
 			{ kind = "header", label = "Presets" },
 			{ kind = "preset", label = "Preset", desc = "Left and Right switch presets live. The preset you load or save is the one ViceCam starts with." },
 			{ kind = "action", label = "Save as new preset", action = "preset_new", desc = "Save the current camera settings as a new custom preset (up to 10)." },
@@ -98,14 +99,15 @@ local PAGES = {
 			{ kind = "number", label = "Field of view", key = "cam_fov", desc = "Camera field of view." },
 			{ kind = "header", label = "Motion" },
 			{ kind = "number", label = "Smoothing", key = "cam_smoothing", desc = "How quickly the camera swings around with the car. Higher is snappier." },
-			{ kind = "toggle", label = "Reverse flip", key = "cam_reverse_flip", desc = "Swing the camera to the front of the car while reversing." },
+			{ kind = "toggle", label = "Reverse flip", key = "cam_reverse_flip", desc = "Swing the camera to the front of the car while reversing. Look around and the reverse shot waits. Gas brings chase back." },
 			{ kind = "toggle", label = "Camera collision", key = "cam_collision", desc = "Keep the camera out of walls, hulls and low ceilings, and keep your car in the shot. It rises over the car when there is no room behind it." },
-			{ kind = "toggle", label = "Look around", key = "cam_look", desc = "Mouse or right stick swings the camera around the car. Height stays with the road. It recentres on its own." },
+			{ kind = "toggle", label = "Look around", key = "cam_look", desc = "Mouse or right stick swings the camera around the car. Height stays with the road. While driving, the shot returns behind the car after you let go." },
+			{ kind = "enum", label = "Burnout zoom", key = "burnout_zoom", names = { auto = "Auto", close = "Close", mid = "Mid", far = "Far" }, desc = "Auto picks a zoom for the vehicle. Close is cars and motorcycles. Mid is SUVs, vans and pickups. Far is trucks and buses." },
 			{ kind = "header", label = "Drunk cam" },
 			{ kind = "toggle", label = "Drunk cam", key = "drunk_enabled", desc = "A woozy GTA IV style sway for cars and bikes. Other vehicles stay steady." },
 			{ kind = "number", label = "Intensity", key = "drunk_intensity", desc = "How far the camera sways and tilts." },
 			{ kind = "number", label = "Sway speed", key = "drunk_speed", desc = "How fast the sway drifts." },
-			{ kind = "action", label = "Reset camera to Coil V15", action = "preset_default", desc = "Load the Coil V15 preset, the default look. Your custom presets stay." },
+			{ kind = "action", label = "Reset camera to Cinematic chase", action = "preset_default", desc = "Load the Cinematic chase preset, the default look. Your custom presets stay." },
 		},
 	},
 	effects = {
@@ -141,8 +143,8 @@ local PAGES = {
 			{ kind = "number", label = "Road opacity", key = "road_opacity", desc = "How solid the road band is. Below 100% the game draws it dithered." },
 			{ kind = "header", label = "Distance" },
 			{ kind = "number", label = "Appear within", key = "show_distance", desc = "Arrows start to appear when the turn is this close. The road band reaches this far too (up to 315 ft)." },
-			{ kind = "number", label = "Fade length", key = "fade_distance", desc = "Distance over which arrows ease in and out." },
-			{ kind = "number", label = "Hide closer than", key = "hide_distance", desc = "Arrows ease out as you approach and are gone at this distance, before you start turning. Each turn shows once." },
+			{ kind = "number", label = "Fade length", key = "fade_distance", desc = "How gradually the arrows fade out on approach." },
+			{ kind = "number", label = "Hide closer than", key = "hide_distance", desc = "Arrows stay full until close, then ease out and are gone at this distance, before you start turning. Each turn shows once." },
 		},
 	},
 	colors = {
@@ -179,7 +181,8 @@ local PAGES = {
 		items = {
 			{ kind = "bind", label = "Open menu", key = "menu_key", desc = "Press Enter, then the new key or pad button." },
 			{ kind = "bind", label = "Toggle ViceCam", key = "cam_key", desc = "Press Enter, then the new key or pad button." },
-			{ kind = "action", label = "Reset hotkeys", action = "reset", keys = HOTKEY_KEYS, desc = "Page Up for the menu, Page Down for the camera." },
+			{ kind = "bind", label = "Shop preview", key = "shop_preview_key", desc = "In a mod shop the game camera takes over. Press this to look around the car with ViceCam, and press it again to give the shop camera back." },
+			{ kind = "action", label = "Reset hotkeys", action = "reset", keys = HOTKEY_KEYS, desc = "Page Up for the menu, Page Down for the camera, Home for the shop preview." },
 			{ kind = "info", label = "Also in VISE Menu", info = "vise_menu" },
 		},
 	},
@@ -213,6 +216,7 @@ local scroll = 0
 local capture: any = nil
 local toast_text: string? = nil
 local toast_until = 0.0
+local shop_hint: string? = nil
 local clock = 0.0
 local held: { [string]: any } = {}
 local stick = { up = false, down = false, left = false, right = false } -- thumbstick directions held
@@ -239,6 +243,10 @@ end
 function Menu.toast(text: string, seconds: number?)
 	toast_text = text
 	toast_until = clock + (seconds or 1.6)
+end
+
+function Menu.set_shop_hint(text: string?)
+	shop_hint = text
 end
 
 function Menu.set_info(name: string, fn: () -> string)
@@ -394,7 +402,7 @@ local function activate(item)
 			Menu.toast(message)
 		elseif item.action == "preset_default" then
 			Presets.reset_to_default()
-			Menu.toast("Coil V15 loaded")
+			Menu.toast("Cinematic chase loaded")
 		elseif item.action == "profile_save" then
 			local _, message = Profile.save()
 			Menu.toast(message)
@@ -787,6 +795,26 @@ local function draw_toast(vw: number, size: number)
 	text(x + 20 * size, y + (bh - h) / 2, toast_text :: string, TEXT, fonts.body, fade)
 end
 
+-- A small camera mark and the preview key, shown while a mod shop has the car.
+local function draw_shop_hint(vw: number, size: number)
+	if shop_hint == nil or open then
+		return
+	end
+	local label = shop_hint :: string
+	local tw, th = measure(label, fonts.body)
+	local icon = 18 * size
+	local bw, bh = tw + icon + 36 * size, math.max(th, icon) + 16 * size
+	local x, y = (vw - bw) / 2, 36 * size
+	rect(x + 3, y + 3, bw, bh, SHADOW, nil, 6)
+	rect(x, y, bw, bh, LIST_TOP, nil, 6)
+	rect(x, y, bw, 2, ACCENT)
+	local ix, iy = x + 12 * size, y + (bh - icon) / 2
+	rect(ix, iy + 4 * size, icon, icon - 6 * size, ACCENT, 0.95, 2)
+	rect(ix + 5 * size, iy, 8 * size, 5 * size, ACCENT, 0.95, 1)
+	rect(ix + icon * 0.32, iy + icon * 0.38, icon * 0.36, icon * 0.36, LIST_TOP, 1, icon)
+	text(ix + icon + 10 * size, y + (bh - th) / 2, label, TEXT, fonts.body)
+end
+
 -- Word-wraps `s` to `width` pixels.
 local function wrap(s: string, width: number): { string }
 	local lines, current = {}, ""
@@ -815,6 +843,7 @@ function Menu.draw()
 	local s = math.clamp(vh / 1080, 0.6, 2.5)
 	load_fonts(s)
 	draw_toast(vw, s)
+	draw_shop_hint(vw, s)
 	if not open then
 		sel_anim = nil
 		return

@@ -42,16 +42,16 @@ local DRIFT_SPEED = 8.0 -- m/s below which sliding is not a drift
 local DRIFT_MIN, DRIFT_FULL = math.rad(12), math.rad(30) -- slip where the drift cam starts and is full
 local DRIFT_K_RATE = 4.0
 local DRIFT_SPIN = math.rad(120) -- beyond this the car is spinning or going backwards
-local DRIFT_MAX = math.rad(40)
-local DRIFT_IN, DRIFT_OUT = 2.0, 1.4
-local DRIFT_YAW_RATE = math.rad(28) -- fastest the drift cam may swing, so a noisy slip cannot pop the view
+local DRIFT_MAX = math.rad(22)
+local DRIFT_IN, DRIFT_OUT = 1.3, 1.0
+local DRIFT_YAW_RATE = math.rad(16) -- fastest the drift cam may swing, so a noisy slip cannot pop the view
 local DRIFT_LOOSEN = 0.18 -- follow smoothing drops by up to this share while drifting
 -- A 360 is the car rotating while it slides. 75 deg/s is a full turn in about five seconds,
 -- quicker than a hard corner and slow enough that a real drift spin reaches it.
 local SPIN_RATE = math.rad(75)
 local SPIN_SLIP = math.rad(25)
 local SPIN_SPEED = 6.0
-local SPIN_IN, SPIN_OUT = 6.0, 2.2
+local SPIN_IN, SPIN_OUT = 3.2, 1.8
 local TRAVEL_RATE = 8.0
 
 local s = {

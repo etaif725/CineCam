@@ -11,6 +11,7 @@ export type Bind = { kind: string, code: number?, name: string? }
 local VK_RBUTTON = 0x02
 local VK_PRIOR = 0x21
 local VK_NEXT = 0x22
+local VK_HOME = 0x24
 
 local SAVE_DELAY = 0.5
 
@@ -29,26 +30,30 @@ Config.PRESETS = {
 
 local SCHEMA = {
 	{ key = "cam_enabled", kind = "bool", default = true },
-	{ key = "cam_mode", kind = "enum", default = "hotkey", options = { "hotkey", "auto" } },
-	{ key = "cam_distance", kind = "number", default = 9.0, min = 3.0, max = 20.0 },
+	{ key = "cam_mode", kind = "enum", default = "auto", options = { "hotkey", "auto" }, was = { "hotkey" } },
+	-- Off: mod shops and car shops keep the game camera. On: ViceCam stays in the shop.
+	{ key = "shop_vicecam", kind = "bool", default = false },
+	{ key = "cam_distance", kind = "number", default = 7.5, min = 3.0, max = 20.0, was = { 9.0 } },
 	-- 30 ft at most: higher, the camera clips through bridges and overpasses.
-	{ key = "cam_height", kind = "number", default = 5.5, min = 1.5, max = 30 / 3.28084 },
-	{ key = "cam_pitch", kind = "number", default = -18.0, min = -45.0, max = 0.0 },
-	{ key = "cam_fov", kind = "number", default = 62.0, min = 40.0, max = 90.0 },
-	{ key = "cam_smoothing", kind = "number", default = 4.0, min = 1.0, max = 12.0 },
+	{ key = "cam_height", kind = "number", default = 1.9, min = 1.5, max = 30 / 3.28084, was = { 5.5 } },
+	{ key = "cam_pitch", kind = "number", default = -6.0, min = -45.0, max = 0.0, was = { -18.0 } },
+	{ key = "cam_fov", kind = "number", default = 50.0, min = 40.0, max = 90.0, was = { 62.0 } },
+	{ key = "cam_smoothing", kind = "number", default = 2.5, min = 1.0, max = 12.0, was = { 4.0 } },
 	{ key = "cam_reverse_flip", kind = "bool", default = true },
 	{ key = "cam_look", kind = "bool", default = true },
+	-- Auto picks close, mid or far from the vehicle class and size. The other three force a zoom.
+	{ key = "burnout_zoom", kind = "enum", default = "auto", options = { "auto", "close", "mid", "far" } },
 	{ key = "cam_collision", kind = "bool", default = true },
 	-- Debug: off, the collision probes skip foliage (not yet confirmed in game).
 	{ key = "cam_probe_foliage", kind = "bool", default = true },
 	-- Drunk cam (global, not part of camera presets): cars, motorbikes, quads and bicycles only.
-	{ key = "drunk_enabled", kind = "bool", default = false },
+	{ key = "drunk_enabled", kind = "bool", default = true, was = { false } },
 	-- `was`: earlier defaults. A saved value that still equals one of them was never chosen by
 	-- the player, so it moves to the current default.
 	{ key = "drunk_intensity", kind = "number", default = 0.5, min = 0.1, max = 2.0, was = { 1.0 } },
 	{ key = "drunk_speed", kind = "number", default = 0.5, min = 0.3, max = 2.0, was = { 1.0 } },
 	-- Speed, nitro and drift effects. fx_strength and drift_freedom are part of camera presets.
-	{ key = "fx_strength", kind = "number", default = 0.7, min = 0.0, max = 2.0 },
+	{ key = "fx_strength", kind = "number", default = 1.5, min = 0.0, max = 2.0, was = { 0.7 } },
 	{ key = "speed_fov", kind = "number", default = 6.0, min = 0.0, max = 15.0 },
 	{ key = "speed_rumble", kind = "bool", default = true },
 	{ key = "nos_enabled", kind = "bool", default = true },
@@ -61,9 +66,9 @@ local SCHEMA = {
 	{ key = "nos_tint", kind = "bool", default = true },
 	{ key = "nos_palette", kind = "enum", default = "street", options = { "street", "ice" } },
 	{ key = "drift_enabled", kind = "bool", default = true },
-	{ key = "drift_freedom", kind = "number", default = 0.5, min = 0.0, max = 1.0 },
+	{ key = "drift_freedom", kind = "number", default = 0.85, min = 0.0, max = 1.0, was = { 0.5, 0.35 } },
 
-	{ key = "arrows_enabled", kind = "bool", default = true },
+	{ key = "arrows_enabled", kind = "bool", default = false, was = { true } },
 	{ key = "mission_color", kind = "color", default = "#FF69B4" },
 	{ key = "waypoint_color", kind = "color", default = "#5AC8FA" },
 	-- Arrows in the row, two chevrons each. `from`: an older key a save may still hold instead.
@@ -97,6 +102,8 @@ local SCHEMA = {
 
 	{ key = "menu_key", kind = "bind", default = { kind = "key", code = VK_PRIOR } },
 	{ key = "cam_key", kind = "bind", default = { kind = "key", code = VK_NEXT } },
+	-- In a mod shop the game camera takes over. This key brings ViceCam back as a preview.
+	{ key = "shop_preview_key", kind = "bind", default = { kind = "key", code = VK_HOME } },
 
 	-- Saved settings: whether the saved snapshot is loaded every time ViceCam starts.
 	{ key = "profile_autoload", kind = "bool", default = true },
@@ -222,9 +229,13 @@ end
 -- A saved value, moved to the current default when it is an earlier default.
 local function from_save(entry, v: any): any
 	local clean = sanitize(entry, v)
-	if clean ~= nil and entry.was ~= nil and type(clean) == "number" then
+	if clean ~= nil and entry.was ~= nil then
 		for _, old in entry.was do
-			if math.abs(clean - old) < 1e-4 then
+			if type(clean) == "number" and type(old) == "number" then
+				if math.abs(clean - old) < 1e-4 then
+					return default_of(entry)
+				end
+			elseif clean == old then
 				return default_of(entry)
 			end
 		end

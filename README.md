@@ -4,7 +4,9 @@
 
 Drone shot, low chase cam or a wide street view. Put the camera exactly where you want it, swing it around with your mouse, and drive with neon turn arrows and your route laid right on the street.
 
-ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car driving displays. Press Page Down and you're in. From there, every part of the shot is yours.
+ViceCam starts on **Cinematic chase**, a low long-lensed view. It turns on when you get in a vehicle. From there, every part of the shot is yours.
+
+**[1.3.0](CHANGELOG.md):** ViceCam changes the driving camera shot only. Markers, Focus, look, reverse, and steering stay vanilla.
 
 ![ViceCam gameplay](docs/screenshots/ViceCam-demo.webp)
 
@@ -23,8 +25,8 @@ ViceCam starts on **Coil V15**, a drone view inspired by the newest in-car drivi
 
 - **Place it anywhere.** Slide the camera from 10 ft behind you out to 66 ft, and up to 30 ft high. Pitch, field of view and how tightly it follows are live sliders, and every change glides into place.
 - **Presets.** Eight built-in looks to start from, including two **Rider** views for motorcycles, plus ten slots for your own. Switch while you drive. The preset you used last is the one you get next time you play.
-- **Look around.** Swing the camera around the car with the mouse or right stick. Let go and it drifts back behind you, like the vanilla camera. Hills lift and drop the camera with the road. A climb dips for a moment, then the camera rises so you can see over the crest.
-- **Reverse flip.** Back up and the camera glides around to the front. Press gas and it comes back behind you quickly.
+- **Look around.** Swing the camera around the car with the mouse or right stick, including up and down, at the game's own look sensitivity. Let go while driving and the shot returns behind the car, including while you hold gas or reverse. Hills lift and drop the camera with the road. A climb dips for a moment, then the camera rises so you can see over the crest.
+- **Reverse flip.** Back up and the camera glides around to the front. Look around and the reverse shot waits. Press gas and it eases back behind you.
 - **Look behind.** On any preset, hold the right stick click while you are stopped or driving forward. The rear view is there immediately, and you can still look left, right, up and down. Let go and you are back behind the car. Backing up still uses the reverse flip.
 - **Any seat, any ride.** Driver or passenger, car or yacht. Big vehicles get framed from outside, and the camera slides in front of walls and low ceilings so it never ends up inside them. Traffic you weave past doesn't knock it around.
 - **Steady while you drive.** The camera stays in the world behind the car, so the picture stays clean at speed, in drifts and in hard corners.
@@ -51,7 +53,7 @@ Follow the blue trail on the asphalt. At the next intersection, a pulse sweeps a
 - **Nitro hits like the movies.** Fire it and the lens punches wide, overshoots, then settles. The camera kicks back as the car pulls away, the picture shakes, and streaks of wind rush past you in 3D. White speed lines race outward toward the screen edges.
 - **Drift cam.** Throw the car sideways and the camera follows where you're going, so you watch the whole slide from the side. Let go and it eases back behind you. Spin a 360 and the camera rises to a high diagonal aimed at the middle of the car, on the right if you drift right and on the left if you drift left. It eases in and back out the same way the burnout shot does.
 - **Your call.** Every effect has its own switch, and one strength slider sets the whole package. Each preset brings its own level. **Cinematic chase** goes all in, and the drone views stay calm.
-- **Burnout cam.** On any preset, hold gas and brake together for half a second. The camera drops low beside the rear tires so you see the smoke, then eases back when you let go.
+- **Burnout cam.** On any preset, hold gas and brake together for half a second. The camera drops low beside the rear tires so you see the smoke, then eases back when you let go. Cars and motorcycles keep that original close shot. Auto zoom pulls further out for SUVs, vans, pickups, trucks and buses. Close, Mid and Far in the Camera menu force one of those shots.
 
 ![Nitro with white speed lines](docs/screenshots/6.JPG)
 
@@ -59,15 +61,17 @@ Follow the blue trail on the asphalt. At the next intersection, a pulse sweeps a
 
 ### It knows when to step aside
 
-- **Drive-bys.** Aim out the window and the camera eases into the game's own drive-by view. Stop shooting and ViceCam slides back in.
+- **Drive-bys.** Aim out the window and the camera eases into the game's own drive-by view. Stop shooting and ViceCam slides back in from the shot on screen.
 - **Phone.** Pull out your phone and the game's phone view takes over. Put it away and you're back in your shot.
 - **Cutscenes.** Cutscenes, the game's in-engine scenes, mission camera shots and fades to black get the screen to themselves. ViceCam drops its camera, the arrows, the road band and the speed effects on the first frame. About a second after the scene ends, it eases back in.
 - **Quick Navigation.** Hold D-pad Down and the game camera comes back, so you can look at markers and set a destination. The cinematic camera hands off the same way.
-- **Focus mode.** In Dead Eye the shot stays on your template. The reverse camera, the drift cam and the burnout cam stay off, and the right stick is the only thing that turns the view, parked or driving. It holds until Dead Eye ends, then goes back. It won't cut into a drive-by either.
+- **Loadout.** Hold LB / Tab and the game camera comes back, so you can pick a weapon or item. A tap still holsters.
+- **Focus.** Click both sticks together and the game camera comes back, so Focus look and highlights work the way they do in vanilla. Click the right stick alone for a quick look behind.
+- **Mod shops.** Drive into a car shop or mod shop and the game camera takes over, so the shop menus and angles work. **Camera > ViceCam in mod shops** is off by default. Turn it on if you want ViceCam to stay while you customize. With the toggle off, **Home** still previews the car, and Home again gives the shop camera back.
 
 ### Drunk cam
 
-For the GTA IV crowd. Turn it on and the camera sways and tilts like you had one too many. Dial in the intensity and the sway speed. It only kicks in on cars and bikes, so boats and aircraft stay steady.
+For the GTA IV crowd. The camera sways and tilts like you had one too many. Dial in the intensity and the sway speed, or turn it off. It only kicks in on cars and bikes, so boats and aircraft stay steady.
 
 ### Two ways to tweak it
 
@@ -83,9 +87,9 @@ For the GTA IV crowd. Turn it on and the camera sways and tilts like you had one
 ## Install
 
 1. In the **VODKA launcher**, open **Mods > VISE**. Install VISE (0.7.0 or newer) and make sure **vise-luau.asi** is enabled.
-2. Download [ViceCam-1.2.0.zip](https://github.com/etaif725/ViceCam/releases/download/v1.2.0/ViceCam-1.2.0.zip) and extract it anywhere.
+2. Download [ViceCam-1.3.0.zip](https://github.com/etaif725/ViceCam/releases/download/v1.3.0/ViceCam-1.3.0.zip) and extract it anywhere.
 3. Double-click **`Install ViceCam.cmd`**.
-4. Start the game, get in a car and press **Page Down**.
+4. Start the game and get in a car. ViceCam turns on by itself.
 
 **Portable VODKA?** Point the installer at the `scripts` folder beside your `vodka.exe`:
 
@@ -106,13 +110,16 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target "D:\VODKA\scripts
 | ViceCam on or off (in a vehicle) | **Page Down** | |
 | Open or close the menu | **Page Up** | |
 | Look around | Mouse | Right stick |
+| Focus | | Click LS + RS (L3 + R3) together. The game camera takes Focus look and highlights |
 | Look behind | | Hold right stick click |
+| Loadout | Hold Tab | Hold LB / L1 |
+| Shop preview | **Home** | |
 | Move through the menu | Up / Down | D-pad, left stick or right stick up / down |
 | Change a value | Left / Right | D-pad, left stick or right stick left / right |
 | Select or open | Enter | A |
 | Back | Backspace | B |
 
-Page Down, Page Up and the aim key can all be changed under **Hotkeys**. Any keyboard key, mouse button or controller button works.
+Page Down, Page Up, Home and the aim key can all be changed under **Hotkeys**. Any keyboard key, mouse button or controller button works.
 
 Hold a stick to keep scrolling, and push it all the way to go faster. While the menu is open, the arrows, D-pad and sticks drive the menu and stay out of the game. Gas and brake still work.
 
@@ -136,11 +143,11 @@ Pick one under **Camera > Presets**, then tweak it until it feels right.
 
 | Preset | The feel | Distance | Height | FOV | Effects |
 | --- | --- | --- | --- | --- | --- |
-| **Coil V15** (default) | The signature drone view, high and smooth | 30 ft | 18 ft | 62 | 0.7x |
+| Coil V15 | The signature drone view, high and smooth | 30 ft | 18 ft | 62 | 0.7x |
 | Street chase | Tight behind the car, wide lens, lots of speed | 13 ft | 6 ft | 80 | 1.0x |
 | **Rider close** | For motorcycles. Right over the helmet, the rider fills the frame | 10 ft | 5 ft | 60 | 1.0x |
 | **Rider far** | For motorcycles. A step back, so you see the bike lean and the road ahead | 18 ft | 7 ft | 60 | 1.0x |
-| **Cinematic chase** | Low and long-lensed with a lazy follow. The full nitro show and the loosest drift cam | 25 ft | 6 ft | 50 | 1.5x |
+| **Cinematic chase** (default) | Low and long-lensed with a lazy follow. The full nitro show and the loosest drift cam | 25 ft | 6 ft | 50 | 1.5x |
 | High drone | Big overview for busy streets | 39 ft | 30 ft | 70 | 0.5x |
 | Arcade racer | Classic racing game framing | 23 ft | 10 ft | 80 | 1.2x |
 | Low and tight | Right on the bumper, snappy follow | 15 ft | 5 ft | 75 | 1.0x |
@@ -149,7 +156,7 @@ Presets also save **Effects strength** and **Drift freedom**, so each look keeps
 
 **Make your own.** Set things up the way you like, then choose **Save as new preset**. You get up to ten. **Save to** updates the one you're on, and **Delete** removes it. If you change something after loading a preset, the menu marks it "(modified)" so you know to save.
 
-**Reset camera to Coil V15** takes you back to the default look any time. Your own presets stay.
+**Reset camera to Cinematic chase** takes you back to the default look any time. Your own presets stay.
 
 ![A high view over a busy intersection](docs/screenshots/1.JPG)
 
@@ -170,17 +177,19 @@ Everything is in the Page Up menu, and nearly everything is in VISE Menu too. Di
 | Setting | Default | Range | What it does |
 | --- | --- | --- | --- |
 | ViceCam | On | On / Off | The camera itself |
-| Mode | Hotkey | Hotkey / Auto | Page Down to switch, or on every time you get in |
-| Preset | Coil V15 | 8 built-in, 10 of your own | Loads a saved look |
-| Distance | 30 ft | 10 to 66 ft | How far behind the car |
-| Height | 18 ft | 5 to 30 ft | How high above the car |
-| Pitch | -18 deg | -45 to 0 deg | How steeply it looks down |
-| Field of view | 62 deg | 40 to 90 deg | Lens width |
-| Smoothing | 4.0 | 1 to 12 | How quickly it swings with the car. Higher is snappier |
+| Mode | Auto | Hotkey / Auto | Page Down to switch, or on every time you get in |
+| ViceCam in mod shops | Off | On / Off | Off keeps the game camera in car shops and mod shops. On leaves ViceCam running there |
+| Preset | Cinematic chase | 8 built-in, 10 of your own | Loads a saved look |
+| Distance | 25 ft | 10 to 66 ft | How far behind the car |
+| Height | 6 ft | 5 to 30 ft | How high above the car |
+| Pitch | -6 deg | -45 to 0 deg | How steeply it looks down |
+| Field of view | 50 deg | 40 to 90 deg | Lens width |
+| Smoothing | 2.5 | 1 to 12 | How quickly it swings with the car. Higher is snappier |
 | Reverse flip | On | On / Off | Glides to the front while you back up (never on boats) |
-| Look around | On | On / Off | Mouse or right stick swings the camera |
-| Camera collision | On | On / Off | Keeps the camera out of walls, hulls and low ceilings, with your car in the shot. It rises over the car when there's no room behind |
-| Drunk cam | Off | On / Off | The woozy sway, cars and bikes only |
+| Look around | On | On / Off | Mouse or right stick swings the camera. While driving, the shot returns behind the car after you let go |
+| Burnout zoom | Auto | Auto / Close / Mid / Far | Auto picks the burnout and 360 zoom for the vehicle. Close is cars and motorcycles. Mid is SUVs, vans and pickups. Far is trucks and buses |
+| Camera collision | On | On / Off | Keeps the camera out of walls, hulls and low ceilings, with your car in the shot. It rises over the car when there's no room behind. At high speed those moves ease in more slowly |
+| Drunk cam | On | On / Off | The woozy sway, cars and bikes only |
 | Intensity | 0.5x | 0.1 to 2.0x | How hard it sways |
 | Sway speed | 0.5x | 0.3 to 2.0x | How fast it drifts |
 
@@ -191,7 +200,7 @@ Everything is in the Page Up menu, and nearly everything is in VISE Menu too. Di
 
 | Setting | Default | Range | What it does |
 | --- | --- | --- | --- |
-| Effects strength | 0.7x | 0 to 2.0x | One slider for every speed and nitro effect. Saved with presets |
+| Effects strength | 1.5x | 0 to 2.0x | One slider for every speed and nitro effect. Saved with presets |
 | Speed FOV | +6 deg | Off to +15 deg | How much wider the lens gets at high speed |
 | Speed rumble | On | On / Off | A light, fast rumble at top speed |
 | Nitro effects | On | On / Off | Everything below, while nitro fires |
@@ -201,7 +210,7 @@ Everything is in the Page Up menu, and nearly everything is in VISE Menu too. Di
 | Edge streaks | On | On / Off | White speed lines racing off the screen edges |
 | 3D wind streaks | On | On / Off | Wind streaks in the world, rushing past the car |
 | Drift cam | On | On / Off | Follows the slide so you see the side of the car |
-| Drift freedom | 50% | 0 to 100% | How much of the slide shows. Saved with presets |
+| Drift freedom | 85% | 0 to 100% | How much of the slide shows. Saved with presets |
 
 None of it applies on boats, and the drift cam is for cars, bikes and quads.
 
@@ -212,7 +221,7 @@ None of it applies on boats, and the drift cam is for cars, bikes and quads.
 
 | Setting | Default | Range | What it does |
 | --- | --- | --- | --- |
-| Turn arrows | On | On / Off | The neon chevrons at your next turn |
+| Turn arrows | Off | On / Off | The neon chevrons at your next turn |
 | Road band | On | On / Off | Your route laid on the road |
 | Mission color | Barbie Pink | Presets or any RGB | Color on mission routes |
 | Waypoint color | Light Blue | Presets or any RGB | Color for your own waypoint |
@@ -220,9 +229,9 @@ None of it applies on boats, and the drift cam is for cars, bikes and quads.
 | Arrows | 2 | 1 to 4 | How many arrows in the row. Each arrow is two nested chevrons |
 | Glow | 1.0 | 0 to 2 | The neon light running along them. 0 turns it off |
 | Road opacity | 100% | 30 to 100% | How solid the road band is. Below 100% the game dithers it |
-| Appear within | 591 ft | 98 to 1640 ft | How far ahead the arrows start to show. The road band reaches this far too, up to 315 ft |
-| Fade length | 98 ft | 10 to 394 ft | How gradually they fade in and out |
-| Hide closer than | 49 ft | Off to 197 ft | Where they're gone before the turn |
+| Appear within | 591 ft | 98 to 1640 ft | How far ahead the arrows start to show, in full with the animated glow. The road band reaches this far too, up to 315 ft |
+| Fade length | 98 ft | 10 to 394 ft | How gradually they fade out on approach |
+| Hide closer than | 49 ft | Off to 197 ft | Where they're gone before the turn. They stay full until close, then fade |
 
 Arrows and the road band are separate switches, so you can run either one or both. The game draws anything see-through with a fine dither, so keep Road opacity at 100% for a clean band.
 
@@ -257,7 +266,7 @@ Color presets: Barbie Pink, Light Blue, Coil Blue, White, Cyan, Lime, Orange, Re
 You need to be in a vehicle. Check that **Camera > ViceCam** is on. If the menu won't open either, ViceCam isn't loading. Make sure VISE is installed with **vise-luau.asi** enabled, then look for `vicecam: ready` in `vise.log` next to `vodka.exe`.
 
 **I don't see any arrows.**
-Set a waypoint on the map or start a mission, then drive toward it. Arrows show up within the **Appear within** distance of a turn and disappear before you take it. Each turn shows them once.
+Turn arrows start off. Turn them on under **Arrows > Turn arrows**. Then set a waypoint on the map or start a mission, and drive toward it. Arrows show up within the **Appear within** distance of a turn and disappear before you take it. Each turn shows them once.
 
 **Arrows show through buildings.**
 They shouldn't anymore. The arrows and the road band are real objects in the game now, so anything in front of them covers them. If you still see it, take a screenshot of the **Debug** page and include it in your report. The **Objects** row there shows how many arrow objects ViceCam has.

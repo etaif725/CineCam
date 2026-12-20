@@ -1,7 +1,7 @@
 --!nonstrict
 -- ViceCam for VODKA 0.7.7 (VISE Luau).
 --
--- A fully tunable driving camera (the Coil V15 drone look by default), neon turn chevrons and a road band
+-- A fully tunable driving camera (the Cinematic chase look by default), neon turn chevrons and a road band
 -- driven by the GPS route (pink for missions, light blue for the player waypoint), a graceful handoff to
 -- the game's own camera while aiming or shooting from a vehicle, and an in-game menu.
 --
@@ -9,6 +9,7 @@
 -- same settings are also in VISE Menu under Extensions & Custom Menus.
 -- All natives run in on_tick; the HUD callback only draws what the tick prepared.
 
+local VERSION = "1.3.0"
 local Config = require("vicecam_config")
 local Camera = require("vicecam_camera")
 local Collision = require("vicecam_collision")
@@ -60,10 +61,14 @@ local ctx = {
 	clock = 0.0,
 	boat = false, -- boats and jet skis: no reverse flip (they bob and drift backwards)
 	phone = false, -- the phone is out: the game's own first-person phone view takes over
-	focus = false, -- focus mode / Dead Eye: ViceCam leaves the camera exactly as it is
+	focus = false, -- LS + RS: the game camera takes Focus look and highlights
+	rear_button = false, -- RS after Focus, Quick Navigation and the Focus chord have had the press
 	nitro = false, -- nitro is firing on the vehicle
 	menu = false, -- the ViceCam menu is open: the right stick navigates it instead of looking around
 	nav = false, -- Quick Navigation or the cinematic camera has the view
+	loadout = false, -- hold LB / Tab: the game's loadout wheel needs the game camera
+	shop = false, -- mod shop or car shop: the game camera should run unless the menu allows ViceCam
+	shop_preview = false, -- the player asked to look around the car with ViceCam inside the shop
 	gas = false, -- throttle held
 	brake = false, -- brake or reverse held
 }
@@ -86,6 +91,8 @@ end
 -- GTA VI control hashes seen in the game's own scripts on 1.0.2.1.
 local INPUT_VEH_ACCELERATE = 0x5B9FD4E2
 local INPUT_VEH_BRAKE = 0x6E1F639B
+local INPUT_QUICK_NAVIGATION = 0xDE471B4D
+local INPUT_OPEN_WHEEL_MENU = 0xAC4BD4F1 -- hold LB / Tab: loadout. A tap holsters.
 
 local function control_held(hash: number): boolean
 	for _, pad in { 0, 2 } do
@@ -124,12 +131,31 @@ local function nav_active(dt: number, menu_open: boolean): boolean
 		return false
 	end
 	local ok, down = pcall(vise.input.pad_is_down, "DPAD_DOWN")
-	if ok and down == true then
+	if (ok and down == true) or control_held(INPUT_QUICK_NAVIGATION) then
 		nav_held += dt
 	else
 		nav_held = 0
 	end
 	return nav_held >= NAV_HOLD
+end
+
+-- Loadout opens after LB / Tab is held. A tap holsters, so the handoff waits until the
+-- hold is long enough to be the wheel. The script camera otherwise swallows that hold.
+local LOADOUT_HOLD = 0.18
+local loadout_held = 0.0
+
+local function loadout_active(dt: number, menu_open: boolean): boolean
+	if menu_open or not ctx.in_vehicle then
+		loadout_held = 0
+		return false
+	end
+	local ok, down = pcall(vise.input.pad_is_down, "LB")
+	if (ok and down == true) or control_held(INPUT_OPEN_WHEEL_MENU) then
+		loadout_held += dt
+	else
+		loadout_held = 0
+	end
+	return loadout_held >= LOADOUT_HOLD
 end
 
 -- Phone out (signatures verified on 1.0.2.1): the VISE phone bridge reports the phone screen,
@@ -146,13 +172,123 @@ local function phone_out(ped: string): boolean
 		or native_true("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, false)
 end
 
--- Focus mode / Dead Eye (verified: "h,i32->b" with ability slot 0, and "i32->b" with the
--- player index).
-local function focus_active(ped: string): boolean
-	if native_true("PLAYER::IS_SPECIAL_ABILITY_ACTIVE", "h,i32->b", ped, 0) then
+-- Focus belongs to the game. LS+RS only starts it. After the sticks come up,
+-- driving Focus can keep going with the ability flag off, so a slowed clock
+-- or a draining Focus meter also holds the handoff. A short delay covers a flicker.
+local FOCUS_RELEASE_DELAY = 0.75
+local FOCUS_TIME_SCALE = 0.92
+local FOCUS_METER_DROP = 0.002
+local focus_vehicle = nil
+local focus_until = -math.huge
+local consumed_rs = false
+local focus_meter = nil :: number?
+local frame_base = nil :: number?
+
+local function pad_down(name: string): boolean
+	local ok, down = pcall(vise.input.pad_is_down, name)
+	return ok and down == true
+end
+
+local function read_scale(): number?
+	local ok, scale = native("MISC::_GET_SCRIPT_TIME_SCALE", "->f32")
+	if ok and type(scale) == "number" and scale == scale then
+		return scale
+	end
+	return nil
+end
+
+local function read_frame(): number?
+	local ok, frame = native("MISC::GET_FRAME_TIME", "->f32")
+	if ok and type(frame) == "number" and frame == frame and frame > 0 then
+		return frame
+	end
+	return nil
+end
+
+local function read_meter(): number?
+	if ctx.ped == nil then
+		return nil
+	end
+	local ok, meter = native("PLAYER::_GET_PLAYER_SPECIAL_ABILITY_METER", "h,i32->f32", ctx.ped, 0)
+	if ok and type(meter) == "number" and meter == meter then
+		return meter
+	end
+	return nil
+end
+
+-- Slowed time only extends a Focus that already started. A mission slow-mo on its own
+-- must not steal the driving camera. Frame time is compared with a live baseline so
+-- 90 or 120 fps does not look like Focus.
+local function clock_slowed(holding: boolean): boolean
+	local scale = read_scale()
+	if scale ~= nil and scale < FOCUS_TIME_SCALE then
 		return true
 	end
-	return ctx.player ~= nil and native_true("PLAYER::_IS_PLAYER_INTERACTIVE_FOCUSING", "i32->b", ctx.player)
+	local frame = read_frame()
+	if frame == nil then
+		return false
+	end
+	if frame_base == nil then
+		frame_base = frame
+		return false
+	end
+	if not holding then
+		frame_base += (frame - frame_base) * 0.08
+		return false
+	end
+	return frame < frame_base * FOCUS_TIME_SCALE
+end
+
+local function meter_draining(): boolean
+	local meter = read_meter()
+	if meter == nil then
+		return false
+	end
+	local draining = focus_meter ~= nil and meter < (focus_meter :: number) - FOCUS_METER_DROP
+	focus_meter = meter
+	return draining
+end
+
+local function read_focus()
+	if focus_vehicle ~= ctx.veh then
+		focus_vehicle = ctx.veh
+		focus_until = -math.huge
+		consumed_rs = false
+		focus_meter = nil
+		frame_base = nil
+	end
+
+	local was_held = clock < focus_until
+	local rs = pad_down("RS")
+	local chord = rs and pad_down("LS")
+	local ability = native_true("PLAYER::IS_SPECIAL_ABILITY_ACTIVE", "h,i32->b", ctx.ped, 0)
+	local interactive = ctx.player ~= nil and native_true("PLAYER::_IS_PLAYER_INTERACTIVE_FOCUSING", "i32->b", ctx.player)
+	local started = chord or ability or interactive
+	local slowed = clock_slowed(was_held or started)
+	local draining = meter_draining()
+	-- LS + RS leaves Focus look and highlights to the game camera.
+	if started or (was_held and (slowed or draining)) then
+		focus_until = clock + FOCUS_RELEASE_DELAY
+	end
+	ctx.focus = clock < focus_until
+	if ctx.focus and not was_held then
+		vise.log(string.format(
+			"vicecam: Focus hold chord=%s ability=%s interactive=%s slowed=%s drain=%s scale=%s meter=%s",
+			tostring(chord),
+			tostring(ability),
+			tostring(interactive),
+			tostring(slowed),
+			tostring(draining),
+			tostring(read_scale()),
+			tostring(read_meter())
+		))
+	elseif was_held and not ctx.focus then
+		vise.log("vicecam: Focus released")
+	end
+
+	-- Releasing LS first, or pressing R3 on the marker overlay or loadout, must not become a rear shot.
+	consumed_rs = rs and (consumed_rs or chord or ctx.focus or ctx.nav or ctx.loadout or ctx.menu == true)
+	ctx.rear_button = rs and not consumed_rs
 end
 
 local function read_context(dt: number)
@@ -161,10 +297,12 @@ local function read_context(dt: number)
 	ctx.veh = nil
 	ctx.phone = false
 	ctx.focus = false
+	ctx.rear_button = false
 	ctx.boat = false
 	ctx.nitro = false
 	ctx.fz = 0
 	ctx.nav = false
+	ctx.loadout = false
 	ctx.gas = false
 	ctx.brake = false
 	local ok_ped, ped = native("PLAYER::PLAYER_PED_ID", "->h")
@@ -217,10 +355,107 @@ local function read_context(dt: number)
 	ctx.in_vehicle = true
 	ctx.boat = native_true("PED::IS_PED_IN_ANY_BOAT", "h->b", ped) -- verified "h->b" on 1.0.2.1
 	ctx.phone = phone_out(ped)
-	ctx.focus = focus_active(ped)
 	ctx.nitro = native_true("VEHICLE::IS_NITROUS_ACTIVE", "h->b", veh)
 	ctx.gas = control_held(INPUT_VEH_ACCELERATE) or axis_held("RT")
 	ctx.brake = control_held(INPUT_VEH_BRAKE) or axis_held("LT")
+end
+
+-- Mod shops and car shops stop the car, often freeze it, shut the engine off, lock the doors
+-- and put it in the shop interior. The first check required every one of those at once, and
+-- the shop never matched, so ViceCam kept the camera. A stopped car now counts when it is
+-- frozen, or when it is inside an interior with the engine off, the doors locked, or player
+-- control taken away.
+local SHOP_HOLD = 0.12
+local SHOP_RELEASE = 0.25
+local shop_held = 0.0
+local shop_gone = 0.0
+local shop_preview = false
+local shop_logged = false
+local shop_probe = ""
+
+local function truthy(v: any): boolean
+	return v == true or v == 1
+end
+
+local function shop_condition(): boolean
+	if not ctx.in_vehicle or ctx.veh == nil then
+		return false
+	end
+	if not shop_logged then
+		shop_logged = true
+		vise.log("vicecam: mod shop check uses freeze, engine, speed, interior and door lock")
+	end
+
+	local ok_speed, speed = native("ENTITY::GET_ENTITY_SPEED", "h->f32", ctx.veh)
+	local ok_stopped, stopped_native = native("VEHICLE::IS_VEHICLE_STOPPED", "h->b", ctx.veh)
+	local stopped = (ok_speed and type(speed) == "number" and speed <= 0.6) or (ok_stopped and truthy(stopped_native))
+	if not stopped then
+		return false
+	end
+
+	local ok_frozen, frozen = native("ENTITY::_IS_ENTITY_FROZEN", "h->b", ctx.veh)
+	if not ok_frozen then
+		ok_frozen, frozen = native("ENTITY::_IS_ENTITY_FROZEN", "h,i32->b", ctx.veh, 0)
+	end
+	local ok_engine, engine = native("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING", "h->b", ctx.veh)
+	local ok_lock, lock = native("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS", "h->i32", ctx.veh)
+	local ok_interior, interior = native("INTERIOR::GET_INTERIOR_FROM_ENTITY", "h->i32", ctx.veh)
+	if (not ok_interior or type(interior) ~= "number" or interior == 0) and ctx.ped ~= nil then
+		ok_interior, interior = native("INTERIOR::GET_INTERIOR_FROM_ENTITY", "h->i32", ctx.ped)
+	end
+	local inside = false
+	if ok_interior and type(interior) == "number" and interior ~= 0 then
+		local ok_valid, valid = native("INTERIOR::IS_VALID_INTERIOR", "i32->b", interior)
+		inside = (not ok_valid) or truthy(valid)
+	end
+
+	local frozen_now = ok_frozen and truthy(frozen)
+	local engine_off = ok_engine and not truthy(engine)
+	local locked = ok_lock and type(lock) == "number" and lock >= 2
+	-- PLAYER::IS_PLAYER_CONTROL_ON faults the game on this build, so the shop check stays
+	-- with the car: frozen, or stopped in an interior with the engine off or the doors locked.
+	local shop = frozen_now or (inside and (engine_off or locked)) or (engine_off and locked)
+
+	local probe = string.format(
+		"frozen=%s engine=%s speed=%s interior=%s lock=%s shop=%s",
+		tostring(frozen),
+		tostring(engine),
+		tostring(speed),
+		tostring(interior),
+		tostring(lock),
+		tostring(shop)
+	)
+	if probe ~= shop_probe then
+		shop_probe = probe
+		vise.log("vicecam: shop probe " .. probe)
+	end
+	return shop
+end
+
+local function read_shop(dt: number, menu_open: boolean)
+	if shop_condition() then
+		shop_held += dt
+		shop_gone = 0
+	else
+		shop_gone += dt
+		if shop_gone >= SHOP_RELEASE then
+			shop_held = 0
+		end
+	end
+	ctx.shop = shop_held >= SHOP_HOLD and shop_gone < SHOP_RELEASE
+	local allow_vicecam = Config.values.shop_vicecam == true
+	if not ctx.shop or allow_vicecam then
+		shop_preview = false
+	elseif not menu_open and Config.bind_pressed(Config.values.shop_preview_key) then
+		shop_preview = not shop_preview
+	end
+	ctx.shop_preview = ctx.shop and (allow_vicecam or shop_preview)
+	if ctx.shop and not allow_vicecam then
+		local key = Config.bind_label(Config.values.shop_preview_key)
+		Menu.set_shop_hint(if ctx.shop_preview then "Shop camera   " .. key else "Preview   " .. key)
+	else
+		Menu.set_shop_hint(nil)
+	end
 end
 
 local function restore_all()
@@ -284,9 +519,9 @@ ViseMenu.init({
 })
 
 if not vise.native.available() then
-	vise.log("vicecam: loaded offline (natives unavailable)")
+	vise.log("vicecam: loaded offline (natives unavailable) v" .. VERSION)
 else
-	vise.log("vicecam: ready (Page Up menu, Page Down camera)")
+	vise.log("vicecam: ready (Page Up menu, Page Down camera) v" .. VERSION)
 end
 
 local last_tick_error = ""
@@ -326,10 +561,24 @@ local function tick(dt: number)
 
 	ctx.menu = Menu.is_open()
 
+	ctx.nav = nav_active(dt, ctx.menu)
+	ctx.loadout = loadout_active(dt, ctx.menu)
+	if ctx.in_vehicle then
+		read_focus()
+	end
+	read_shop(dt, ctx.menu)
+
 	-- A cutscene or scripted scene: everything ViceCam draws or renders stands down at once,
-	-- like the phone, whatever the combat settings say.
+	-- like the phone, whatever the combat settings say. Focus, markers and the loadout
+	-- take the game camera, so those stay with the combat handoff.
 	local in_scene, scene_started = Scene.tick(ctx, Camera.handle(), Camera.rendering(), (Camera.settled_pose()))
-	if in_scene then
+	if not ctx.in_vehicle then
+		focus_vehicle = nil
+	end
+	local game_handoff = ctx.focus or ctx.nav or ctx.loadout or ctx.phone or ctx.shop
+	local scene_why = Scene.reason()
+	local hard_scene = in_scene and (scene_why == "cutscene" or scene_why == "screen fade")
+	if in_scene and (hard_scene or not game_handoff) then
 		if scene_started then
 			Camera.yield_to_scene(Scene.foreign_camera())
 			Combat.reset()
@@ -340,12 +589,11 @@ local function tick(dt: number)
 			Raster.clear()
 		end
 		nav_held = 0
+		loadout_held = 0
 		Props.tick(dt, ctx)
 		Config.flush(dt)
 		return
 	end
-
-	ctx.nav = nav_active(dt, ctx.menu)
 	local suspended, ease_ms, arrow_factor, view_factor = Combat.tick(dt, ctx, cfg)
 	Camera.tick(dt, ctx, cfg, suspended, ease_ms)
 	Route.tick(dt, ctx, cfg)

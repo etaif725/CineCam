@@ -2,6 +2,49 @@
 
 Every notable change to ViceCam lives here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-19
+
+### Vanilla driving controls
+
+ViceCam changes the driving camera shot only. Markers, Focus, look, reverse, and steering stay the way the game handles them.
+
+### Changed
+- LS + RS hands the view back to the game, so Focus look and highlights stay vanilla.
+- Hold D-pad Down, or the Quick Navigation control, and the game camera comes back for markers. R3 on that overlay sets a destination.
+- Hold LB / Tab and the game camera comes back for the loadout wheel. A tap still holsters.
+- Look around follows the game's mouse and stick, including up and down, so camera sensitivity stays vanilla. While driving, the chase camera centers again after you let go. ViceCam never resets the hidden camera.
+- Reverse, drift, and 360 camera shots ease in and out more slowly, so gas, brake, and left/right driving keep their vanilla feel.
+- Drift freedom defaults to 85% with Cinematic chase. A saved 50% or 35% that you never changed moves to the new default. Coil V15 keeps 35%.
+- Defaults now match the current saved setup: Cinematic chase, Auto mode, turn arrows off, and drunk cam on. Old defaults that were never changed move to these.
+- Burnout zoom has three shots. Auto keeps Close on cars and motorcycles, the original tire shot. Mid is for SUVs, vans and pickups. Far is for trucks and buses. The Camera menu can force one.
+
+### Fixed
+- Walls shorten the orbit without pushing the car out of frame. The camera moves back out once the wall clears.
+- Fixed the camera drifting ahead of the car when you stop. This was easiest to see from the side.
+- Turn arrows appear as a full row with the animated glow already running. They stay full longer on approach, then fade out closer to the turn.
+- The burnout camera pulls back for SUVs, vans, pickups, trucks and buses. Cars and motorcycles keep the original close shot.
+- Mid-drive, the chase camera returns behind the car after you look around, even when the hidden gameplay camera stays still.
+- Collision keeps the camera outside your car, and a late probe no longer lets the lens jump through a wall. The detail distance is set once per car, so the body does not reload and pop.
+- Reverse flip waits while you look around, and it ignores the game's own reverse camera swing. Press gas and the chase shot comes back, even if the car is still rolling backward.
+- Holding gas or reverse no longer keeps the camera from centering after you look around.
+- Unarmed Focus hands the screen to the game camera at once. ViceCam no longer stays up and fights Focus look or highlights.
+- Focus stays with the game after LS + RS come up. A slowed clock or a draining Focus meter holds that handoff, so ViceCam does not glide back in while Focus is still running.
+- ViceCam no longer treats a Focus camera flicker as a foreign script camera.
+- The car's detailed model is held again if the game drops it, without rewriting the detail distance every tick. That stops the body popping at speed, especially in the city.
+- While ViceCam renders, streaming focus and the HD area stay on the car. The body no longer drops out at speed in town, or when a turn or drift swings the camera.
+- A small rise no longer lifts the roof into the camera. The view follows the bump, and the lens stays outside the car.
+- Collision camera moves ease in more slowly at high speed, so a wall does not snap the shot.
+- Car shops and mod shops give the camera back to the game. Camera > ViceCam in mod shops turns ViceCam back on in the shop. Home still previews the car while that toggle is off.
+- Leaving a vanilla camera glides back into ViceCam from the shot already on screen. Drive-bys, the phone, markers, the loadout, shops, cutscenes and the camera toggle all use that same return.
+
+[1.3.0]: https://github.com/etaif725/ViceCam/releases/tag/v1.3.0
+
+## 1.2.1-1.2.2
+
+### Fixed
+- Minor bug fixes for chevron rendering.
+- Fixed control issues across different player options and game loops
+
 ## [1.2.0] - 2026-12-18
 
 ### Release notes
@@ -171,7 +214,7 @@ Needs VODKA 0.7.x and VISE 0.7.0 or newer with vise-luau.asi enabled, on GTA VI 
 **Stepping aside**
 - Aiming or shooting from a vehicle eases into the game's drive-by view, then glides back when you stop.
 - Taking out the phone hands the screen to the game's phone view.
-- Focus mode (Dead Eye) leaves your shot exactly as it is, and it won't cut into a drive-by.
+- Focus mode (Dead Eye) hands the screen to the game camera, and it won't cut into a drive-by.
 
 **Drunk cam**
 - A woozy GTA IV-style sway with intensity and sway speed settings. Cars, motorbikes, quads and bicycles only.

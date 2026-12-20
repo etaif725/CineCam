@@ -1,6 +1,8 @@
-ViceCam 1.2.0
-Follow your GPS on the asphalt. A pulse across the neon chevrons shows
-which way to turn. The route fades to red as you reach your destination.
+ViceCam 1.3.0
+Vanilla driving controls
+
+ViceCam changes the driving camera shot only. Markers, Focus,
+look, reverse and steering stay the way the game handles them.
 
 NEEDS
   VODKA 0.7.x with VISE 0.7.0 or newer, GTA VI 1.0.2.1, story mode.
@@ -9,7 +11,7 @@ NEEDS
 INSTALL
   1. Extract this folder anywhere.
   2. Double-click "Install ViceCam.cmd".
-  3. Start the game, get in a car and press Page Down.
+  3. Start the game and get in a car. ViceCam turns on by itself.
 
   Portable VODKA? Run this from this folder, with your own path:
     powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target "D:\VODKA\scripts"
@@ -18,10 +20,14 @@ UPDATE
   Run the installer again. Your settings and presets stay.
 
 CONTROLS
-  Page Down        ViceCam on or off (in a vehicle)
+  Page Down        ViceCam on or off (in a vehicle). Auto mode starts it on entry.
   Page Up          Menu
-  Mouse / R stick  Look around
-  Hold R stick click (RS / R3)  Look behind. Release to return to chase.
+  Mouse / R stick  Look around, including up and down
+  LS + RS / L3 + R3  Focus look and highlights stay with the game camera.
+  Hold RS / R3     Look behind. Release to return to chase.
+  Hold LB / Tab    Loadout stays with the game. ViceCam steps aside.
+  Home             In a mod shop, preview the car with ViceCam. Press again for the shop camera.
+                   Shops use the game camera unless Camera > ViceCam in mod shops is on.
 
 UNINSTALL
   In your VODKA scripts folder, delete vicecam.luau, lib\vicecam_*.luau and the vicecam_fonts folder.

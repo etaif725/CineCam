@@ -4,11 +4,11 @@
 -- or the first-person phone view) and the arrows fade out. When that has been quiet for the
 -- return delay, both come back the same way.
 --
--- Focus mode (Dead Eye) holds whatever is happening: it raises the aim camera, but that alone
--- leaves the ViceCam view as it is, and it never brings ViceCam back over a drive-by.
---
--- Quick Navigation (held D-pad Down) and the cinematic camera also take the view. Those need
--- the game's own camera, so the player can look at markers and set a destination.
+-- Unarmed Focus, Quick Navigation (held D-pad Down), the loadout wheel (held LB),
+-- the cinematic camera and a mod shop take the view. Those need the game's own camera,
+-- so Focus look and highlights, markers, the loadout and the shop all work as vanilla.
+-- Focus never brings ViceCam back over a drive-by.
+-- A shop preview leaves ViceCam on screen until the preview key is pressed again.
 --
 -- `level` is how much of the ViceCam view is showing (1 = all of it, 0 = the game's view). It
 -- moves at 1 / blend_seconds, so reversing mid-blend takes only the time already travelled.
@@ -25,6 +25,9 @@ local last_hot = -math.huge
 local reason = ""
 local by_phone = false -- the current handoff is for the phone (it always hands off)
 local by_nav = false -- Quick Navigation or cinematic: the game camera has to be free
+local by_focus = false -- unarmed Focus: the game's own look and highlights need the screen
+local by_loadout = false -- hold LB / Tab: the loadout wheel needs the game camera and right stick
+local by_shop = false -- mod shop: the game's customization camera needs the screen
 
 local function smoothstep(t: number): number
 	t = math.clamp(t, 0, 1)
@@ -71,6 +74,9 @@ local function reset()
 	reason = ""
 	by_phone = false
 	by_nav = false
+	by_focus = false
+	by_loadout = false
+	by_shop = false
 end
 
 Combat.reset = reset
@@ -91,24 +97,47 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number, number)
 		hot, why = true, "phone"
 		by_phone = true
 		by_nav = false
+		by_focus = false
+		by_loadout = false
+		by_shop = false
 	elseif ctx.nav then
 		hot, why = true, "markers"
 		by_nav = true
 		by_phone = false
+		by_focus = false
+		by_loadout = false
+		by_shop = false
+	elseif ctx.loadout then
+		hot, why = true, "loadout"
+		by_loadout = true
+		by_phone = false
+		by_nav = false
+		by_focus = false
+		by_shop = false
+	elseif ctx.shop and not ctx.shop_preview then
+		-- Shops keep the game camera unless the menu allows ViceCam, or the preview key is on.
+		hot, why = true, "mod shop"
+		by_shop = true
+		by_phone = false
+		by_nav = false
+		by_focus = false
+		by_loadout = false
 	elseif ctx.focus then
-		-- Focus mode raises the aim camera by itself, so that alone changes nothing. But it
-		-- must not pull ViceCam back over a drive-by that is already on screen, and aiming on
-		-- purpose during focus still hands the screen over.
-		if phase ~= "active" then
-			hot, why = true, if reason ~= "" then reason else "focus"
-		elseif cfg.combat_handoff or cfg.combat_hide_arrows then
-			hot, why = detect_deliberate(ctx, cfg)
-		end
+		-- Vanilla Focus look and highlights need the game camera on the same frame.
+		hot, why = true, "focus"
+		by_focus = true
+		by_phone = false
+		by_nav = false
+		by_loadout = false
+		by_shop = false
 	elseif cfg.combat_handoff or cfg.combat_hide_arrows then
 		hot, why = detect_combat(ctx, cfg)
 		if hot then
 			by_phone = false
 			by_nav = false
+			by_focus = false
+			by_loadout = false
+			by_shop = false
 		end
 	end
 	if hot then
@@ -118,9 +147,16 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number, number)
 	if phase == "active" and not hot then
 		by_phone = false
 		by_nav = false
+		by_focus = false
+		by_loadout = false
+		by_shop = false
 	end
 
 	local calm = ctx.clock - last_hot >= cfg.return_delay
+	-- The preview key is a direct request. Do not wait out the combat return delay.
+	if ctx.shop_preview and reason == "mod shop" then
+		calm = true
+	end
 	local blend = cfg.blend_seconds
 	local ease_ms: number? = nil
 
@@ -136,6 +172,11 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number, number)
 	if phase == "active" then
 		if hot then
 			start_out()
+			-- Focus and a mod shop already have the game camera coming up. Hand off at once
+			-- so ViceCam does not fight that view.
+			if by_focus or by_shop then
+				ease_ms = 0
+			end
 		end
 	elseif phase == "out" then
 		if calm then
@@ -164,9 +205,9 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number, number)
 	end
 
 	local stepping_aside = phase == "out" or phase == "game"
-	local hands_off = by_phone or by_nav or cfg.combat_handoff
+	local hands_off = by_phone or by_nav or by_focus or by_loadout or by_shop or cfg.combat_handoff
 	local suspended = hands_off and stepping_aside
-	local hide_arrows = by_phone or by_nav or cfg.combat_hide_arrows
+	local hide_arrows = by_phone or by_nav or by_focus or by_loadout or by_shop or cfg.combat_hide_arrows
 	local arrow_factor = if hide_arrows then smoothstep(level) else 1.0
 	local view_factor = if hands_off then smoothstep(level) else 1.0
 	if not hands_off then

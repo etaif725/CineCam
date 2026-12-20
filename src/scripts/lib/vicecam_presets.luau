@@ -1,5 +1,5 @@
 --!nonstrict
--- Camera presets: built-in looks (Coil V15 is the default) and up to MAX_USER saved custom
+-- Camera presets: built-in looks (Cinematic chase is the default) and up to MAX_USER saved custom
 -- presets. The preset last loaded or saved is the active one, and it is applied on every
 -- start, so it is the look ViceCam comes up with.
 --
@@ -26,7 +26,7 @@ Presets.KEYS = {
 
 local MAX_USER = 10
 local MAX_NAME = 32
-local DEFAULT_KEY = "b:coil_v15"
+local DEFAULT_KEY = "b:cinematic"
 local FT_PER_M = 3.28084
 
 -- fx: how strong the speed and nitro effects are. drift: how much of a slide the camera lets
@@ -46,7 +46,7 @@ local function look(distance: number, height: number, pitch: number, fov: number
 end
 
 local BUILTIN = {
-	{ key = "b:coil_v15", name = "Coil V15", values = look(9.0, 5.5, -18, 62, 4.0, 0.7, 0.5) },
+	{ key = "b:coil_v15", name = "Coil V15", values = look(9.0, 5.5, -18, 62, 4.0, 0.7, 0.35) },
 	{ key = "b:street_chase", name = "Street chase", values = look(4.0, 6 / FT_PER_M, -13, 80, 4.0, 1.0, 0.6) },
 	-- Motorcycles: just above the helmet with a narrow lens, so the rider fills the frame.
 	{ key = "b:rider_close", name = "Rider close", values = look(10 / FT_PER_M, 5 / FT_PER_M, -5, 60, 7.0, 1.0, 0.3) },
@@ -81,7 +81,14 @@ local function clean_values(raw: any)
 	for _, key in Presets.KEYS do
 		local v = Config.validate(key, raw[key])
 		if v == nil then
-			v = Config.validate(key, BUILTIN[1].values[key])
+			local fallback = BUILTIN[1].values[key]
+			for _, preset in BUILTIN do
+				if preset.key == DEFAULT_KEY then
+					fallback = preset.values[key]
+					break
+				end
+			end
+			v = Config.validate(key, fallback)
 		end
 		out[key] = v
 	end
