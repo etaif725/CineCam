@@ -1,35 +1,58 @@
-ViceCam 1.3.0
-Vanilla driving controls
+CineCam 2.0.0
+The holiday update. Merry Christmas to all!
 
-ViceCam changes the driving camera shot only. Markers, Focus,
-look, reverse and steering stay the way the game handles them.
+Formerly ViceCam. CineCam changes the driving camera shot only. Markers, Focus,
+look, reverse, steering and mouse capture stay the way the game handles them.
+
+WHAT'S NEW
+  New F2 menu with Camera, Navigation, Presets and More. Changes apply live.
+  Three overlay themes: Christmas (default), New Year 2027 and CineCam.
+  Four new presets: Flying drone, Flying drone (dynamic), Chopper chase and Scooter.
+  Each measured vehicle frames your chosen look. Bikes, scooters and fast boats get their own.
+  Drone views no longer cause frame drops, smearing or LOD pops.
+  Garages, shops, passenger seats and mission firefights stay vanilla.
 
 NEEDS
-  VODKA 0.7.x with VISE 0.7.0 or newer, GTA VI 1.0.2.1, story mode.
+  VODKA 0.8.1 with VISE 0.7.0 or newer, GTA VI 1.0.2.1, story mode.
   In the VODKA launcher open Mods > VISE, install VISE and enable vise-luau.asi.
 
 INSTALL
   1. Extract this folder anywhere.
-  2. Double-click "Install ViceCam.cmd".
-  3. Start the game and get in a car. ViceCam turns on by itself.
+  2. Double-click "Install CineCam.cmd".
+  3. Start the game and get in a car. CineCam turns on by itself.
 
   Portable VODKA? Run this from this folder, with your own path:
     powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target "D:\VODKA\scripts"
 
 UPDATE
-  Run the installer again. Your settings and presets stay.
+  Run the installer again. A ViceCam 1.3.0 or older install is replaced in place,
+  and retired files and old menu art are removed. Your settings and presets stay.
+  Old Page Up / Page Down binds move to F2 / F3.
 
 CONTROLS
-  Page Down        ViceCam on or off (in a vehicle). Auto mode starts it on entry.
-  Page Up          Menu
-  Mouse / R stick  Look around, including up and down. Camera > Auto-center matches Console, Off, or 1.5 s.
+  F3               CineCam on or off (in a vehicle). Auto mode starts it on entry.
+  F2               Menu. Opens on Camera for the vehicle you are in.
+                   Controller mode hides the mouse pointer. MKB shows it: move, click, drag sliders and type preset names. Arrows and Enter still work.
+                   While the menu is open, in-game controls stay frozen.
+  Mouse / R stick  Look around, including up and down.
+                   More > Input > Input mode is Controller or MKB.
+                   Controller: right stick looks around. Auto-center matches Console, Off, or 1.5 s.
+                   MKB: hold right click, then move the mouse. Left click is the controller right trigger.
+                   MKB mouse look stays while you drive. Auto-center goes to Off.
+                   Also set Keyboard vehicle controls > Vehicle camera auto-center to Off.
+                   On VODKA, mouse look is native. If you enable vise-mnk, turn Mouse Look Lock on from that VISE page. F2 opens this menu.
   LS + RS / L3 + R3  Focus look and highlights stay with the game camera.
   Hold RS / R3     Look behind. Release to return to chase.
-  Hold LB / Tab    Loadout stays with the game. ViceCam steps aside.
-  Home             In a mod shop, preview the car with ViceCam. Press again for the shop camera.
-                   Shops use the game camera unless Camera > ViceCam in mod shops is on.
+  Hold LB / Tab    Loadout stays with the game. CineCam steps aside.
+  Home / Share     Override preset on or off. It forces one preset on every vehicle.
+                   Pick it under Presets > Forced preset.
+  Esc              Close the menu.
+
+  Garages, car shops and mod shops run vanilla. Turn that off under
+  More > Camera extras > Off in garages and shops.
+  More > Camera extras > Off during missions keeps every story mission vanilla.
 
 UNINSTALL
-  In your VODKA scripts folder, delete vicecam.luau, lib\vicecam_*.luau and the vicecam_fonts folder.
+  In your VODKA scripts folder, delete vicecam.luau, lib\vicecam_*.luau, the vicecam_fonts folder and the vicecam_ui folder.
 
 Full guide, settings and FAQ are in README.md.

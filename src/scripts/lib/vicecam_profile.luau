@@ -1,17 +1,18 @@
 --!nonstrict
--- Saved settings: a snapshot of every ViceCam setting plus the active camera preset. While
--- "Load saved settings on start" is on, a fresh start (game launch, script load) comes up
--- exactly as saved, whatever was changed after the save. Hot reloads keep the live settings.
+-- Saved settings: a snapshot of every ViceCam setting and the named preset library.
+-- While "Load saved settings on start" is on, a fresh start comes up exactly as saved.
+-- Hot reloads keep the live settings. The chosen preset stays global on cars.
 --
 -- Stored in vise.storage as saved_profile = { version, saved_at, preset, values }.
 
 local Config = require("vicecam_config")
 local Presets = require("vicecam_presets")
+local Scenarios = require("vicecam_scenarios")
 
 local Profile = {}
 
 local STORAGE_KEY = "saved_profile"
-local VERSION = 1
+local VERSION = 2
 
 local function read()
 	local ok, v = pcall(vise.storage.get, STORAGE_KEY)
@@ -39,8 +40,16 @@ function Profile.save(): (boolean, string)
 		return {
 			version = VERSION,
 			saved_at = stamp(),
-			preset = Presets.active_key(),
-			values = Config.snapshot(),
+			preset = Presets.persist_key(),
+			values = (function()
+				local snap = Config.snapshot()
+				if Presets.ride_auto() then
+					for key, value in Presets.save_values() do
+						snap[key] = value
+					end
+				end
+				return snap
+			end)(),
 		}
 	end)
 	if not ok or type(snap) ~= "table" then
@@ -54,10 +63,11 @@ function Profile.save(): (boolean, string)
 	if not Config.get("profile_autoload") then
 		return true, "Settings saved. Turn on Load on start to use them every time"
 	end
-	return true, "Settings saved. ViceCam starts with them every time"
+	return true, "Settings saved. CineCam starts with them every time"
 end
 
--- Applies the saved snapshot now.
+-- Applies the saved snapshot now. Old 2.0 category looks are ignored. The saved
+-- global preset and live look win.
 function Profile.load(): (boolean, string)
 	local snap = read()
 	if snap == nil then
@@ -80,6 +90,7 @@ end
 -- the last loaded or saved camera preset over whatever was left unsaved.
 function Profile.startup(): boolean
 	Presets.load()
+	Scenarios.startup()
 	if Config.get("profile_autoload") and read() ~= nil then
 		local ok = Profile.load()
 		if ok then

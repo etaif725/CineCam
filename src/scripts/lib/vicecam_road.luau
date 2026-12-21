@@ -6,7 +6,7 @@
 -- (vicecam_props). Each piece keeps its place in the world once it is laid: a route refresh
 -- only drops the pieces the route no longer passes and adds new ones at the far end, so the
 -- band never slides with the GPS and never moves with the camera. Cars drive over it and
--- cover it, since the game draws it.
+-- cover it, since the game draws it. On water the pieces sit just above the surface.
 
 local Props = require("vicecam_props")
 local Route = require("vicecam_route")
@@ -21,6 +21,7 @@ local START = 8.0 -- metres ahead of the car where the band starts, clear of the
 local KEEP_OFF = 2.0 -- a piece further than this off the refreshed route goes
 local SEARCH_BACK, SEARCH_AHEAD = 10.0, 20.0 -- route stretch searched around the band
 local LIFT = 0.03 -- metres between the road and a piece's underside
+local WATER_LIFT = 0.08 -- metres between calm water and a piece's underside
 local RELAYOUT_MOVE = 1.0 -- metres the car moves before the band is laid out again
 local FADE_RATE = 6.0
 local FADE_GONE = 0.04 -- still easing out: keep the piece, the last few percent are invisible
@@ -54,7 +55,7 @@ local function new_piece(s: number)
 	if hx == 0 and hy == 0 then
 		return nil
 	end
-	local gz, nx, ny, nz = Props.road_surface(x, y, z)
+	local gz, nx, ny, nz, _, on_water = Props.road_surface(x, y, z)
 	-- The tip runs along the route, in the road's slope.
 	local d = hx * nx + hy * ny
 	local tx, ty, tz = hx - nx * d, hy - ny * d, -nz * d
@@ -64,7 +65,7 @@ local function new_piece(s: number)
 	end
 	tx, ty, tz = tx / len, ty / len, tz / len
 	local lo, hi = Props.extent(tx, ty, tz, nx, ny, nz, nx, ny, nz)
-	local up = (hi - lo) * 0.5 + LIFT
+	local up = (hi - lo) * 0.5 + (if on_water then WATER_LIFT else LIFT)
 	return {
 		x = x + nx * up,
 		y = y + ny * up,

@@ -11,6 +11,8 @@
 --   SET_ENTITY_ROTATION takes radians on this build (Rz * Rx * Ry, order 2). The first pose is
 --     read back through GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS and switches to degrees if not.
 --   GRAPHICS::_SET_HIGHLIGHT_FOR_ENTITY "h,b,v3->": shared HDR colour, per-object enable.
+--   WATER::GET_WATER_HEIGHT_NO_WAVES "v3,buf->b": calm water height, so a route over water
+--     sits on the surface instead of the seabed.
 -- A see-through object is drawn dithered, which shimmers with TAA, so partial alpha is only
 -- used while an object fades in or out.
 
@@ -473,8 +475,10 @@ end
 -- World queries ------------------------------------------------------------------------------
 
 local ground_z, ground_n = buffer.create(16), buffer.create(16)
+local water_h = buffer.create(16)
 local node_pos, node_heading = buffer.create(16), buffer.create(16)
 local GROUND_PROBES = { 0.5, 1.5, 3.0, 6.0 }
+local WATER_SLACK = 0.2 -- water this close under the ground still counts as the surface
 
 -- The first surface below (x, y, from_z): its height and up normal, or nil.
 local function surface_below(x: number, y: number, from_z: number): (number?, number, number, number)
@@ -496,9 +500,25 @@ local function surface_below(x: number, y: number, from_z: number): (number?, nu
 	return z, nx / len, ny / len, nz / len
 end
 
+-- Calm water height at (x, y), or nil on dry land.
+local function water_at(x: number, y: number, z: number): number?
+	buffer.fill(water_h, 0, 0)
+	local ok, found = call("WATER::GET_WATER_HEIGHT_NO_WAVES", "v3,buf->b", x, y, z, water_h)
+	if not ok or found ~= true then
+		return nil
+	end
+	local h = buffer.readf32(water_h, 0)
+	if not (h - h == 0) then
+		return nil
+	end
+	return h
+end
+
 -- The road surface nearest `expect_z` (the route's own height), so a bridge above or a road
 -- below is not picked: height and up normal. Falls back to `expect_z` and straight up.
-function Props.road_surface(x: number, y: number, expect_z: number): (number, number, number, number, boolean)
+-- Over water the surface is the water itself, flat, so a seabed under the route is ignored.
+-- The last return is true when that surface is water.
+function Props.road_surface(x: number, y: number, expect_z: number): (number, number, number, number, boolean, boolean)
 	local best, best_e, bnx, bny, bnz = expect_z, 4.0, 0, 0, 1
 	local found = false
 	for _, lift in GROUND_PROBES do
@@ -513,7 +533,17 @@ function Props.road_surface(x: number, y: number, expect_z: number): (number, nu
 			end
 		end
 	end
-	return best, bnx, bny, bnz, found
+	local water = water_at(x, y, expect_z)
+	local on_water = false
+	if water ~= nil then
+		-- A missing ground hit falls back to the route height. Water only wins when it
+		-- is the surface, so a bridge over water keeps the deck even if the deck probe misses.
+		local surface = if found then best else expect_z
+		if water >= surface - WATER_SLACK then
+			best, bnx, bny, bnz, found, on_water = math.max(surface, water), 0, 0, 1, true, true
+		end
+	end
+	return best, bnx, bny, bnz, found, on_water
 end
 
 -- Height of the underside of anything over the road at (x, y) within `reach` metres (a bridge

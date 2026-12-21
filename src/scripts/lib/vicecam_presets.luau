@@ -1,20 +1,26 @@
 --!nonstrict
 -- Camera presets: built-in looks (Cinematic chase is the default) and up to MAX_USER saved custom
 -- presets. The preset last loaded or saved is the active one, and it is applied on every
--- start, so it is the look ViceCam comes up with.
+-- start, so it is the look ViceCam comes up with. Every vehicle loads its class default:
+-- cars the global preset, motorboats, speedboats and jet skis Rider close, motorcycles and
+-- bicycles Rider far, electric scooters Scooter. A look picked on a ride lasts for that ride.
 --
 -- Stored in vise.storage next to the settings:
 --   camera_preset   "b:coil_v15" or "u:<id>" (the active preset)
 --   camera_presets  { { id = 1, name = "Custom 1", values = { cam_distance = 9, ... } }, ... }
--- Names can be edited by hand in scripts/.data/vicecam.json while the game is closed.
+-- Names can be typed in the F2 menu, or edited in scripts/.data/vicecam.json while the game is closed.
 
 local Config = require("vicecam_config")
 
 local Presets = {}
 
-Presets.KEYS = {
+-- Camera look keys stay on the live global preset. User presets also store effects, combat
+-- and the other setup rows. Vehicle bodies never swap the chosen look. The camera frames
+-- that same look for the detected body at pose time.
+Presets.LOOK_KEYS = {
 	"cam_distance",
 	"cam_height",
+	"cam_side",
 	"cam_pitch",
 	"cam_fov",
 	"cam_smoothing",
@@ -24,17 +30,56 @@ Presets.KEYS = {
 	"drift_freedom",
 }
 
+Presets.KEYS = {
+	"cam_distance",
+	"cam_height",
+	"cam_side",
+	"cam_pitch",
+	"cam_fov",
+	"cam_smoothing",
+	"cam_reverse_flip",
+	"cam_look",
+	"cam_collision",
+	"cam_autocenter",
+	"burnout_zoom_close",
+	"burnout_zoom_mid",
+	"burnout_zoom_far",
+	"drunk_enabled",
+	"drunk_intensity",
+	"drunk_speed",
+	"fx_strength",
+	"speed_fov",
+	"speed_rumble",
+	"nos_enabled",
+	"nos_fov",
+	"nos_kick",
+	"nos_rumble",
+	"nos_streaks",
+	"nos_wind",
+	"nos_tint",
+	"nos_palette",
+	"drift_enabled",
+	"drift_freedom",
+	"combat_handoff",
+	"combat_hide_arrows",
+	"blend_seconds",
+	"return_delay",
+	"aim_key_enabled",
+}
+
 local MAX_USER = 10
 local MAX_NAME = 32
 local DEFAULT_KEY = "b:cinematic"
 local FT_PER_M = 3.28084
 
 -- fx: how strong the speed and nitro effects are. drift: how much of a slide the camera lets
--- show (0 follows the nose, 1 follows the travel direction).
-local function look(distance: number, height: number, pitch: number, fov: number, smoothing: number, fx: number, drift: number)
+-- show (0 follows the nose, 1 follows the travel direction). side: metres right of the
+-- vehicle, negative is left.
+local function look(distance: number, height: number, pitch: number, fov: number, smoothing: number, fx: number, drift: number, side: number?)
 	return {
 		cam_distance = distance,
 		cam_height = height,
+		cam_side = side or 0.0,
 		cam_pitch = pitch,
 		cam_fov = fov,
 		cam_smoothing = smoothing,
@@ -48,18 +93,28 @@ end
 local BUILTIN = {
 	{ key = "b:coil_v15", name = "Coil V15", values = look(9.0, 5.5, -18, 62, 4.0, 0.7, 0.35) },
 	{ key = "b:street_chase", name = "Street chase", values = look(4.0, 6 / FT_PER_M, -13, 80, 4.0, 1.0, 0.6) },
-	-- Motorcycles: just above the helmet with a narrow lens, so the rider fills the frame.
-	{ key = "b:rider_close", name = "Rider close", values = look(10 / FT_PER_M, 5 / FT_PER_M, -5, 60, 7.0, 1.0, 0.3) },
-	{ key = "b:rider_far", name = "Rider far", values = look(18 / FT_PER_M, 7 / FT_PER_M, -8, 60, 6.0, 1.0, 0.3) },
+	-- Motorcycles: eye-level behind the helmet. Distance scales with the measured bike.
+	-- Just over the shoulder, a touch left, long lens, quick follow.
+	{ key = "b:rider_close", name = "Rider close", values = look(9 / FT_PER_M, 4 / FT_PER_M, -10, 45, 8.0, 1.0, 0.3, -0.2 / FT_PER_M) },
+	-- Low and level, well back, so the whole bike and the road ahead stay in frame.
+	{ key = "b:rider_far", name = "Rider far", values = look(18 / FT_PER_M, 4.5 / FT_PER_M, 0, 55, 8.0, 1.0, 0.3) },
+	-- Electric scooters: eye-level at the helmet, close enough to keep most of the deck in frame.
+	{ key = "b:scooter", name = "Scooter", values = look(7 / FT_PER_M, 5 / FT_PER_M, -4, 62, 7.0, 1.0, 0.3) },
 	-- Low, long lens, lazy follow: the showcase for the speed effects and the drift cam.
 	{ key = "b:cinematic", name = "Cinematic chase", values = look(7.5, 1.9, -6, 50, 2.5, 1.5, 0.85) },
-	{ key = "b:high_drone", name = "High drone", values = look(12.0, 30 / FT_PER_M, -32, 70, 4.0, 0.5, 0.4) },
-	{ key = "b:arcade", name = "Arcade racer", values = look(7.0, 3.0, -12, 80, 6.0, 1.2, 0.7) },
+	-- Flight views keep rest-pose slider seeds. The solver owns live height, stand-off and look-at.
+	{ key = "b:fly_drone", name = "Flying drone", values = look(6.5, 2.5, -12, 64, 3.5, 0.45, 0.35) },
+	{ key = "b:fly_drone_dyn", name = "Flying drone (dynamic)", values = look(6.5, 2.5, -12, 64, 3.5, 0.45, 0.35) },
+	{ key = "b:chopper_chase", name = "Chopper chase", values = look(16.0, 100 / FT_PER_M, -38, 62, 2.2, 0.4, 0.3) },
 	{ key = "b:low_tight", name = "Low and tight", values = look(4.5, 1.5, -4, 75, 8.0, 1.0, 0.6) },
 }
 
 local user: { any } = {} -- { id, name, values }
 local active: string? = nil
+local saved: string? = nil -- the persisted choice, kept while a ride borrows a default view
+local ride_on = false
+local ride_auto = false
+local borrowed: string? = nil
 
 local function clean_name(raw: any): string?
 	if type(raw) ~= "string" then
@@ -71,6 +126,35 @@ local function clean_name(raw: any): string?
 		return nil
 	end
 	return string.sub(name, 1, MAX_NAME)
+end
+
+local function name_taken(name: string, except_id: number?): boolean
+	for _, p in user do
+		if p.name == name and p.id ~= except_id then
+			return true
+		end
+	end
+	return false
+end
+
+function Presets.max_name(): number
+	return MAX_NAME
+end
+
+function Presets.slots_full(): boolean
+	return #user >= MAX_USER
+end
+
+function Presets.next_default_name(): string
+	local names = {}
+	for _, p in user do
+		names[p.name] = true
+	end
+	local n = 1
+	while names["Custom " .. tostring(n)] do
+		n += 1
+	end
+	return "Custom " .. tostring(n)
 end
 
 local function clean_values(raw: any)
@@ -88,6 +172,10 @@ local function clean_values(raw: any)
 					break
 				end
 			end
+			if fallback == nil then
+				local entry = Config.schema(key)
+				fallback = if entry ~= nil then entry.default else nil
+			end
 			v = Config.validate(key, fallback)
 		end
 		out[key] = v
@@ -101,7 +189,7 @@ local function persist()
 		table.insert(list, { id = p.id, name = p.name, values = p.values })
 	end
 	pcall(vise.storage.set, "camera_presets", list)
-	pcall(vise.storage.set, "camera_preset", active)
+	pcall(vise.storage.set, "camera_preset", if ride_on then saved else active)
 end
 
 -- Every preset, built-ins first: { key, name, builtin, values }.
@@ -128,18 +216,68 @@ local function find(key: string?)
 	return nil
 end
 
+function Presets.find(key: string?)
+	return find(key)
+end
+
+function Presets.default_key(): string
+	return DEFAULT_KEY
+end
+
+function Presets.copy_values(values)
+	local out = {}
+	for _, key in Presets.LOOK_KEYS do
+		out[key] = values[key]
+	end
+	return out
+end
+
+function Presets.live_values()
+	local values = {}
+	for _, key in Presets.LOOK_KEYS do
+		values[key] = Config.get(key)
+	end
+	return values
+end
+
+local function sync_height_mode(key: string?)
+	Config.set_chopper_height(key == "b:chopper_chase")
+end
+
+function Presets.sync_height_mode()
+	sync_height_mode(active)
+end
+
+function Presets.apply_values(values)
+	if type(values) ~= "table" then
+		return
+	end
+	for _, key in Presets.KEYS do
+		if values[key] ~= nil then
+			Config.set(key, values[key])
+		end
+	end
+end
+
 local function matches(values): boolean
 	for _, key in Presets.KEYS do
-		local a, b = Config.get(key), values[key]
-		if type(a) == "number" and type(b) == "number" then
-			if math.abs(a - b) > 1e-3 then
+		local b = values[key]
+		if b ~= nil then
+			local a = Config.get(key)
+			if type(a) == "number" and type(b) == "number" then
+				if math.abs(a - b) > 1e-3 then
+					return false
+				end
+			elseif a ~= b then
 				return false
 			end
-		elseif a ~= b then
-			return false
 		end
 	end
 	return true
+end
+
+function Presets.matches_values(values): boolean
+	return type(values) == "table" and matches(values)
 end
 
 -- Reads saved presets and the active choice (call after Config.load).
@@ -163,7 +301,12 @@ function Presets.load()
 		end
 	end
 	local ok_a, key = pcall(vise.storage.get, "camera_preset")
-	active = if ok_a and type(key) == "string" and find(key) ~= nil then key else nil
+	active = if ok_a and type(key) == "string" and find(key) ~= nil then key else DEFAULT_KEY
+	saved = active
+	ride_on = false
+	ride_auto = false
+	borrowed = nil
+	sync_height_mode(active)
 end
 
 -- The active preset is the look ViceCam starts with: apply it over whatever was left unsaved.
@@ -171,9 +314,8 @@ function Presets.startup()
 	Presets.load()
 	local p = find(active)
 	if p ~= nil then
-		for _, key in Presets.KEYS do
-			Config.set(key, p.values[key])
-		end
+		sync_height_mode(active)
+		Presets.apply_values(p.values)
 	end
 end
 
@@ -182,12 +324,123 @@ function Presets.apply(key: string): boolean
 	if p == nil then
 		return false
 	end
-	for _, k in Presets.KEYS do
-		Config.set(k, p.values[k])
-	end
+	sync_height_mode(key)
+	Presets.apply_values(p.values)
 	active = key
+	-- A pick on a car is the global look. A pick on a bike, scooter or boat lasts for that ride.
+	if not ride_on then
+		saved = key
+	end
+	ride_auto = false
 	persist()
 	return true
+end
+
+-- Every vehicle comes up on its class default. Cars load the global preset. Motorcycles
+-- and bicycles come up on Rider far, electric scooters on Scooter, and motorboats,
+-- speedboats and jet skis on Rider close. A look picked on one of those rides stays for
+-- that ride only. `want` is the borrowed preset key, or nil when the ride ends.
+function Presets.sync_ride_borrow(want: string?)
+	if want == nil then
+		if not ride_on then
+			return
+		end
+		ride_on = false
+		borrowed = nil
+		ride_auto = false
+		local p = find(saved)
+		if p ~= nil then
+			sync_height_mode(saved)
+			Presets.apply_values(p.values)
+			active = saved
+		end
+		return
+	end
+	-- Same ride: keep the default, or the look picked on it.
+	if ride_on and borrowed == want then
+		return
+	end
+	local p = find(want)
+	if p == nil then
+		return
+	end
+	if not ride_on and active ~= nil then
+		saved = active
+	end
+	ride_on = true
+	borrowed = want
+	sync_height_mode(want)
+	Presets.apply_values(p.values)
+	active = want
+	ride_auto = true
+end
+
+function Presets.sync_rider_boat(want: boolean)
+	Presets.sync_ride_borrow(if want then "b:rider_close" else nil)
+end
+
+-- Override preset: while on, one preset loads on every vehicle class and replaces the
+-- Rider, Scooter and boat defaults. Turning it off brings the usual look back.
+function Presets.override_key(): string?
+	if Config.get("override_enabled") ~= true then
+		return nil
+	end
+	local key = Config.get("override_preset")
+	return if find(key) ~= nil then key else nil
+end
+
+function Presets.override_label(): string
+	local p = find(Config.get("override_preset"))
+	return if p ~= nil then p.name else "Current preset"
+end
+
+-- With no forced preset picked yet, the global look on screen becomes the override.
+function Presets.toggle_override(): (boolean, string)
+	if Config.get("override_enabled") == true then
+		Config.set("override_enabled", false)
+		return false, "Override preset off"
+	end
+	local key = Config.get("override_preset")
+	if find(key) == nil then
+		key = Presets.persist_key()
+		if find(key) == nil then
+			key = DEFAULT_KEY
+		end
+		Config.set("override_preset", key)
+	end
+	Config.set("override_enabled", true)
+	return true, "Override preset on: " .. Presets.override_label()
+end
+
+function Presets.cycle_override(dir: number)
+	local list = Presets.list()
+	local current = Config.get("override_preset")
+	local at = 0
+	for i, p in list do
+		if p.key == current then
+			at = i
+			break
+		end
+	end
+	if at == 0 then
+		at = if dir > 0 then 0 else 1
+	end
+	Config.set("override_preset", list[(at - 1 + dir) % #list + 1].key)
+end
+
+function Presets.persist_key(): string?
+	return if ride_on then saved else active
+end
+
+-- True while a bike, scooter or boat has its own look on screen instead of the global preset.
+function Presets.ride_auto(): boolean
+	return ride_on
+end
+
+-- A different vehicle: the next sync loads that vehicle's class default again, even when
+-- it is the same class as the last ride.
+function Presets.new_vehicle()
+	borrowed = nil
 end
 
 -- The active preset, or (with nothing chosen yet) the built-in the current values match.
@@ -251,23 +504,23 @@ local function snapshot()
 	return values
 end
 
--- Saves the current camera settings as a new custom preset and makes it the active one.
-function Presets.save_new(): (boolean, string)
+-- Saves the current camera, effects, combat and setup rows as a new user preset.
+-- `raw_name` is optional. Empty or missing names become Custom 1, Custom 2, and so on.
+function Presets.save_new(raw_name: string?): (boolean, string)
 	if #user >= MAX_USER then
 		return false, string.format("All %d custom slots are used. Delete one first", MAX_USER)
 	end
 	local id = 0
-	local names = {}
 	for _, p in user do
 		id = math.max(id, p.id)
-		names[p.name] = true
 	end
 	id += 1
-	local n = 1
-	while names["Custom " .. tostring(n)] do
-		n += 1
+	local name = clean_name(raw_name)
+	if name == nil then
+		name = Presets.next_default_name()
+	elseif name_taken(name) then
+		return false, "A preset named " .. name .. " already exists"
 	end
-	local name = "Custom " .. tostring(n)
 	table.insert(user, { id = id, name = name, values = snapshot() })
 	active = "u:" .. tostring(id)
 	persist()
@@ -297,7 +550,25 @@ function Presets.active_name(): string?
 	return if p ~= nil then p.name else nil
 end
 
--- Overwrites the active custom preset with the current camera settings.
+-- Renames the active custom preset. Built-ins keep their names.
+function Presets.rename_active(raw_name: string): (boolean, string)
+	local u = active_user()
+	if u == nil then
+		return false, "Built-in presets keep their names"
+	end
+	local name = clean_name(raw_name)
+	if name == nil then
+		return false, "Type a name first"
+	end
+	if name ~= u.name and name_taken(name, u.id) then
+		return false, "A preset named " .. name .. " already exists"
+	end
+	u.name = name
+	persist()
+	return true, "Renamed to " .. name
+end
+
+-- Overwrites the active user preset with the current camera, effects, combat and setup rows.
 function Presets.save_active(): (boolean, string)
 	local u = active_user()
 	if u == nil then
@@ -326,10 +597,26 @@ function Presets.active_key(): string?
 	return active
 end
 
+-- The look Save settings should keep: the global preset while a ride is borrowing its default view.
+function Presets.save_values()
+	if not ride_on then
+		return Presets.live_values()
+	end
+	local p = find(saved)
+	if p ~= nil then
+		return Presets.copy_values(p.values)
+	end
+	return Presets.live_values()
+end
+
 -- Marks a preset active without touching the camera settings (the saved snapshot carries its
 -- own). Unknown keys clear the choice.
 function Presets.set_active(key: any)
 	active = if type(key) == "string" and find(key) ~= nil then key else nil
+	saved = active
+	ride_on = false
+	ride_auto = false
+	borrowed = nil
 	persist()
 end
 

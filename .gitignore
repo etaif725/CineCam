@@ -4,6 +4,12 @@ dist/
 publish/
 *.zip
 
+__pycache__/
+.fallow/
+
+# Website source art, published separately
+docs/screenshots/CineCam-www/
+
 # Launcher notes copied for reference
 INFO-VODKA-*.md
 
