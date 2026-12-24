@@ -358,7 +358,9 @@ local PAGES = {
 			{ kind = "info", label_key = "row.debug_raster", info = "raster" },
 			{ kind = "info", label_key = "row.debug_vise", info = "vise_menu" },
 			{ kind = "info", label_key = "row.bug_status", info = "report" },
-			{ kind = "action", label_key = "row.bug_report", action = "bug_report", desc_key = "desc.bug_report" },
+			{ kind = "action", label_key = "row.bug_report", action = "bug_record", desc_key = "desc.bug_report" },
+			{ kind = "action", label_key = "row.bug_stop", action = "bug_stop", desc_key = "desc.bug_stop" },
+			{ kind = "action", label_key = "row.bug_send", action = "bug_send", desc_key = "desc.bug_send" },
 		},
 	},
 }
@@ -680,8 +682,9 @@ local function activate(item)
 		elseif item.action == "profile_clear" then
 			local _, message = Profile.clear()
 			Menu.toast(message)
-		elseif item.action == "bug_report" then
-			local _, message = Report.request()
+		elseif item.action == "bug_record" or item.action == "bug_stop" or item.action == "bug_send" then
+			local run = if item.action == "bug_record" then Report.start elseif item.action == "bug_stop" then Report.stop else Report.send
+			local _, message = run()
 			Menu.toast(message, 4.2)
 		end
 	elseif item.kind == "bind" then

@@ -227,14 +227,22 @@ Projektion
 Raster
 VISE Menu
 Fehlerbericht
-Fehlerbericht senden
-Zweimal drücken, um diese Sitzung auf diesem PC zu speichern. Es wird nichts gesendet, bis Sie Send CineCam report starten und zustimmen.
-Nicht gesendet
-Erneut drücken zum Speichern
-Auf diesem PC gespeichert. Starten Sie Send CineCam report zum Senden
-Drücken Sie Fehlerbericht senden erneut, um diese Sitzung zu speichern. Es wurde noch nichts gesendet.
-Bericht auf diesem PC gespeichert. Starten Sie Send CineCam report und stimmen Sie dem Senden zu. Sonst wird nichts gesammelt.
+Sitzung aufnehmen
+Diese Fahrt aufnehmen. Es wird nichts behalten, bis Sie das drücken.
+Keine Aufnahme
+Aufnahme läuft
+Gestoppt. Bericht senden drücken
+Aufnahme läuft. Fahren Sie, dann Aufnahme stoppen drücken. Es wird noch nichts gesendet.
+Aufnahme gestoppt. Drücken Sie Bericht senden, wenn Sie ihn senden wollen.
 Der Fehlerbericht konnte auf diesem PC nicht gespeichert werden.
+Aufnahme stoppen
+Bericht senden
+Aufnahme stoppen und diese Sitzung auf diesem PC behalten. Es wird noch nichts gesendet.
+Diese Aufnahme zum Senden markieren. Dann Send CineCam report öffnen. Sie wird sofort gesendet.
+Bereit zum Senden. Send CineCam report öffnen
+Zuerst Sitzung aufnehmen drücken. Es wird nichts gesammelt, bis Sie das tun.
+Zuerst Aufnahme stoppen drücken.
+Öffnen Sie Send CineCam report im CineCam-Ordner. Diese Aufnahme wird jetzt gesendet.
 Weihnachten
 Neujahr 2027
 CineCam
@@ -427,9 +435,13 @@ CineCam: Gespeicherte Einstellungen
 Speichern Sie Ihre Konfiguration und laden Sie sie bei jedem Start von CineCam.
 Einstellungen speichern   (%s)
 CineCam: Debug
-Speichert einen Sitzungs-Fehlerbericht auf diesem PC. Es wird nichts gesendet, bis Sie Send CineCam report starten.
-Zweimal drücken, um diese Sitzung zu speichern. Starten Sie dann Send CineCam report und stimmen Sie dem Senden zu.
-Fehlerbericht senden   (%s)
+Sitzung aufnehmen, stoppen, dann einen Fehlerbericht senden. Es wird nichts gesammelt, bis Sie aufnehmen.
+Diese Fahrt aufnehmen. Es wird nichts behalten, bis Sie das drücken.
+Sitzung aufnehmen   (%s)
+Aufnahme stoppen und diese Sitzung auf diesem PC behalten. Es wird noch nichts gesendet.
+Aufnahme stoppen
+Diese Aufnahme zum Senden markieren. Dann Send CineCam report öffnen. Sie wird sofort gesendet.
+Bericht senden
 CineCam: Über
 Mitwirkende, Version und rechtlicher Hinweis zu CineCam.
 CineCam  %s

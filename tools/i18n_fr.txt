@@ -227,14 +227,22 @@ Projection
 Raster
 VISE Menu
 Rapport de bug
-Envoyer un rapport de bug
-Appuyez deux fois pour enregistrer cette session sur ce PC. Rien n'est envoyé tant que vous n'avez pas lancé Send CineCam report et accepté.
-Non envoyé
-Appuyez encore pour enregistrer
-Enregistré sur ce PC. Lancez Send CineCam report pour l'envoyer
-Appuyez encore sur Envoyer un rapport de bug pour enregistrer cette session. Rien n'est encore envoyé.
-Rapport enregistré sur ce PC. Lancez Send CineCam report et acceptez de l'envoyer. Rien d'autre n'est collecté.
+Enregistrer la session
+Commencez à enregistrer ce trajet. Rien n'est conservé tant que vous n'avez pas appuyé ici.
+Pas d'enregistrement
+Enregistrement
+Arrêté. Appuyez sur Envoyer le rapport
+Enregistrement. Conduisez, puis appuyez sur Arrêter l'enregistrement. Rien n'est encore envoyé.
+Enregistrement arrêté. Appuyez sur Envoyer le rapport quand vous voulez l'envoyer.
 Le rapport de bug n'a pas pu être enregistré sur ce PC.
+Arrêter l'enregistrement
+Envoyer le rapport
+Arrêtez l'enregistrement et gardez cette session sur ce PC. Rien n'est encore envoyé.
+Marquez cet enregistrement à envoyer. Ouvrez ensuite Send CineCam report. Il part tout de suite.
+Prêt à envoyer. Ouvrez Send CineCam report
+Appuyez d'abord sur Enregistrer la session. Rien n'est collecté tant que vous ne le faites pas.
+Appuyez d'abord sur Arrêter l'enregistrement.
+Ouvrez Send CineCam report dans le dossier CineCam. Cet enregistrement part maintenant.
 Noël
 Nouvel An 2027
 CineCam
@@ -427,9 +435,13 @@ CineCam : Réglages enregistrés
 Enregistrez votre configuration et chargez-la à chaque démarrage de CineCam.
 Enregistrer les réglages   (%s)
 CineCam : Debug
-Enregistre un rapport de bug de session sur ce PC. Rien n'est envoyé tant que vous n'avez pas lancé Send CineCam report.
-Appuyez deux fois pour enregistrer cette session. Lancez ensuite Send CineCam report et acceptez de l'envoyer.
-Envoyer un rapport de bug   (%s)
+Enregistrez une session, arrêtez, puis envoyez un rapport. Rien n'est collecté tant que vous n'enregistrez pas.
+Commencez à enregistrer ce trajet. Rien n'est conservé tant que vous n'avez pas appuyé ici.
+Enregistrer la session   (%s)
+Arrêtez l'enregistrement et gardez cette session sur ce PC. Rien n'est encore envoyé.
+Arrêter l'enregistrement
+Marquez cet enregistrement à envoyer. Ouvrez ensuite Send CineCam report. Il part tout de suite.
+Envoyer le rapport
 CineCam : À propos
 Crédits, version et mentions légales de CineCam.
 CineCam  %s

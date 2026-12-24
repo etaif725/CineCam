@@ -227,14 +227,22 @@ Projeção
 Raster
 VISE Menu
 Relatório de erro
-Enviar relatório de erro
-Pressione duas vezes para salvar esta sessão neste PC. Nada é enviado até você executar Send CineCam report e concordar.
-Não enviado
-Pressione de novo para salvar
-Salvo neste PC. Execute Send CineCam report para enviar
-Pressione Enviar relatório de erro de novo para salvar esta sessão. Nada foi enviado ainda.
-Relatório salvo neste PC. Execute Send CineCam report e concorde em enviá-lo. Nada mais é coletado.
+Gravar sessão
+Comece a gravar esta volta. Nada fica guardado até você pressionar isto.
+Sem gravação
+Gravando
+Parado. Pressione Enviar relatório
+Gravando. Dirija e depois pressione Parar gravação. Nada foi enviado ainda.
+Gravação parada. Pressione Enviar relatório quando quiser enviá-lo.
 Não foi possível salvar o relatório de erro neste PC.
+Parar gravação
+Enviar relatório
+Pare a gravação e guarde esta sessão neste PC. Nada foi enviado ainda.
+Marque esta gravação para enviar. Depois abra Send CineCam report. Ela é enviada na hora.
+Pronto para enviar. Abra Send CineCam report
+Pressione Gravar sessão primeiro. Nada é coletado até você fazer isso.
+Pressione Parar gravação primeiro.
+Abra Send CineCam report na pasta do CineCam. Esta gravação é enviada agora.
 Natal
 Ano Novo 2027
 CineCam
@@ -427,9 +435,13 @@ CineCam: Configurações salvas
 Salve sua configuração e carregue sempre que o CineCam iniciar.
 Salvar configurações   (%s)
 CineCam: Depuração
-Salva um relatório de erro da sessão neste PC. Nada é enviado até você executar Send CineCam report.
-Pressione duas vezes para salvar esta sessão. Depois execute Send CineCam report e concorde em enviá-lo.
-Enviar relatório de erro   (%s)
+Grave uma sessão, pare e depois envie um relatório. Nada é coletado até você gravar.
+Comece a gravar esta volta. Nada fica guardado até você pressionar isto.
+Gravar sessão   (%s)
+Pare a gravação e guarde esta sessão neste PC. Nada foi enviado ainda.
+Parar gravação
+Marque esta gravação para enviar. Depois abra Send CineCam report. Ela é enviada na hora.
+Enviar relatório
 CineCam: Sobre
 Créditos, versão e aviso legal do CineCam.
 CineCam  %s

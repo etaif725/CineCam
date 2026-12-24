@@ -227,14 +227,22 @@ row.debug_projection	Projection
 row.debug_raster	Raster
 row.debug_vise	VISE Menu
 row.bug_status	Bug report
-row.bug_report	Submit bug report
-desc.bug_report	Press twice to save this session on this PC. Nothing is sent until you run Send CineCam report and agree.
-report.idle	Not submitted
-report.armed	Press again to save
-report.saved	Saved on this PC. Run Send CineCam report to submit
-toast.bug_confirm	Press Submit bug report again to save this session. Nothing is sent yet.
-toast.bug_saved	Report saved on this PC. Run Send CineCam report and agree to send it. Nothing else is collected.
+row.bug_report	Record session
+desc.bug_report	Start recording this ride. Nothing is kept until you press this.
+report.idle	Not recording
+report.armed	Recording
+report.saved	Stopped. Press Send report
+toast.bug_confirm	Recording. Drive, then press Stop recording. Nothing is sent yet.
+toast.bug_saved	Recording stopped. Press Send report when you want to send it.
 toast.bug_fail	The bug report could not be saved on this PC.
+row.bug_stop	Stop recording
+row.bug_send	Send report
+desc.bug_stop	Stop recording and keep this session on this PC. Nothing is sent yet.
+desc.bug_send	Mark this recording to send. Then open Send CineCam report. It sends immediately.
+report.sent	Ready to send. Open Send CineCam report
+toast.bug_need_record	Press Record session first. Nothing is collected until you do.
+toast.bug_need_stop	Press Stop recording first.
+toast.bug_sent	Open Send CineCam report in the CineCam folder. It sends this recording now.
 enum.xmas	Christmas
 enum.newyear	New Year 2027
 enum.cinecam	CineCam
@@ -427,9 +435,13 @@ vise.saved	CineCam: Saved settings
 vise.saved_desc	Save your setup and load it every time CineCam starts.
 vise.save_row	Save settings   (%s)
 vise.debug	CineCam: Debug
-vise.debug_desc	Save a session bug report on this PC. Nothing is sent until you run Send CineCam report.
-vise.bug_desc	Press twice to save this session. Then run Send CineCam report and agree to send it.
-vise.bug_row	Submit bug report   (%s)
+vise.debug_desc	Record a session, stop, then send a bug report. Nothing is collected until you record.
+vise.bug_desc	Start recording this ride. Nothing is kept until you press this.
+vise.bug_row	Record session   (%s)
+vise.bug_stop_desc	Stop recording and keep this session on this PC. Nothing is sent yet.
+vise.bug_stop_row	Stop recording
+vise.bug_send_desc	Mark this recording to send. Then open Send CineCam report. It sends immediately.
+vise.bug_send_row	Send report
 vise.about	CineCam: About
 vise.about_desc	Credits, version and the CineCam disclaimer.
 vise.about_mod	CineCam  %s

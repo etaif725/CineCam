@@ -1,7 +1,6 @@
-// Sends a CineCam bug report that the player already saved from the Debug menu.
-// The mod never uploads session data by itself. This script reads the saved
-// report from scripts\.data\cinecam.json, asks for YES, and only then posts it
-// to the share API in install_share.json.
+// Sends a CineCam bug report after the player recorded a session, stopped it,
+// and pressed Send report. The mod never uploads session data by itself.
+// This script posts the marked recording. It does not ask for YES.
 
 var fso = new ActiveXObject("Scripting.FileSystemObject");
 var here = fso.GetParentFolderName(WScript.ScriptFullName);
@@ -568,7 +567,7 @@ function main() {
 
     say("");
     say("CineCam bug report");
-    say("Nothing is sent unless you agree. If you never saved a report in the Debug menu, there is nothing to send.");
+    say("Nothing is sent unless you recorded a session, stopped it, and pressed Send report.");
     say("");
 
     var target = "";
@@ -590,7 +589,7 @@ function main() {
 
     var settings = fso.BuildPath(fso.BuildPath(target, ".data"), "cinecam.json");
     if (!fso.FileExists(settings)) {
-        say("No CineCam settings file was found. Open the game, use Debug, and submit a bug report first.");
+        say("No CineCam settings file was found. Open the game, record a session in Debug, stop it, then press Send report.");
         quit(1);
     }
 
@@ -604,7 +603,11 @@ function main() {
 
     var report = store.bug_report;
     if (report === null || typeof report === "undefined") {
-        say("No bug report is waiting on this PC. In the game, open More > Debug > Submit bug report, then run this again.");
+        say("No bug report is waiting on this PC. In the game, open More > Debug, press Record session, then Stop recording, then Send report.");
+        quit(0);
+    }
+    if (store.bug_send !== true) {
+        say("This recording is still on this PC. In the game, press Send report, then run this again.");
         quit(0);
     }
 
@@ -613,18 +616,7 @@ function main() {
     say("Session: " + String(report.session_seconds || 0) + " seconds");
     say("Errors logged: " + String(errorCount(report)));
     say("");
-    say("This sends the session settings, debug rows, and the short session log you saved.");
-    WScript.StdOut.Write("Send this bug report now? Type YES to send: ");
-    var answer = "";
-    try {
-        answer = WScript.StdIn.ReadLine();
-    } catch (err2) {
-        answer = "";
-    }
-    if (answer !== "YES") {
-        say("Nothing was sent. The saved report is still on this PC.");
-        quit(0);
-    }
+    say("Sending the session settings, debug rows, and the recording you marked.");
 
     var base = readShareUrl().replace(/\/+$/, "");
     if (!base) {
@@ -655,6 +647,7 @@ function main() {
     }
 
     delete store.bug_report;
+    delete store.bug_send;
     writeUtf8(settings, prettyJson(store) + "\n");
     say("Thank you. The bug report was sent.");
 }

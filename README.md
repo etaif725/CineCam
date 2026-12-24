@@ -26,7 +26,7 @@ CineCam 2.1.1 is ready for VISE 0.9.8.
 
 The installer looks for VISE on this PC. It asks language, input, start mode and camera. Controller is the default. After install it can ask if you want to share those answers. That is optional.
 
-If a ride goes wrong, open More, then Debug, press Submit bug report twice, then run Send CineCam report and type YES. The mod never uploads a session by itself. Reports stay in English, whichever language the mod is using. The steps are on the [Report a bug](https://etaif725.github.io/cinecam-site/report.html) page.
+If a ride goes wrong, open More, then Debug. Press Record session, then Stop recording, then Send report. Then run Send CineCam report. It sends that recording. The mod never uploads a session by itself. Reports stay in English, whichever language the mod is using. The steps are on the [Report a bug](https://etaif725.github.io/cinecam-site/report.html) page.
 
 New to mods? Open [START HERE.txt](START%20HERE.txt).
 
@@ -221,7 +221,7 @@ New to mods? Open [START HERE.txt](START%20HERE.txt). That page is the short ins
 
 1. Install [VISE 0.9.8](https://github.com/letilav0/VISE/releases/tag/v0.9.8). Download **`VISE-Runner-Bundle-0.9.8-windows-x64.zip`**, extract it, and double-click **`Install-VISE.cmd`**. Leave scripts turned on.
 2. Download **`CineCam-2.1.1.zip`** from the [latest release](https://github.com/etaif725/CineCam/releases/latest) and extract it anywhere.
-3. Double-click **`Install CineCam.cmd`**. Pick a language and answer the setup questions. Controller is the default. The installer looks for VISE on this PC. If it finds none, drag the VISE `scripts` folder into the window and press Enter. After install it can ask if you want to share those answers. That is optional. If a ride goes wrong, open More, then Debug, press Submit bug report twice, then run Send CineCam report and type YES. Nothing is sent unless you do that. The steps are on the [Report a bug](https://etaif725.github.io/cinecam-site/report.html) page.
+3. Double-click **`Install CineCam.cmd`**. Pick a language and answer the setup questions. Controller is the default. The installer looks for VISE on this PC. If it finds none, drag the VISE `scripts` folder into the window and press Enter. After install it can ask if you want to share those answers. That is optional. If a ride goes wrong, open More, then Debug. Press Record session, then Stop recording, then Send report. Then run Send CineCam report. Nothing is sent unless you do that. The steps are on the [Report a bug](https://etaif725.github.io/cinecam-site/report.html) page.
 4. Start story mode and get in a car. CineCam turns on by itself.
 
 Mouse look: set the game's **Vehicle camera auto-center** to Off. In CineCam, press F2, open **More → Input → Input mode** and choose MKB. Close the menu and move the mouse.

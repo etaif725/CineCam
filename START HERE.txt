@@ -39,8 +39,8 @@ STEP 2. INSTALL CINECAM
   6. Wait until the window says CineCam is installed.
   7. It may ask if you want to share the answers from this install.
      That is optional. CineCam collects nothing unless you say so.
-     A bug report is separate. Submit it from Debug, then run
-     Send CineCam report.cmd and type YES.
+     A bug report is separate. In Debug, press Record session, then
+     Stop recording, then Send report. Then run Send CineCam report.cmd.
      The steps are at https://etaif725.github.io/cinecam-site/report.html
      Then press a key to close the window.
 

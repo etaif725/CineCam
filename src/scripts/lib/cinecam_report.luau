@@ -1,8 +1,7 @@
 --!nonstrict
--- Session bug report. While CineCam is on, this keeps a short local log of settings,
--- debug rows, errors and ride events. Nothing leaves this PC unless the player
--- confirms Submit bug report, and even then the report only sits in scripts/.data
--- until they run Send CineCam report and agree to send it.
+-- Session bug report. CineCam collects nothing until the player presses Record session.
+-- Stop recording keeps that session on this PC. Send report marks it, and
+-- Send CineCam report posts it. Nothing leaves this PC unless the player sends it.
 
 local Config = require("cinecam_config")
 local Presets = require("cinecam_presets")
@@ -14,8 +13,8 @@ local SAMPLE_EVERY = 5.0
 local MAX_SAMPLES = 36
 local MAX_EVENTS = 40
 local MAX_ERRORS = 16
-local ARM_SECONDS = 8.0
 local STORAGE_KEY = "bug_report"
+local SEND_KEY = "bug_send"
 
 local version = "2.1.1"
 local started_at = 0.0
@@ -25,8 +24,9 @@ local samples = {}
 local events = {}
 local errors = {}
 local last_error = ""
-local armed_until = 0.0
+local recording = false
 local saved = false
+local send_requested = false
 local status_fn: (() -> { [string]: string })? = nil
 
 local function now_stamp(): string
@@ -62,6 +62,22 @@ local function copy_list(list)
 	return out
 end
 
+local function clear_buffers()
+	clock = 0
+	sample_accum = 0
+	samples = {}
+	events = {}
+	errors = {}
+	last_error = ""
+end
+
+local function clear_saved()
+	pcall(vise.storage.set, STORAGE_KEY, nil)
+	pcall(vise.storage.set, SEND_KEY, nil)
+	saved = false
+	send_requested = false
+end
+
 function Report.begin(mod_version: string, restored: any?)
 	version = if type(mod_version) == "string" and mod_version ~= "" then mod_version else version
 	if type(restored) == "table" then
@@ -72,19 +88,16 @@ function Report.begin(mod_version: string, restored: any?)
 		events = if type(restored.events) == "table" then restored.events else {}
 		errors = if type(restored.errors) == "table" then restored.errors else {}
 		last_error = tostring(restored.last_error or "")
+		recording = restored.recording == true
 		saved = restored.saved == true
+		send_requested = restored.send_requested == true
 		return
 	end
-	started_at = if type(vise.time) == "table" and type(vise.time.now) == "function" then (vise.time.now() or 0) else 0
-	clock = 0
-	sample_accum = 0
-	samples = {}
-	events = {}
-	errors = {}
-	last_error = ""
-	armed_until = 0
+	started_at = 0
+	recording = false
 	saved = false
-	Report.note("session", "CineCam started")
+	send_requested = false
+	clear_buffers()
 end
 
 function Report.export()
@@ -96,7 +109,9 @@ function Report.export()
 		events = events,
 		errors = errors,
 		last_error = last_error,
+		recording = recording,
 		saved = saved,
+		send_requested = send_requested,
 	}
 end
 
@@ -105,7 +120,7 @@ function Report.set_status(fn: () -> { [string]: string })
 end
 
 function Report.note(kind: string, text: string)
-	if type(text) ~= "string" or text == "" then
+	if not recording or type(text) ~= "string" or text == "" then
 		return
 	end
 	push_limited(events, {
@@ -116,7 +131,7 @@ function Report.note(kind: string, text: string)
 end
 
 function Report.error(text: string)
-	if type(text) ~= "string" or text == "" or text == last_error then
+	if not recording or type(text) ~= "string" or text == "" or text == last_error then
 		return
 	end
 	last_error = text
@@ -143,10 +158,10 @@ local function live_debug(): { [string]: string }
 end
 
 function Report.tick(dt: number)
-	clock += math.max(0, dt or 0)
-	if armed_until > 0 and clock > armed_until then
-		armed_until = 0
+	if not recording then
+		return
 	end
+	clock += math.max(0, dt or 0)
 	sample_accum += math.max(0, dt or 0)
 	if sample_accum < SAMPLE_EVERY then
 		return
@@ -185,37 +200,61 @@ function Report.build()
 end
 
 function Report.status(): string
+	if recording then
+		return I18n.t("report.armed")
+	end
+	if send_requested then
+		return I18n.t("report.sent")
+	end
 	if saved then
 		return I18n.t("report.saved")
-	end
-	if armed_until > 0 and clock <= armed_until then
-		return I18n.t("report.armed")
 	end
 	return I18n.t("report.idle")
 end
 
--- First press arms the confirm. Second press writes the report locally.
--- The sender is the only path that uploads, and only after another yes.
-function Report.request(): (boolean, string)
-	if armed_until <= 0 or clock > armed_until then
-		armed_until = clock + ARM_SECONDS
-		saved = false
-		return false, I18n.t("toast.bug_confirm")
+function Report.start(): (boolean, string)
+	clear_saved()
+	clear_buffers()
+	started_at = if type(vise.time) == "table" and type(vise.time.now) == "function" then (vise.time.now() or 0) else 0
+	recording = true
+	Report.note("session", "Recording started")
+	return true, I18n.t("toast.bug_confirm")
+end
+
+function Report.stop(): (boolean, string)
+	if not recording then
+		return false, I18n.t("toast.bug_need_record")
 	end
-	armed_until = 0
+	Report.note("session", "Recording stopped")
+	recording = false
 	local payload = Report.build()
 	local stored = pcall(vise.storage.set, STORAGE_KEY, payload)
 	if not stored then
 		return false, I18n.t("toast.bug_fail")
 	end
+	pcall(vise.storage.set, SEND_KEY, nil)
 	saved = true
-	Report.note("report", "Bug report saved on this PC")
+	send_requested = false
 	return true, I18n.t("toast.bug_saved")
 end
 
+function Report.send(): (boolean, string)
+	if recording then
+		return false, I18n.t("toast.bug_need_stop")
+	end
+	if not saved then
+		return false, I18n.t("toast.bug_need_record")
+	end
+	local marked = pcall(vise.storage.set, SEND_KEY, true)
+	if not marked then
+		return false, I18n.t("toast.bug_fail")
+	end
+	send_requested = true
+	return true, I18n.t("toast.bug_sent")
+end
+
 function Report.clear_saved()
-	pcall(vise.storage.set, STORAGE_KEY, nil)
-	saved = false
+	clear_saved()
 end
 
 return Report

@@ -55,11 +55,11 @@ UPDATE
   Old Page Up / Page Down binds move to F2 / F3.
 
 BUG REPORT
-  The mod keeps a short session log on this PC while CineCam is on.
-  It stays here unless you submit it. Open More > Debug > Submit bug report
-  and press it twice. Then run Send CineCam report and type YES.
+  CineCam collects nothing from a ride unless you record it.
+  Open More > Debug, press Record session, then Stop recording, then Send report.
+  Then run Send CineCam report. It sends that recording. There is no YES prompt.
   Guide: https://etaif725.github.io/cinecam-site/report.html
-  If you skip either step, nothing is sent.
+  If you never record, or you never send, nothing leaves this PC.
 
 CONTROLS
   F3               CineCam on or off (in a vehicle). Auto mode starts it on entry.
