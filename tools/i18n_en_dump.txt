@@ -103,7 +103,7 @@ desc.saved	Save the live look, family zoom, Auto-center and theme.
 row.about	About
 desc.about	Credits, version and the CineCam disclaimer.
 row.debug	Debug
-desc.debug	Live state of the camera, route, arrows and probes.
+desc.debug	Live state of the camera, route, arrows and probes. Submit a bug report only if you choose to.
 row.close	Close
 desc.close	Close the CineCam menu.
 row.input_mode	Input mode
@@ -121,7 +121,7 @@ desc.collision	Keep the camera out of walls, hulls and low ceilings, and keep yo
 row.look	Look around
 desc.look	The shot follows the gameplay camera. Mouse and stick look stay with the game. Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot.
 row.autocenter	Auto-center
-desc.autocenter	The shot follows the game camera. Set Keyboard vehicle controls > Vehicle camera auto-center for the return. MKB stays Off. With VODKA Off, MKB never recenters. A game return waits until the mouse has been still for more than 1.5 s.
+desc.autocenter	The shot follows the game camera. Set the game's Vehicle camera auto-center for the return. MKB stays Off. With that game row Off, MKB never recenters. A game return waits until the mouse has been still for more than 1.5 s.
 row.drone_zoom	Drone auto-zoom
 desc.drone_zoom	Flying drone and Dynamic drone zoom with the road and the car speed. Off holds the preset lens.
 row.drone_in	Drone zoom in
@@ -226,6 +226,15 @@ row.debug_objects	Objects
 row.debug_projection	Projection
 row.debug_raster	Raster
 row.debug_vise	VISE Menu
+row.bug_status	Bug report
+row.bug_report	Submit bug report
+desc.bug_report	Press twice to save this session on this PC. Nothing is sent until you run Send CineCam report and agree.
+report.idle	Not submitted
+report.armed	Press again to save
+report.saved	Saved on this PC. Run Send CineCam report to submit
+toast.bug_confirm	Press Submit bug report again to save this session. Nothing is sent yet.
+toast.bug_saved	Report saved on this PC. Run Send CineCam report and agree to send it. Nothing else is collected.
+toast.bug_fail	The bug report could not be saved on this PC.
 enum.xmas	Christmas
 enum.newyear	New Year 2027
 enum.cinecam	CineCam
@@ -293,7 +302,6 @@ about.tagline	Driving camera for GTA VI.
 about.made_by	MADE BY
 about.thanks	THANKS
 about.disclaimer	DISCLAIMER
-about.vodka	VODKA by skuza and contributors
 about.vise	VISE by letilav0 and contributors
 about.vicecam	ViceCam was created by PEVsufferer. CineCam is a separate mod.
 about.mkb	CineCam is a controller-first console driving camera. Mouse and keyboard stay simulated either way. MKB support may be lacking for the time being. Better MKB support is planned for the future.
@@ -418,13 +426,15 @@ vise.reset_all	Reset all to Cinematic chase defaults
 vise.saved	CineCam: Saved settings
 vise.saved_desc	Save your setup and load it every time CineCam starts.
 vise.save_row	Save settings   (%s)
+vise.debug	CineCam: Debug
+vise.debug_desc	Save a session bug report on this PC. Nothing is sent until you run Send CineCam report.
+vise.bug_desc	Press twice to save this session. Then run Send CineCam report and agree to send it.
+vise.bug_row	Submit bug report   (%s)
 vise.about	CineCam: About
 vise.about_desc	Credits, version and the CineCam disclaimer.
 vise.about_mod	CineCam  %s
 vise.about_author_desc	CineCam is made by HungryBamba.
 vise.about_author	Made by HungryBamba (@etaif725 on GitHub)
-vise.about_vodka_desc	CineCam runs inside VODKA.
-vise.about_vodka	Thanks: VODKA by skuza and contributors
 vise.about_vise_desc	CineCam runs on VISE.
 vise.about_vise	Thanks: VISE by letilav0 and contributors
 vise.about_vice_desc	ViceCam was created by PEVsufferer. CineCam is a separate mod.

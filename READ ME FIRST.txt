@@ -1,5 +1,7 @@
-CineCam 2.1.0
-New animation engine, updated for VISE 0.9.x, for VODKA 0.9.2 and VISE 0.9.8.
+CineCam 2.1.1
+New to mods? Open START HERE.txt. That page is the short install.
+
+New animation engine, updated for VISE 0.9.x, for VISE 0.9.8.
 
 Formerly ViceCam. Game driving, reverse, look, Focus, streaming and LOD stay
 with the game. CineCam owns the camera shot, lens collision, and camera animations.
@@ -9,38 +11,54 @@ simulated either way. MKB support may be lacking for the time being. Better
 MKB support is planned for the future.
 
 WHAT'S NEW
-  Pop-ins stay with the game. VODKA 0.9.x already helped a lot. CineCam now
-  leaves world streaming and the car LOD to the game on every shot.
+  Pop-ins stay with the game. CineCam now leaves world streaming and the car
+  LOD to the game on every shot.
   Your preset stays on screen in reverse. A mouse keeps its own angle.
   Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot.
   Street chase rises before a short bridge. Chopper chase keeps its building
   cuts, tunnel hold, traffic rules and engine punch.
-  F2 still opens the menu when VODKA frame generation puts VISE in safe mode.
+  F2 still opens the menu when VISE is in frame-gen safe mode.
   Garages, shops, passenger seats, truck beds, gunner seats and mission vehicle fights stay vanilla.
   That includes chopper, plane and boat passenger and gunner seats.
   Story missions keep CineCam while you drive.
   More > Camera extras > CineCam as passenger turns the camera on in those seats.
 
 NEEDS
-  VODKA 0.9.2 with VISE 0.9.8, GTA VI 1.0.2.1, story mode.
-  After a VODKA update, rerun Install CineCam.cmd if CineCam does not start.
-  In the VODKA launcher open Mods > VISE, install VISE and enable vise-luau.asi.
+  VISE 0.9.8, GTA VI 1.0.2.1, story mode.
+  After a VISE update, rerun Install CineCam.cmd if CineCam does not start.
+  Install VISE 0.9.8 from https://github.com/letilav0/VISE/releases/tag/v0.9.8
+  and leave scripts turned on.
   DualSense: leave VISE game_input_fallback on auto or on when SDL3 and XInput see no pad.
   Set it to off only for JF native_input.dll. CineCam does not write vise.ini.
 
 INSTALL
-  1. Extract this folder anywhere.
-  2. Double-click "Install CineCam.cmd".
-  3. Start the game and get in a car. CineCam turns on by itself.
+  1. Install VISE 0.9.8 from
+     https://github.com/letilav0/VISE/releases/tag/v0.9.8
+     Download VISE-Runner-Bundle-0.9.8-windows-x64.zip, extract it, and
+     double-click Install-VISE.cmd. Leave scripts turned on.
+  2. Extract this CineCam folder anywhere.
+  3. Double-click "Install CineCam.cmd".
+     Pick a language and answer the setup questions. Controller is the default.
+     The installer looks for VISE. If it finds none, drag the VISE scripts
+     folder into the window and press Enter.
+     After install it may ask if you want to share those answers.
+     That is optional. Nothing is sent from a ride unless you submit a bug report.
+  4. Start story mode and get in a car. CineCam turns on by itself.
 
-  Portable VODKA? Run this from this folder, with your own path:
-    powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target "D:\VODKA\scripts"
+  Need a specific folder? Run this from this folder, with your own path:
+    powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target "D:\VISE\scripts"
 
 UPDATE
   Run the installer again. A ViceCam 1.3.0 or older install is replaced,
   the old vicecam scripts are removed, and retired files and old menu art go with them.
   Your settings and presets stay.
   Old Page Up / Page Down binds move to F2 / F3.
+
+BUG REPORT
+  The mod keeps a short session log on this PC while CineCam is on.
+  It stays here unless you submit it. Open More > Debug > Submit bug report
+  and press it twice. Then run Send CineCam report and type YES.
+  If you skip either step, nothing is sent.
 
 CONTROLS
   F3               CineCam on or off (in a vehicle). Auto mode starts it on entry.
@@ -57,10 +75,10 @@ CONTROLS
                    CineCam is a controller-first console driving camera. Mouse and keyboard stay simulated either way. MKB support may be lacking for the time being. Better MKB support is planned for the future.
                    On MKB you can look back while driving forward. The mouse keeps the shot.
                    Auto-center stays the game's Vehicle camera auto-center.
-                   Also set Keyboard vehicle controls > Vehicle camera auto-center to Off.
-                   With that VODKA row Off, MKB never recenters.
+                   Also set the game's Vehicle camera auto-center to Off.
+                   With that game row Off, MKB never recenters.
                    A game return on MKB waits until the mouse has been still for more than 1.5 s.
-                   On VODKA, mouse look is native. If you enable vise-mnk, turn Mouse Look Lock on from that VISE page. F2 opens this menu.
+                   Mouse look stays with the game. If you enable vise-mnk, turn Mouse Look Lock on from that VISE page. F2 opens this menu.
   LS + RS / L3 + R3  Focus and highlights. The camera stays where it is.
   Hold RS / R3     Look behind, including while the car is backing up.
                    Release to return to chase.
@@ -78,6 +96,6 @@ CONTROLS
   the camera on in those seats.
 
 UNINSTALL
-  In your VODKA scripts folder, delete cinecam.luau, lib\cinecam_*.luau, the cinecam_fonts folder and the cinecam_ui folder.
+  In your VISE scripts folder, delete cinecam.luau, lib\cinecam_*.luau, the cinecam_fonts folder and the cinecam_ui folder.
 
 Full guide, settings and FAQ are in README.md.

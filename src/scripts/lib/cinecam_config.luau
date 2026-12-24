@@ -383,7 +383,7 @@ local function mark_dirty(key: string)
 	quiet = 0
 end
 
--- MKB keeps Auto-center Off. Mouse look stays until the mouse has been still, and VODKA Off never returns.
+-- MKB keeps Auto-center Off. Mouse look stays until the mouse has been still, and game auto-center Off never returns.
 -- Leaving MKB puts Auto-center back on Console. A Controller player can still pick Off.
 local function sync_input_mode(restore_controller: boolean)
 	local want = nil

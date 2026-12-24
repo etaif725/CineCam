@@ -2,7 +2,7 @@
   <img src="docs/screenshots/readme/header-xmas.jpg" alt="CineCam logo with a Santa hat over palm trees strung with holiday lights" width="100%">
 </p>
 
-<h1 align="center">CineCam 2.1.0</h1>
+<h1 align="center">CineCam 2.1.1</h1>
 
 <p align="center"><b>Take full control of your car camera in GTA VI.</b></p>
 
@@ -12,17 +12,27 @@ CineCam starts on **Cinematic chase**, a low long-lensed view. It turns on when 
 
 ![CineCam gameplay](docs/screenshots/CineCam-demo.webp)
 
-**Works with** VODKA 0.9.2 and VISE 0.9.8, on GTA VI 1.0.2.1. Story mode only.
+**Works with** VISE 0.9.8, on GTA VI 1.0.2.1. Story mode only.
 
-<p align="center"><a href="https://github.com/etaif725/CineCam/releases/latest"><b>Download CineCam 2.1.0</b></a></p>
+<p align="center"><a href="https://github.com/etaif725/CineCam/releases/latest"><b>Download CineCam 2.1.1</b></a></p>
 
-[What's new](#whats-new-in-210) · [Gameplay](#gameplay) · [Install](#install) · [Controls](#controls) · [Presets](#presets) · [Settings](#settings) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
+[What's new](#whats-new-in-211) · [Gameplay](#gameplay) · [Install](#install) · [Controls](#controls) · [Presets](#presets) · [Settings](#settings) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
 
 ---
 
+## What's new in 2.1.1
+
+CineCam 2.1.1 is ready for VISE 0.9.8.
+
+The installer looks for VISE on this PC. It asks language, input, start mode and camera. Controller is the default. After install it can ask if you want to share those answers. That is optional.
+
+If a ride goes wrong, open More, then Debug, press Submit bug report twice, then run Send CineCam report and type YES. The mod never uploads a session by itself. Reports stay in English, whichever language the mod is using.
+
+New to mods? Open [START HERE.txt](START%20HERE.txt).
+
 ## What's new in 2.1.0
 
-CineCam 2.1.0 is ready for VODKA 0.9.2 and VISE 0.9.8.
+CineCam 2.1.0 is ready for VISE 0.9.8.
 
 New animation engine, updated for VISE 0.9.x, with many bug fixes and quality of life changes. Cinematic chase now moves like a camera car.
 
@@ -30,7 +40,7 @@ Pure vanilla control for player input. CineCam doesn't alter your experience. St
 
 Open Settings → Camera → Cinematic. Set Cinematic Vehicle Crash Frequency to 0. Set Idle Camera to Off. CineCam already covers both of those shots.
 
-Pop-ins stay with the game. VODKA 0.9.x already helped a lot on the vanilla camera. CineCam now leaves world streaming, the car LOD, focus, the HD area and the streaming frustum to the game. It writes the camera pose and lens.
+Pop-ins stay with the game. CineCam now leaves world streaming, the car LOD, focus, the HD area and the streaming frustum to the game. It writes the camera pose and lens.
 
 CineCam is a controller-first console driving camera. Mouse and keyboard stay simulated either way. MKB support may be lacking for the time being. Better MKB support is planned for the future.
 
@@ -44,9 +54,9 @@ CineCam is a controller-first console driving camera. Mouse and keyboard stay si
 - **Chopper chase** keeps CineCam's own shot. It sits on the right of the car at 85 to 115 ft. A building on that side cuts to the mirrored left side, then back when the right is clear. If both sides are blocked it zooms toward the car, then eases back. In a crash it stays put and zooms in with a slight tilt, in slow motion. Under a bridge or through a tunnel the heli holds elevation and stand-off.
 - **Saved user presets** follow the same reverse rule as the chase looks. Reverse flip Off still leaves reverse to the game camera.
 
-F2 still opens the menu when VODKA frame generation puts VISE in safe mode. LS+RS Focus and highlights keep the CineCam shot.
+F2 still opens the menu when VISE is in frame-gen safe mode. LS+RS Focus and highlights keep the CineCam shot.
 
-After a VODKA update, rerun the installer if CineCam does not start. Your settings stay put.
+After a VISE update, rerun the installer if CineCam does not start. Your settings stay put.
 
 ## What's new in 2.0
 
@@ -114,7 +124,7 @@ https://github.com/user-attachments/assets/ed70d04c-8ffb-4978-a184-fd19b3c596d3
 
 - **Place it anywhere.** Slide the camera from 4 ft behind you out to 66 ft, down to the bars or up to 30 ft high, and left or right of the ride. Pitch, field of view and how tightly it follows are live sliders, and every change glides into place.
 - **Presets.** Ten built-in looks to start from, including two **Rider** views for motorcycles, a **Scooter** view for electric scooters, and flight views that move with speed and turns, plus ten slots for your own. The look you pick stays on cars. Motorcycles come up on Rider far. Electric scooters come up on Scooter. Motorboats, speedboats and jet skis come up on Rider close. CineCam then fits that shot to the vehicle you are in, so a bike sits closer, a compact tucks in, and a truck or yacht keeps the same place in the frame.
-- **Look around.** Move the mouse or the stick and the shot follows the gameplay camera. The hidden camera also moves on a crash, a turn, or a brake, and that motion stays out of the shot. Mouse and stick look stay with the game, including on MKB without a right-click gate. **More > Input > Input mode** still picks Controller or MKB for the menu. Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot for every input type. On MKB you can look back while driving forward, and the shot stays where the mouse left it. CineCam recenters on MKB only after the mouse has been still for more than 1.5 s, and only when the game camera has already returned. With VODKA Vehicle camera auto-center Off, MKB never recenters. Hills lift and drop the camera with the road. A continuous climb keeps the usual height. Before a short bridge or ramp the chase camera rises so the road ahead stays in view. After a slight drop it eases back down to the preset height. The camera rises as the slope eases, so you can see over the crest.
+- **Look around.** Move the mouse or the stick and the shot follows the gameplay camera. The hidden camera also moves on a crash, a turn, or a brake, and that motion stays out of the shot. Mouse and stick look stay with the game, including on MKB without a right-click gate. **More > Input > Input mode** still picks Controller or MKB for the menu. Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot for every input type. On MKB you can look back while driving forward, and the shot stays where the mouse left it. CineCam recenters on MKB only after the mouse has been still for more than 1.5 s, and only when the game camera has already returned. With the game's Vehicle camera auto-center Off, MKB never recenters. Hills lift and drop the camera with the road. A continuous climb keeps the usual height. Before a short bridge or ramp the chase camera rises so the road ahead stays in view. After a slight drop it eases back down to the preset height. The camera rises as the slope eases, so you can see over the crest.
 - **Reverse.** Chase, rider, scooter and saved presets hand the screen to the game camera while you hold the brake and back up. The game turns toward the back of the car as it rolls, then comes home when you press gas. A crash bounce or a roll downhill leaves the chase shot where it is. Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot.
 - **Look behind.** On any preset and every vehicle, hold the right stick click. The rear view is there immediately, forward or backward, and height, distance, pitch and FOV stay the same. You can still look left, right, up and down. Let go and you are back behind the ride, even if the hidden gameplay camera stays on the rear heading. Automatic reverse waits until RS is released.
 - **Any ride.** Car, bike, scooter or yacht, from the driver seat. CineCam reads the VISE vehicle list by body, so a boat stays a boat even when the game class is wrong. Every preset works on every measured car out of the box. Big vehicles get framed from outside, small rides sit closer, Height raises the camera, Pitch tilts the lens, and the camera slides in front of walls and low ceilings so it never ends up inside them. Traffic you weave past, a near miss and a car-to-car scrape don't knock it around or pop the model.
@@ -207,24 +217,26 @@ For the GTA IV crowd. The camera sways and tilts like you had one too many. Dial
 
 ## Install
 
-1. In the **VODKA launcher**, open **Mods > VISE**. Install VISE 0.9.8 and make sure **vise-luau.asi** is enabled.
-2. Download **`CineCam-2.1.0.zip`** from the [latest release](https://github.com/etaif725/CineCam/releases/latest) and extract it anywhere.
-3. Double-click **`Install CineCam.cmd`**.
-4. Start the game and get in a car. CineCam turns on by itself.
+New to mods? Open [START HERE.txt](START%20HERE.txt). That page is the short install.
 
-Mouse look: open VODKA and set **Keyboard vehicle controls → Vehicle camera auto-center** to Off. In CineCam, press F2, open **More → Input → Input mode** and choose MKB. Close the menu and move the mouse.
+1. Install [VISE 0.9.8](https://github.com/letilav0/VISE/releases/tag/v0.9.8). Download **`VISE-Runner-Bundle-0.9.8-windows-x64.zip`**, extract it, and double-click **`Install-VISE.cmd`**. Leave scripts turned on.
+2. Download **`CineCam-2.1.1.zip`** from the [latest release](https://github.com/etaif725/CineCam/releases/latest) and extract it anywhere.
+3. Double-click **`Install CineCam.cmd`**. Pick a language and answer the setup questions. Controller is the default. The installer looks for VISE on this PC. If it finds none, drag the VISE `scripts` folder into the window and press Enter. After install it can ask if you want to share those answers. That is optional. If a ride goes wrong, open More, then Debug, press Submit bug report twice, then run Send CineCam report and type YES. Nothing is sent unless you do that.
+4. Start story mode and get in a car. CineCam turns on by itself.
+
+Mouse look: set the game's **Vehicle camera auto-center** to Off. In CineCam, press F2, open **More → Input → Input mode** and choose MKB. Close the menu and move the mouse.
 
 CineCam is a controller-first console driving camera. Mouse and keyboard stay simulated either way. MKB support may be lacking for the time being. Better MKB support is planned for the future.
 
-**Portable VODKA?** Point the installer at the `scripts` folder beside your `vodka.exe`:
+**Installer cannot find the scripts folder?** Drag the VISE `scripts` folder into the installer window and press Enter. Or point the installer at that folder:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target "D:\VODKA\scripts"
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target "D:\VISE\scripts"
 ```
 
 **Updating.** Run the installer again. A ViceCam 1.3.0 or older install is replaced, the old `vicecam` scripts are removed, and leftover ViceCam menu art is removed. Your settings and custom presets stay. It even works while the game is running.
 
-**Uninstalling.** Delete `cinecam.luau`, the `lib\cinecam_*.luau` files, the `cinecam_fonts` folder and the `cinecam_ui` folder from your VODKA `scripts` folder. Your settings live in `scripts\.data\cinecam.json`.
+**Uninstalling.** Delete `cinecam.luau`, the `lib\cinecam_*.luau` files, the `cinecam_fonts` folder and the `cinecam_ui` folder from your VISE `scripts` folder. Your settings live in `scripts\.data\cinecam.json`.
 
 ---
 
@@ -330,7 +342,7 @@ Everything is in the F2 menu, and nearly everything is in VISE Menu too. Distanc
 | Reverse flip | On | On / Off | With a controller, backing up swings the chase shot to the front. A mouse keeps its own angle. Flying drone, Dynamic drone and Chopper chase keep their own shot |
 | Input mode | Controller | Controller / MKB | Lives on More > Input. Controller uses the menu with the pad. MKB shows the mouse pointer. Look stays with the game in both modes |
 | Look around | On | On / Off | Move the mouse or the stick and the shot follows the gameplay camera. A crash or a turn leaves that look alone. Auto-center stays the game's. Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot. On MKB the mouse can look back while driving forward |
-| Auto-center | Console | Console / Off / 1.5 s | The shot follows the game camera. Set Keyboard vehicle controls > Vehicle camera auto-center for the return. MKB saves this row as Off. With VODKA Off, MKB never recenters. A game return on MKB waits until the mouse has been still for more than 1.5 s |
+| Auto-center | Console | Console / Off / 1.5 s | The shot follows the game camera. Set the game's Vehicle camera auto-center for the return. MKB saves this row as Off. With that game row Off, MKB never recenters. A game return on MKB waits until the mouse has been still for more than 1.5 s |
 | Close / Mid / Far family zoom | Close / Mid / Far | Close / Mid / Far | Auto still puts each vehicle on the right family. More can change the shot for one family. Those choices save with user settings |
 | Camera collision | On | On / Off | Keeps the camera out of walls, hulls and low ceilings, with your car in the shot. A wall pulls the lens in over a few frames. Passing cars, trees, near misses and car-to-car hits do not pull it in or pop the model. It rises over the car when there's no room behind. At high speed those moves ease in more slowly. Chopper chase cuts to the other side of the car when a building blocks the view, with this on or off, and zooms in only when both sides are blocked |
 | Drunk cam | On | On / Off | The woozy sway, cars and bikes only |
@@ -407,7 +419,7 @@ Color presets: Barbie Pink, Light Blue, Coil Blue, White, Cyan, Lime, Orange, Re
 ## FAQ
 
 **F3 does nothing.**
-You need to be in a vehicle. Check that **Camera enabled** is on. If the menu won't open either, CineCam isn't loading. Make sure VISE 0.9.8 is installed with **vise-luau.asi** enabled, then look for `cinecam: ready` in `vise.log` next to `vodka.exe`. F2 still draws the menu when `vise.log` says VISE skipped the overlay for frame generation.
+You need to be in a vehicle. Check that **Camera enabled** is on. If the menu won't open either, CineCam isn't loading. Make sure VISE 0.9.8 is installed and scripts are on, then look for `cinecam: ready` in `vise.log` beside VISE. F2 still draws the menu when `vise.log` says VISE skipped the overlay for frame generation.
 
 **I don't see any arrows.**
 Turn arrows start off. Turn them on under **Arrows > Turn arrows**. Then set a waypoint on the map or start a mission, and drive toward it. Arrows show up within the **Appear within** distance of a turn and disappear before you take it. Each turn shows them once.
@@ -422,19 +434,19 @@ They need VISE 0.9.8, which can spawn objects from scripts. Open **F2 > More > D
 That's the **Drunk cam**. Turn it off under **More > Camera extras**, or bring the intensity down.
 
 **The mouse does not swing the camera.**
-Close the menu first. While F2 is open, driving and look stay frozen. Then move the mouse or the right stick with **Look around** on. The shot follows the gameplay camera. On VODKA, mouse and keyboard are native, and vise-mnk stays in standby until you turn **Enable PC Mouse & Keyboard** on. If you do turn vise-mnk on, lock mouse look from that same VISE page. **F2** opens the CineCam menu, and vise-mnk also uses F2 for Mouse Look Lock. After you look around, **F2 > More > Debug** shows `look game` while the gameplay camera is moving, or `look held` if that camera stayed still. Debug also shows `input mkb` or `input controller`, and the pad backend when VISE reports one.
+Close the menu first. While F2 is open, driving and look stay frozen. Then move the mouse or the right stick with **Look around** on. The shot follows the gameplay camera. Mouse and keyboard stay with the game, and vise-mnk stays in standby until you turn **Enable PC Mouse & Keyboard** on. If you do turn vise-mnk on, lock mouse look from that same VISE page. **F2** opens the CineCam menu, and vise-mnk also uses F2 for Mouse Look Lock. After you look around, **F2 > More > Debug** shows `look game` while the gameplay camera is moving, or `look held` if that camera stayed still. Debug also shows `input mkb` or `input controller`, and the pad backend when VISE reports one.
 
 **The controller does nothing, or Focus never lets go.**
-VISE `game_input_fallback` is `auto`, `on`, or `off` in `vise.ini`. DualSense on VODKA needs `auto` or `on` when SDL3 and XInput see no pad. `off` is for JF `native_input.dll`. CineCam does not write `vise.ini`. The shot stays put even if those clicks stay reported down. **F2 > More > Debug** shows the pad backend on the camera row.
+VISE `game_input_fallback` is `auto`, `on`, or `off` in `vise.ini`. DualSense needs `auto` or `on` when SDL3 and XInput see no pad. `off` is for JF `native_input.dll`. CineCam does not write `vise.ini`. The shot stays put even if those clicks stay reported down. **F2 > More > Debug** shows the pad backend on the camera row.
 
 **The mouse feels sluggish while CineCam is on.**
-CineCam changes the camera shot only. With F2 closed it leaves VODKA and VISE mouse capture alone, keeps look enabled, and follows the same mouse the game already applied. Closing F2 gives look back on that tick. If the mouse still feels like a stick, check **F10** and whether vise-mnk is on.
+CineCam changes the camera shot only. With F2 closed it leaves VISE mouse capture alone, keeps look enabled, and follows the same mouse the game already applied. Closing F2 gives look back on that tick. If the mouse still feels like a stick, check whether vise-mnk is on.
 
 **Mouse look snaps back while I hold gas or reverse.**
-That return is the game camera. Set **Keyboard vehicle controls > Vehicle camera auto-center** to **Off** if you want the look to stay where you put it. The VODKA default for that row is Console.
+That return is the game camera. Set the game's **Vehicle camera auto-center** to **Off** if you want the look to stay where you put it. The usual default for that row is Console.
 
 **Look around centers too soon, or never comes back.**
-The return belongs to the game camera. Set **Keyboard vehicle controls > Vehicle camera auto-center**. Off keeps the look. On MKB, set that game row to Off. The mouse can look back while driving forward, and CineCam does not recenter. If the game camera does return, MKB waits until the mouse has been still for more than 1.5 s.
+The return belongs to the game camera. Set the game's **Vehicle camera auto-center**. Off keeps the look. On MKB, set that game row to Off. The mouse can look back while driving forward, and CineCam does not recenter. If the game camera does return, MKB waits until the mouse has been still for more than 1.5 s.
 
 **The camera goes into a wall or loses the car.**
 Open **F2 > More > Debug** right where it happens and take a screenshot. The **Collision** row says what stopped the camera and whether CineCam thinks the car is in view. Trees, bushes and leaves stay out of the probes. If a wall stops counting, try **Probes see foliage** on that page and tell us whether the camera still clears the wall.
@@ -460,7 +472,6 @@ Open **F2 > More > Debug**, take a screenshot and include it with your report. I
 
 - CineCam by HungryBamba ([@etaif725](https://github.com/etaif725)).
 - [VISE](https://github.com/letilav0/VISE) by letilav0 and contributors, which CineCam runs on.
-- [VODKA](https://github.com/skuza-oss/vodka) by skuza.
 
 Want to build on CineCam? See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 

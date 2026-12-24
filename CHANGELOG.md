@@ -2,20 +2,41 @@
 
 Every notable change to CineCam lives here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.1.1] - 2026-12-24
+
+### Release notes
+
+CineCam 2.1.1 is ready for VISE 0.9.8 on GTA VI 1.0.2.1 in story mode. If you run 2.1.0, update.
+
+The installer looks for VISE on this PC, asks the setup questions, and can share those answers if you agree. Debug can save a session bug report on this PC. The mod never uploads it. Send CineCam report asks again, then posts the report. Reports stay in English, whichever language the mod is using.
+
+### Added
+
+- `START HERE.txt` is the short install page for a first CineCam setup.
+- The installer finds VISE, asks language, input, start mode and camera, then copies the scripts. Controller is the default.
+- After install, the installer can ask if you want to share those answers. That is optional.
+- More > Debug > Submit bug report saves the session on this PC after a second press. Nothing is sent until you run Send CineCam report and type YES.
+- Send CineCam report uses Windows Script Host, so a double-click does not start PowerShell.
+
+### Changed
+
+- Install notes talk about the VISE scripts folder. The old VODKA path is gone from the first-run steps.
+- About no longer lists VODKA.
+
 ## [2.1.0] - 2026-12-23
 
 ### Release notes
 
-CineCam 2.1.0 is ready for VODKA 0.9.2 with VISE 0.9.8 on GTA VI 1.0.2.1 in story mode. New animation engine, updated for VISE 0.9.x, with many bug fixes and quality of life changes. Pure vanilla control for player input. CineCam doesn't alter your experience. Steering, gas, reverse, look, Focus, streaming and LOD stay with the game. CineCam owns the camera shot, lens collision and camera animations. Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot, because those three are specific experiences.
+CineCam 2.1.0 is ready for VISE 0.9.8 on GTA VI 1.0.2.1 in story mode. New animation engine, updated for VISE 0.9.x, with many bug fixes and quality of life changes. Pure vanilla control for player input. CineCam doesn't alter your experience. Steering, gas, reverse, look, Focus, streaming and LOD stay with the game. CineCam owns the camera shot, lens collision and camera animations. Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot, because those three are specific experiences.
 
-Pop-ins stay with the game. VODKA 0.9.x already helped a lot on the vanilla camera. This release finishes that fix on the CineCam side. Every shot leaves world streaming, the car LOD, focus, the HD area and the streaming frustum to the game. CineCam writes the camera pose and lens. Follow uses this frame's vehicle sample, so the car stays locked in the shot.
+Pop-ins stay with the game. This release finishes that fix on the CineCam side. Every shot leaves world streaming, the car LOD, focus, the HD area and the streaming frustum to the game. CineCam writes the camera pose and lens. Follow uses this frame's vehicle sample, so the car stays locked in the shot.
 
 CineCam is a controller-first console driving camera. Mouse and keyboard stay simulated either way. MKB support may be lacking for the time being. Better MKB support is planned for the future.
 
-- F2 draws the CineCam menu with the VISE 0.9.8 UI kit when VODKA frame generation puts VISE in safe mode and the overlay HUD is skipped. The original banner and logo stay in the header.
+- F2 draws the CineCam menu with the VISE 0.9.8 UI kit when VISE is in frame-gen safe mode and the overlay HUD is skipped. The original banner and logo stay in the header.
 - LS+RS Focus starts on the chord and comes back after the clicks lift. A stuck pad report cannot leave CineCam on the game camera. Focus start logs the pad backend, pad type, and LS/RS. Debug shows the pad backend on the camera row.
-- VISE `game_input_fallback` is `auto`, `on`, or `off`. DualSense on VODKA needs `auto` or `on` when SDL3 and XInput see no pad. `off` is for JF `native_input.dll`. CineCam does not write `vise.ini`.
-- After a VODKA update, rerun `Install CineCam.cmd` if CineCam does not start. Settings stay in `scripts\.data\cinecam.json`.
+- VISE `game_input_fallback` is `auto`, `on`, or `off`. DualSense needs `auto` or `on` when SDL3 and XInput see no pad. `off` is for JF `native_input.dll`. CineCam does not write `vise.ini`.
+- After a VISE update, rerun `Install CineCam.cmd` if CineCam does not start. Settings stay in `scripts\.data\cinecam.json`.
 - Look follows the gameplay camera while you move the stick. CineCam does not delay, curve, or rebuild that look.
 - Chase, rider, scooter and saved presets keep your CineCam shot in reverse. With a controller, Reverse flip swings that shot around to the front, and gas brings it home. A mouse keeps its own angle. A bounce, a spin or a downhill roll leaves the chase shot where it is.
 - Look-behind follows the game's own control, so a keyboard key works as well as R3. Moving the mouse or the stick during the press no longer spoils the rear view. Let go and the angle you had before comes back.
@@ -59,7 +80,7 @@ CineCam 2.0 is the holiday update. It rebuilds the menu for mid-drive changes an
 
 ### Added
 - Camera, Navigation, Presets and More tabs, with the Christmas header art, logo and a large **V2.x.x** version over the trees.
-- **More > About** credits HungryBamba (@etaif725), VODKA and VISE, and says ViceCam was created by PEVsufferer.
+- **More > About** credits HungryBamba (@etaif725) and VISE, and says ViceCam was created by PEVsufferer.
 - Mouse control in the F2 menu when Input mode is MKB. A pointer appears with the menu and can travel the full screen. Move the mouse to hover a row, click tabs and toggles, drag a slider, and right-click to go back. Controller mode keeps the pointer hidden. Keyboard and controller still work.
 - While the F2 menu is open, in-game controls stay frozen. Gas, brake, look, weapons and the rest wait until the menu closes.
 - Typed names when you save or rename a custom preset, and typed hex colors on Custom colors. Enter keeps the suggested Custom name.
@@ -119,7 +140,7 @@ CineCam 2.0 is the holiday update. It rebuilds the menu for mid-drive changes an
 - Camera Preset cycles the global library. Pin this vehicle can correct a wrong body for framing and burnout family. It does not change the preset.
 - Close burnout and 360 shots scale in for motorcycles, bicycles, quads and carts. Cars, sports, muscle and supers stay on Close. The tire shot moves out with a longer or wider hull.
 - Save settings stores the one live look, the active preset, the per-family burnout zooms, Input mode, Auto-center and the overlay theme.
-- Docs now mention VODKA 0.8.1.
+- Docs now mention VISE 0.8.1.
 
 ### Fixed
 - Coming out of Focus brings CineCam back in about a second. After Focus the frame rate climbs, and CineCam read that as a slowed clock, so the game camera could stay up for 5 to 20 seconds. Frame time now only carries Focus for a moment past the chord, the ability flags, the time scale or a draining meter. Focus also skips the full combat return delay, and in a mission it no longer counts as a firefight. `vise.log` names what held Focus last.
@@ -129,7 +150,7 @@ CineCam 2.0 is the holiday update. It rebuilds the menu for mid-drive changes an
 - Looking up stops smoothly where the car would leave the frame. It used to stop in 2 degree steps, most visibly on close, narrow-lens presets like Rider close and Cinematic chase.
 - The F2 menu background fades smoothly. It used to draw the gradient in four flat bands with dark seams between them.
 - The phone camera and streaming apps render cleanly in a vehicle. Taking out the phone stops steering the game's streaming focus, HD area and streaming view at once. After the glide, the driving camera is removed instead of kept active behind the phone. CineCam also stays off while a phone app's own camera is on screen, even when the phone checks drop out, and comes back once the game camera returns.
-- Mouse and keyboard stay on VODKA's native look while CineCam is on. The script camera keeps look enabled, closing F2 gives the mouse back on that same tick, and chase look copies the game mouse instead of a second smoothed stick path.
+- Mouse and keyboard stay on the game's native look while CineCam is on. The script camera keeps look enabled, closing F2 gives the mouse back on that same tick, and chase look copies the game mouse instead of a second smoothed stick path.
 - On water the road band sits just above the surface. It used to lie on the water, or on the seabed when the ground query found the bottom.
 - Rider close on a motorboat, speedboat or jet ski sits just behind the stern. The hull length no longer scales that shot out like a chase cam.
 - The boat chase shot stays steady while you drive. Wave pitch no longer lifts and dips the camera like a hill, and Rider close keeps a little room behind the stern so the hull keep-out does not snap.
@@ -139,7 +160,7 @@ CineCam 2.0 is the holiday update. It rebuilds the menu for mid-drive changes an
 - Burnout, left and right 360, reverse and the return to chase ease between shots. Keep-out no longer snaps the lens when a swing passes close to the body.
 - Hold RS for an instant look behind on every vehicle and every camera view, including boats, bikes, aircraft and Rider close.
 - Drive-by and Dead Eye now glide out of CineCam the same way they glide back in. The handoff starts on the shot already on screen and eases to the game camera.
-- Look around follows the mouse on VODKA's native keyboard and mouse, and on vise-mnk. Mouse deltas, disabled look controls and a still hidden camera no longer leave the chase shot stuck. The right stick path is unchanged.
+- Look around follows the mouse on the game's native keyboard and mouse, and on vise-mnk. Mouse deltas, disabled look controls and a still hidden camera no longer leave the chase shot stuck. The right stick path is unchanged.
 - MKB no longer uses the Controller chase return. Holding gas or reverse keeps the mouse look, and Auto-center stays Off.
 - MKB keeps the same chase distance, height, pitch and FOV as Controller. Hold right click and the mouse looks around, including a full 360 and up and down. Right click no longer hands the camera off as aim.
 - The F2 menu pointer follows the mouse again on MKB, including vise-mnk mouse look on the virtual right stick. Controller mode no longer draws that pointer.
@@ -191,7 +212,7 @@ Run the installer again. Earlier releases installed as `vicecam.luau` and `lib\v
 
 ViceCam now changes the driving camera shot and leaves the rest of driving to the game. Focus, markers, the loadout, reverse, look and steering stay vanilla. Car shops and mod shops give the camera back, and Home previews the car while you customize.
 
-Look around follows the game's mouse and stick, including up and down. After you let go while driving, the chase shot centers again. **Camera > Auto-center** matches Keyboard vehicle controls: Console, Off, or 1.5 s. Reverse, drift and 360 shots ease in more slowly. Collision keeps the lens outside walls and the car, and the car's detailed model stays loaded at speed in town.
+Look around follows the game's mouse and stick, including up and down. After you let go while driving, the chase shot centers again. **Camera > Auto-center** matches the game's Vehicle camera auto-center: Console, Off, or 1.5 s. Reverse, drift and 360 shots ease in more slowly. Collision keeps the lens outside walls and the car, and the car's detailed model stays loaded at speed in town.
 
 Defaults start on Cinematic chase, Auto mode, turn arrows off and drunk cam on. Burnout zoom pulls back for larger vehicles.
 
@@ -201,7 +222,7 @@ Defaults start on Cinematic chase, Auto mode, turn arrows off and drunk cam on. 
 - **Home** previews the car with ViceCam while a shop has the game camera. Press it again to give the shop camera back. The key is rebindable under Hotkeys, and a small hint shows the current key while the shop is up.
 - **Burnout zoom** in the Camera menu: Auto, Close, Mid or Far. Auto keeps Close on cars and motorcycles, the original tire shot. Mid is for SUVs, vans and pickups. Far is for trucks and buses. The 360 diagonal uses the same family, so a large vehicle stays in that shot too.
 - Look around now includes up and down, at the game's own mouse and stick sensitivity. Looking up or down tilts the boom around the car, and the lens stays with it.
-- **Camera > Auto-center**: Console, Off, or 1.5 s. Match Keyboard vehicle controls. Console keeps the vanilla delay. Off leaves the look where you put it. 1.5 s waits 1.5 seconds after you let go.
+- **Camera > Auto-center**: Console, Off, or 1.5 s. Match the game's Vehicle camera auto-center. Console keeps the vanilla delay. Off leaves the look where you put it. 1.5 s waits 1.5 seconds after you let go.
 - The Quick Navigation control hands the view back even when D-pad Down is not the mapped button. R3 on that overlay sets a destination. It does not become a rear-view shot.
 - The Debug camera row names the burnout zoom in use. `vise.log` now prints the ViceCam version on load.
 
@@ -227,7 +248,7 @@ Defaults start on Cinematic chase, Auto mode, turn arrows off and drunk cam on. 
 - After reverse, look still comes home even if the hidden camera stays swung out. A late hidden-camera return no longer pulls a centered shot off the car.
 - Reverse flip waits while you look around, and it ignores the game's own reverse camera swing. Press gas and the chase shot comes back, even if the car is still rolling backward. Look still works in reverse when the hidden camera is frozen.
 - Mid-drive, the chase camera returns behind the car after you look around, even when the hidden gameplay camera stays still.
-- Look around now honors Console, Off, and 1.5 s. Set **Camera > Auto-center** to the same choice as Keyboard vehicle controls.
+- Look around now honors Console, Off, and 1.5 s. Set **Camera > Auto-center** to the same choice as the game's Vehicle camera auto-center.
 - The camera no longer drifts ahead of the car when you stop. Sparse position updates are bridged for a short lead, then the pivot comes back onto the car. This was easiest to see from the side.
 - Walls shorten the boom without pushing the car out of frame. The camera moves back out once the wall clears.
 - Collision keeps the camera outside your car. A wall close behind used to shove the lens into the body, and the car vanished in chunks. This holds on every preset, including burnout, reverse and look-behind.
@@ -388,7 +409,7 @@ ViceCam gives you full control of the car camera in GTA VI. Put it anywhere from
 - A GTA IV-style drunk cam for cars and bikes
 - An in-game menu on Page Up, with the same settings in VISE Menu
 
-Needs VODKA 0.7.x and VISE 0.7.0 or newer with vise-luau.asi enabled, on GTA VI 1.0.2.1.
+Needs VISE 0.7.0 or newer with vise-luau.asi enabled, on GTA VI 1.0.2.1.
 
 ### Added
 
@@ -425,7 +446,7 @@ Needs VODKA 0.7.x and VISE 0.7.0 or newer with vise-luau.asi enabled, on GTA VI 
 - ViceCam pages in VISE Menu under Extensions & Custom Menus.
 - Feet or meters, rebindable keys for keyboard, mouse and controller, and automatic saving.
 - Debug page for bug reports.
-- Double-click installer (`Install ViceCam.cmd`), with portable VODKA support through `install.ps1 -Target`.
+- Double-click installer (`Install ViceCam.cmd`), with a portable install through `install.ps1 -Target`.
 
 ### Upgrading from a pre-release
 
@@ -433,6 +454,6 @@ Early test builds were called CoilCam. The installer removes the old CoilCam scr
 
 ### Known issues
 
-- Tested on VODKA 0.7.7 with GTA VI 1.0.2.1. Other builds may behave differently.
+- Tested with VISE on GTA VI 1.0.2.1. Other builds may behave differently.
 
 [1.0.0]: https://github.com/etaif725/CineCam/releases/tag/v1.0.0

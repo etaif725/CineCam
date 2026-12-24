@@ -103,7 +103,7 @@ Salva a vista atual, os zooms, a centralização automática e o tema.
 Sobre
 Créditos, versão e aviso legal do CineCam.
 Depuração
-Estado da câmera, da rota, das setas e das sondas em tempo real.
+Estado da câmera, da rota, das setas e das sondas em tempo real. Envie um relatório de erro só se você quiser.
 Fechar
 Fecha o menu CineCam.
 Tipo de controle
@@ -121,7 +121,7 @@ Impede que a câmera atravesse paredes e tetos baixos, e mantém o carro à vist
 Olhar em volta
 A câmera segue a visão do jogo, então mouse e analógico funcionam como sempre. Os drones e Perseguição de helicóptero mantêm o próprio plano.
 Centralização automática
-A câmera segue a visão do jogo. A centralização é definida no VODKA, em Keyboard vehicle controls > Vehicle camera auto-center. Se lá estiver Off, com MKB a visão nunca se centraliza sozinha. Se estiver ligada, espera o mouse ficar parado por 1.5 s.
+A câmera segue a visão do jogo. A centralização é definida no Vehicle camera auto-center do jogo. Se lá estiver Off, com MKB a visão nunca se centraliza sozinha. Se estiver ligada, espera o mouse ficar parado por 1.5 s.
 Zoom automático do drone
 Os drones ajustam o zoom conforme a estrada e a velocidade. Desativado usa o FOV da predefinição.
 Zoom máximo do drone
@@ -226,6 +226,15 @@ Objetos
 Projeção
 Raster
 VISE Menu
+Relatório de erro
+Enviar relatório de erro
+Pressione duas vezes para salvar esta sessão neste PC. Nada é enviado até você executar Send CineCam report e concordar.
+Não enviado
+Pressione de novo para salvar
+Salvo neste PC. Execute Send CineCam report para enviar
+Pressione Enviar relatório de erro de novo para salvar esta sessão. Nada foi enviado ainda.
+Relatório salvo neste PC. Execute Send CineCam report e concorde em enviá-lo. Nada mais é coletado.
+Não foi possível salvar o relatório de erro neste PC.
 Natal
 Ano Novo 2027
 CineCam
@@ -293,7 +302,6 @@ Câmera de direção para GTA VI.
 FEITO POR
 AGRADECIMENTOS
 AVISO
-VODKA, de skuza e colaboradores
 VISE, de letilav0 e colaboradores
 ViceCam foi criado por PEVsufferer. CineCam é um mod separado.
 O CineCam é uma câmera de direção de console, pensada primeiro para o controle. Teclado e mouse continuam simulados de qualquer jeito. O suporte a MKB pode faltar por enquanto. Um suporte melhor a MKB está planejado para o futuro.
@@ -418,13 +426,15 @@ Redefinir tudo para Perseguição cinematográfica
 CineCam: Configurações salvas
 Salve sua configuração e carregue sempre que o CineCam iniciar.
 Salvar configurações   (%s)
+CineCam: Depuração
+Salva um relatório de erro da sessão neste PC. Nada é enviado até você executar Send CineCam report.
+Pressione duas vezes para salvar esta sessão. Depois execute Send CineCam report e concorde em enviá-lo.
+Enviar relatório de erro   (%s)
 CineCam: Sobre
 Créditos, versão e aviso legal do CineCam.
 CineCam  %s
 CineCam é feito por HungryBamba.
 Feito por HungryBamba (@etaif725 on GitHub)
-CineCam funciona dentro do VODKA.
-Obrigado: VODKA, de skuza e colaboradores
 CineCam funciona no VISE.
 Obrigado: VISE, de letilav0 e colaboradores
 ViceCam foi criado por PEVsufferer. CineCam é um mod separado.

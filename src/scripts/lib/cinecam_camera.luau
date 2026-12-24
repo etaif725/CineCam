@@ -128,7 +128,7 @@ local BURN_RIG = {
 -- The scripted camera's default near plane cuts through the car on the closer and wider views.
 -- Cinematic chase sits far enough back on a long lens that the body never reaches it.
 local NEAR_CLIP = 0.05
--- VODKA 0.9.2 streams the world cleanly from the player. CineCam only writes the lens.
+-- The game streams the world from the player. CineCam only writes the lens.
 local FLIGHT_NEAR_CLIP = 0.22
 local DRONE_BRIDGE_HOLD = 0.0 -- drones keep their stand-off under a deck. Only height changes
 local RIDER_HELMET = 1.7 -- metres over a two-wheeler's origin a seated rider's head reaches
@@ -386,7 +386,7 @@ local function input_mode(cfg): string
 end
 
 local function autocenter_mode(cfg): string
-	-- MKB never invents a return. VODKA Off keeps the look. A game return waits for 1.5 s of still mouse.
+	-- MKB never invents a return. Game auto-center Off keeps the look. A game return waits for 1.5 s of still mouse.
 	local mode = if input_mode(cfg) == "mkb" then "off" else cfg.cam_autocenter
 	if mode ~= "off" and mode ~= "1.5" then
 		mode = "console"
@@ -601,7 +601,7 @@ local function gameplay_echo(): boolean
 	return true
 end
 
--- VODKA keeps 1:1 mouse only while look stays enabled. A script camera must not
+-- The game keeps 1:1 mouse only while look stays enabled. A script camera must not
 -- leave INPUT_LOOK_LR / INPUT_LOOK_UD disabled, or the mouse drops onto the right stick.
 local function keep_look_alive()
 	for _, pad in { 0, 1, 2 } do

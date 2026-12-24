@@ -7,6 +7,7 @@
 local Config = require("cinecam_config")
 local Presets = require("cinecam_presets")
 local Profile = require("cinecam_profile")
+local Report = require("cinecam_report")
 local Scenarios = require("cinecam_scenarios")
 local Hud = require("cinecam_hud")
 local I18n = require("cinecam_i18n")
@@ -88,7 +89,7 @@ local COLOR_KEYS = { "mission_color", "waypoint_color" }
 local HOTKEY_KEYS = { "menu_key", "cam_key", "override_key" }
 local BURN_KEYS = { "burnout_zoom_close", "burnout_zoom_mid", "burnout_zoom_far" }
 
-local version_label = "2.1.0"
+local version_label = "2.1.1"
 
 local function version_text(): string
 	local v = version_label
@@ -356,6 +357,8 @@ local PAGES = {
 			{ kind = "info", label_key = "row.debug_projection", info = "projection" },
 			{ kind = "info", label_key = "row.debug_raster", info = "raster" },
 			{ kind = "info", label_key = "row.debug_vise", info = "vise_menu" },
+			{ kind = "info", label_key = "row.bug_status", info = "report" },
+			{ kind = "action", label_key = "row.bug_report", action = "bug_report", desc_key = "desc.bug_report" },
 		},
 	},
 }
@@ -677,6 +680,9 @@ local function activate(item)
 		elseif item.action == "profile_clear" then
 			local _, message = Profile.clear()
 			Menu.toast(message)
+		elseif item.action == "bug_report" then
+			local _, message = Report.request()
+			Menu.toast(message, 4.2)
 		end
 	elseif item.kind == "bind" then
 		capture = { key = item.key, stage = "release", started = clock }
@@ -791,7 +797,7 @@ release_game_input = function()
 		return
 	end
 	-- DISABLE_CONTROL_ACTION lasts for the rest of the frame. Closing the menu has to
-	-- give look, driving and the mouse back on that same tick, or VODKA keeps the
+	-- give look, driving and the mouse back on that same tick, or the game keeps the
 	-- stick fallback after F2.
 	for _, pad in MENU_PADS do
 		for _, action in MENU_ACTIONS do
@@ -1716,7 +1722,6 @@ local function about_blocks(width: number): { { style: string, text: string } }
 	add("muted", "@etaif725 on GitHub")
 	add("gap", "")
 	add("head", I18n.t("about.thanks"))
-	add_wrap("body", I18n.t("about.vodka"))
 	add_wrap("body", I18n.t("about.vise"))
 	add("gap", "")
 	add("head", I18n.t("about.disclaimer"))

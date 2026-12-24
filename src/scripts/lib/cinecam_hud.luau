@@ -1,6 +1,6 @@
 --!nonstrict
 -- CineCam draw bridge. The F2 menu and toast use the VISE overlay when that HUD is live.
--- VODKA frame generation puts VISE 0.9.8 in frame-gen safe mode, which skips the DX12
+-- Frame generation puts VISE 0.9.8 in frame-gen safe mode, which skips the DX12
 -- overlay, so on_hud never runs. In that case this module draws the same menu with the
 -- VISE 0.9.8 UI kit (ui_kit_draw), which paints with the game's script sprites on the tick.
 

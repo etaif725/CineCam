@@ -32,9 +32,26 @@ local function known(code: any): boolean
 	return type(code) == "string" and TABLES[code] ~= nil
 end
 
+local forced_lang: string? = nil
+
 function I18n.lang(): string
+	if forced_lang ~= nil then
+		return forced_lang
+	end
 	local code = Config.get("ui_lang")
 	return if known(code) then code else "en"
+end
+
+-- Run a callback with a temporary language. Does not write ui_lang.
+function I18n.using(code: string, fn: () -> any): any
+	local previous = forced_lang
+	forced_lang = if known(code) then code else "en"
+	local ok, result = pcall(fn)
+	forced_lang = previous
+	if not ok then
+		error(result)
+	end
+	return result
 end
 
 function I18n.set_lang(code: string): boolean

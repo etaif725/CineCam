@@ -1,5 +1,5 @@
 --!nonstrict
--- CineCam for VODKA 0.9.2 and VISE 0.9.8.
+-- CineCam for VISE 0.9.8.
 --
 -- A fully tunable driving camera (the Cinematic chase look by default), neon turn chevrons and a road band
 -- driven by the GPS route (pink for missions, light blue for the player waypoint), a graceful handoff to
@@ -10,7 +10,7 @@
 -- Camera natives run in on_tick. The overlay HUD draws arrows, streaks and the menu.
 -- When VISE skipped the overlay, the same tick draws the menu with the VISE UI kit.
 
-local VERSION = "2.1.0"
+local VERSION = "2.1.1"
 local Config = require("cinecam_config")
 local Camera = require("cinecam_camera")
 local Collision = require("cinecam_collision")
@@ -30,6 +30,7 @@ local Fx = require("cinecam_fx")
 local Profile = require("cinecam_profile")
 local Scene = require("cinecam_scene")
 local Crash = require("cinecam_crash")
+local Report = require("cinecam_report")
 local I18n = require("cinecam_i18n")
 local IN_VEHICLE_TRUST_SECONDS = 3.0
 
@@ -46,11 +47,13 @@ if type(hot) == "table" then
 	was_in_vehicle = hot.was_in_vehicle == true
 	Presets.load() -- a script edit: keep the look on screen, unsaved changes included
 	Scenarios.load()
+	Report.begin(VERSION, hot.report)
 else
 	Profile.startup() -- a fresh start: the saved settings, or the preset last loaded or saved
+	Report.begin(VERSION)
 end
 vise.hot.keep(function()
-	return { camera = Camera.export(), was_in_vehicle = was_in_vehicle, props = Props.export() }
+	return { camera = Camera.export(), was_in_vehicle = was_in_vehicle, props = Props.export(), report = Report.export() }
 end)
 
 local ctx = {
@@ -770,6 +773,7 @@ Menu.set_info("motion", Dynamics.status)
 Menu.set_info("profile", Profile.status)
 Menu.set_info("fx", Fx.status)
 Menu.set_info("vise_menu", ViseMenu.status)
+Menu.set_info("report", Report.status)
 Menu.set_info("category", function()
 	return Scenarios.label(Camera.category())
 end)
@@ -777,6 +781,25 @@ Menu.set_version(VERSION)
 local last_bind = "none"
 Menu.set_info("keys", function()
 	return last_bind
+end)
+Report.set_status(function()
+	return {
+		camera = Camera.status(),
+		collision = Collision.status(),
+		keys = last_bind,
+		motion = Dynamics.status(),
+		fx = Fx.status(),
+		combat = Combat.status(),
+		scene = Scene.status(),
+		route = Route.status(),
+		turn = Arrows.status(),
+		road = Road.status(),
+		objects = Props.status(),
+		projection = Raster.status(),
+		raster = Raster.span_status(),
+		vise_menu = ViseMenu.status(),
+		preset = Presets.label(),
+	}
 end)
 local function toggle_view()
 	local cfg = Config.values
@@ -837,6 +860,7 @@ local function tick(dt: number)
 	end
 	was_in_vehicle = ctx.in_vehicle
 
+	Report.tick(dt)
 	ViseMenu.tick(dt)
 	local menu_used = Menu.tick(dt)
 	if Config.bind_pressed(cfg.menu_key) then
@@ -886,6 +910,7 @@ local function tick(dt: number)
 	if stand_why ~= nil then
 		if not stood_down then
 			stood_down = true
+			Report.note("stand", stand_why)
 			vise.log("cinecam: standing down (" .. stand_why .. ")")
 			Camera.yield_to_scene(false)
 			Combat.reset()
@@ -968,6 +993,7 @@ local function hud_draw(name: string, fn, w: number, h: number)
 		local text = name .. ": " .. tostring(err)
 		if text ~= last_hud_error then
 			last_hud_error = text
+			Report.error("hud " .. text)
 			vise.log("cinecam: hud failed: " .. text)
 		end
 	end
@@ -992,6 +1018,7 @@ vise.on_tick(function(dt: number)
 		local text = tostring(err)
 		if text ~= last_tick_error then
 			last_tick_error = text
+			Report.error("tick " .. text)
 			vise.log("cinecam: tick failed: " .. text)
 		end
 	end
@@ -1000,6 +1027,7 @@ vise.on_tick(function(dt: number)
 		local text = "menu: " .. tostring(draw_err)
 		if text ~= last_hud_error then
 			last_hud_error = text
+			Report.error("hud " .. text)
 			vise.log("cinecam: hud failed: " .. text)
 		end
 	end
