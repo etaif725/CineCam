@@ -1,20 +1,32 @@
-CineCam 2.0.0
-The holiday update. Merry Christmas to all!
+CineCam 2.1.0
+New animation engine, updated for VISE 0.9.x, for VODKA 0.9.2 and VISE 0.9.8.
 
-Formerly ViceCam. CineCam changes the driving camera shot only. Markers, Focus,
-look, reverse, steering and mouse capture stay the way the game handles them.
+Formerly ViceCam. Game driving, reverse, look, Focus, streaming and LOD stay
+with the game. CineCam owns the camera shot, lens collision, and camera animations.
+
+CineCam is a controller-first console driving camera. Mouse and keyboard stay
+simulated either way. MKB support may be lacking for the time being. Better
+MKB support is planned for the future.
 
 WHAT'S NEW
-  New F2 menu with Camera, Navigation, Presets and More. Changes apply live.
-  Three overlay themes: Christmas (default), New Year 2027 and CineCam.
-  Four new presets: Flying drone, Flying drone (dynamic), Chopper chase and Scooter.
-  Each measured vehicle frames your chosen look. Bikes, scooters and fast boats get their own.
-  Drone views no longer cause frame drops, smearing or LOD pops.
-  Garages, shops, passenger seats and mission firefights stay vanilla.
+  Pop-ins stay with the game. VODKA 0.9.x already helped a lot. CineCam now
+  leaves world streaming and the car LOD to the game on every shot.
+  Your preset stays on screen in reverse. A mouse keeps its own angle.
+  Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot.
+  Street chase rises before a short bridge. Chopper chase keeps its building
+  cuts, tunnel hold, traffic rules and engine punch.
+  F2 still opens the menu when VODKA frame generation puts VISE in safe mode.
+  Garages, shops, passenger seats, truck beds, gunner seats and mission vehicle fights stay vanilla.
+  That includes chopper, plane and boat passenger and gunner seats.
+  Story missions keep CineCam while you drive.
+  More > Camera extras > CineCam as passenger turns the camera on in those seats.
 
 NEEDS
-  VODKA 0.8.1 with VISE 0.7.0 or newer, GTA VI 1.0.2.1, story mode.
+  VODKA 0.9.2 with VISE 0.9.8, GTA VI 1.0.2.1, story mode.
+  After a VODKA update, rerun Install CineCam.cmd if CineCam does not start.
   In the VODKA launcher open Mods > VISE, install VISE and enable vise-luau.asi.
+  DualSense: leave VISE game_input_fallback on auto or on when SDL3 and XInput see no pad.
+  Set it to off only for JF native_input.dll. CineCam does not write vise.ini.
 
 INSTALL
   1. Extract this folder anywhere.
@@ -25,8 +37,9 @@ INSTALL
     powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target "D:\VODKA\scripts"
 
 UPDATE
-  Run the installer again. A ViceCam 1.3.0 or older install is replaced in place,
-  and retired files and old menu art are removed. Your settings and presets stay.
+  Run the installer again. A ViceCam 1.3.0 or older install is replaced,
+  the old vicecam scripts are removed, and retired files and old menu art go with them.
+  Your settings and presets stay.
   Old Page Up / Page Down binds move to F2 / F3.
 
 CONTROLS
@@ -36,23 +49,35 @@ CONTROLS
                    While the menu is open, in-game controls stay frozen.
   Mouse / R stick  Look around, including up and down.
                    More > Input > Input mode is Controller or MKB.
-                   Controller: right stick looks around. Auto-center matches Console, Off, or 1.5 s.
-                   MKB: hold right click, then move the mouse. Left click is the controller right trigger.
-                   MKB mouse look stays while you drive. Auto-center goes to Off.
+                   Controller: right stick looks around. The return stays the game's Vehicle camera auto-center.
+                   Mouse and stick look stay with the game. Move them and the shot follows the gameplay camera.
+                   A crash, gas, brake, and reverse leave that look alone.
+                   Your preset stays on screen in reverse. A mouse keeps its own angle.
+                   Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot.
+                   CineCam is a controller-first console driving camera. Mouse and keyboard stay simulated either way. MKB support may be lacking for the time being. Better MKB support is planned for the future.
+                   On MKB you can look back while driving forward. The mouse keeps the shot.
+                   Auto-center stays the game's Vehicle camera auto-center.
                    Also set Keyboard vehicle controls > Vehicle camera auto-center to Off.
+                   With that VODKA row Off, MKB never recenters.
+                   A game return on MKB waits until the mouse has been still for more than 1.5 s.
                    On VODKA, mouse look is native. If you enable vise-mnk, turn Mouse Look Lock on from that VISE page. F2 opens this menu.
-  LS + RS / L3 + R3  Focus look and highlights stay with the game camera.
-  Hold RS / R3     Look behind. Release to return to chase.
+  LS + RS / L3 + R3  Focus and highlights. The camera stays where it is.
+  Hold RS / R3     Look behind, including while the car is backing up.
+                   Release to return to chase.
+                   Chase stays forward even if the hidden camera remains reversed.
   Hold LB / Tab    Loadout stays with the game. CineCam steps aside.
-  Home / Share     Override preset on or off. It forces one preset on every vehicle.
-                   Pick it under Presets > Forced preset.
+  Home             Override preset on or off. It forces one preset on every vehicle.
+                   Pick it under Presets > Forced preset. Keyboard only.
   Esc              Close the menu.
 
   Garages, car shops and mod shops run vanilla. Turn that off under
   More > Camera extras > Off in garages and shops.
-  More > Camera extras > Off during missions keeps every story mission vanilla.
+  Story missions keep CineCam while you drive. Passenger seats, truck beds,
+  gunner seats, chopper, plane and boat passenger seats, and mission vehicle
+  fights stay vanilla. More > Camera extras > CineCam as passenger turns
+  the camera on in those seats.
 
 UNINSTALL
-  In your VODKA scripts folder, delete vicecam.luau, lib\vicecam_*.luau, the vicecam_fonts folder and the vicecam_ui folder.
+  In your VODKA scripts folder, delete cinecam.luau, lib\cinecam_*.luau, the cinecam_fonts folder and the cinecam_ui folder.
 
 Full guide, settings and FAQ are in README.md.

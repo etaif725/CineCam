@@ -1,0 +1,441 @@
+Caméra
+Navigation
+Préréglages
+Plus
+Caméra
+Navigation
+Préréglages
+Plus
+Commandes
+Extras caméra
+Effets
+Couleurs
+Combat
+Raccourcis
+Réglages enregistrés
+À propos
+Débogage
+Langue
+Langue du menu. Anglais, espagnol, russe, ukrainien, français, allemand et portugais.
+Préréglage nommé
+Gauche et Droite changent de préréglage. Les voitures gardent cette vue. Les motos démarrent sur Moto éloignée. Les vedettes et jet-skis démarrent sur Moto proche.
+Forcer le préréglage
+Activé : le préréglage forcé s'applique à tous les véhicules, motos, scooters et bateaux compris. La touche Origine l'active ou le coupe.
+Préréglage forcé
+Gauche et Droite choisissent le préréglage à forcer. Ceux d'origine et les vôtres conviennent.
+Créer un nouveau préréglage
+Tapez un nom, puis Entrée. Avec le nom proposé, il s'appellera Perso 1, Perso 2, etc. Jusqu'à 10.
+Enregistrer dans %s
+Enregistrer (vos préréglages)
+Remplace votre préréglage actuel par la caméra affichée.
+Renommer %s
+Renommer (vos préréglages)
+Tapez un nouveau nom pour votre préréglage actuel.
+Supprimer %s
+Supprimer (vos préréglages)
+Supprime votre préréglage actuel. La caméra garde ses réglages.
+Caméra activée
+Active ou coupe la caméra de conduite CineCam.
+Carrosserie
+Le type de carrosserie détecté par CineCam pour cadrer le véhicule. S'il est faux, choisissez le bon ci-dessous.
+Type de ce véhicule
+Gauche et Droite choisissent la carrosserie de ce véhicule si la détection se trompe. Le préréglage ne change pas.
+Préréglage
+Gauche et Droite chargent un préréglage. Les voitures gardent cette vue. Les motos démarrent sur Moto éloignée, les scooters électriques sur Scooter, les vedettes et jet-skis sur Moto proche.
+Distance
+Distance entre la caméra et la voiture. Les vues moto et scooter peuvent descendre sous 10 ft.
+Hauteur
+Hauteur de la caméra au-dessus de la voiture. Les vues moto peuvent descendre jusqu'au guidon. Poursuite hélico reste entre 85 ft et 115 ft.
+Côté
+Décale la caméra à gauche ou à droite. Pratique pour un angle guidon ou cockpit.
+Inclinaison
+Inclinaison de la caméra vers le bas. Une valeur positive regarde vers le haut depuis un point bas.
+FOV
+Champ de vision de la caméra.
+Vitesse de suivi
+Rapidité avec laquelle la caméra tourne avec la voiture. Plus haut, plus réactif.
+Revenir au préréglage
+Rétablit les valeurs du préréglage actuel.
+Enregistrer le préréglage
+Enregistre la caméra, les effets, le combat et les autres options. Un nouveau préréglage demande un nom.
+Plus d'options
+Mode, garages et magasins, regard libre, recentrage auto, zoom de burnout et les autres options.
+Flèches de virage
+Chevrons néon au-dessus de la voie au prochain virage de votre itinéraire GPS.
+Ligne d'itinéraire
+Les chevrons suivent votre itinéraire GPS et passent au rouge près de la destination.
+Couleur de mission
+Couleur pendant un itinéraire de mission.
+Couleur de destination
+Couleur de la destination que vous placez sur la carte.
+Luminosité
+Luminosité des chevrons.
+Flèches
+Combien de flèches dans la rangée, deux chevrons chacune.
+Lueur
+Force de la lumière néon le long des chevrons. 0 la coupe.
+Opacité de la ligne
+Opacité de la ligne d'itinéraire. Sous 100%, le jeu la dessine en pointillé.
+Apparaissent à
+Les flèches commencent à apparaître quand le virage est à cette distance.
+Distance de fondu
+Douceur avec laquelle les flèches s'effacent à l'approche.
+Disparaissent à
+Les flèches restent entières jusqu'à ce que vous soyez proche. Elles s'effacent ensuite et disparaissent à cette distance.
+Couleurs personnalisées
+Curseurs rouge, vert et bleu pour les couleurs de mission et de destination.
+Thème du menu
+Noël est le thème par défaut depuis la 2.0. Nouvel An 2027 est doré et nocturne. CineCam reprend les couleurs habituelles.
+Unités
+Unité de toutes les distances du menu.
+Extras caméra
+Mode, garages et magasins, marche arrière, collision, regard libre, zoom du drone, recentrage auto et zoom de burnout.
+Commandes
+Manette ou clavier et souris. Le regard est toujours géré par le jeu. Avec MKB, le curseur s'affiche dans le menu.
+Effets
+Vitesse, nitro et drift : ouverture du champ, vibrations, traînées et caméra de drift.
+Combat
+Ce que fait CineCam quand vous visez ou tirez depuis un véhicule.
+Raccourcis
+Réassignez les touches du menu et de la caméra.
+Réglages enregistrés
+Enregistre la vue actuelle, les zooms, le recentrage auto et le thème.
+À propos
+Crédits, version et mentions légales de CineCam.
+Débogage
+État en direct de la caméra, de l'itinéraire, des flèches et des sondes.
+Fermer
+Ferme le menu CineCam.
+Type de commande
+Manette utilise la manette dans le menu. MKB affiche le curseur de la souris. Le regard est toujours géré par le jeu. Avec MKB, la souris peut regarder derrière pendant que vous avancez.
+Mode
+Raccourci : la touche caméra change la vue. Auto : CineCam s'active quand vous montez dans un véhicule.
+Couper dans garages et magasins
+Activé : CineCam se coupe dans les garages, ateliers et concessions, et revient quand vous sortez.
+CineCam en passager
+Activé : CineCam fonctionne aussi aux places passager, dans la benne et aux postes de tir, hélicos, avions et bateaux compris. Désactivé : ces places gardent la caméra du jeu.
+Pivoter en marche arrière
+Activé : en marche arrière à la manette, la caméra pivote vers l'avant de la voiture. À la souris, vous gardez votre angle. Désactivé : la caméra reste derrière. Les drones et Poursuite hélico gardent leur plan.
+Collision de la caméra
+Empêche la caméra de traverser les murs et les plafonds bas, et garde la voiture en vue.
+Regard libre
+La caméra suit la vue du jeu, donc la souris et le stick marchent comme d'habitude. Les drones et Poursuite hélico gardent leur propre plan.
+Recentrage auto
+La caméra suit la vue du jeu. Le recentrage se règle dans VODKA, sous Keyboard vehicle controls > Vehicle camera auto-center. S'il est sur Off, la vue ne se recentre jamais seule avec MKB. S'il est actif, il attend que la souris soit immobile depuis 1.5 s.
+Zoom auto du drone
+Les drones adaptent le zoom à la route et à la vitesse. Désactivé, ils gardent le FOV du préréglage.
+Zoom maximal du drone
+Le plan le plus serré que le drone peut prendre. Un FOV plus bas rapproche.
+Zoom minimal du drone
+Le plan le plus large que le drone peut prendre. Un FOV plus haut éloigne.
+Burnout : voitures et motos
+Plan pour les burnouts et les 360 en voiture et à moto. Par défaut : Proche.
+Burnout : SUV et fourgons
+Plan pour les burnouts et les 360 en SUV, fourgon et pickup. Par défaut : Moyen.
+Burnout : camions et bus
+Plan pour les burnouts et les 360 en camion et en bus. Par défaut : Loin.
+Réinitialiser les plans burnout
+Rend à chaque type de véhicule son plan d'origine.
+Caméra ivre
+Un tangage façon GTA IV pour voitures et motos. Les autres véhicules restent stables.
+Intensité
+Amplitude du tangage et de l'inclinaison.
+Vitesse du tangage
+Rapidité du tangage.
+Force des effets
+Force de tous les effets de vitesse et de nitro. Enregistrée avec le préréglage.
+FOV de vitesse
+Ouverture du champ de vision à haute vitesse.
+Vibrations de vitesse
+Une vibration légère et rapide à haute vitesse.
+Effets nitro
+Tout ce qui suit s'active pendant la nitro.
+Ouverture du FOV
+Ouverture maximale du FOV pendant la nitro, sur tous les préréglages.
+Recul de caméra
+La caméra recule et descend un peu, comme si la voiture lui échappait.
+Vibrations
+Une vibration forte et rapide pendant la nitro.
+Traînées sur les bords
+Lignes blanches de vitesse près des bords de l'écran.
+Traînées de vent 3D
+De légères traînées de vent blanches qui filent le long de la voiture.
+Caméra de drift
+En drift, la caméra suit la vraie trajectoire de la voiture et montre son flanc.
+Liberté en drift
+Part du drift que la caméra laisse voir. Enregistrée avec le préréglage.
+Couleur de mission
+Gauche et Droite changent la couleur.
+Mission : rouge
+Mission : vert
+Mission : bleu
+Valeur de 0 à 255.
+Mission : hex
+Tapez une couleur hex comme FF69B4.
+Couleur de destination
+Destination : rouge
+Destination : vert
+Destination : bleu
+Destination : hex
+Tapez une couleur hex comme 5AC8FA.
+Réinitialiser les couleurs
+Barbie Pink pour les missions, Bleu clair pour les destinations.
+Caméra du jeu en visée
+Passe en douceur à la caméra de tir du jeu pendant que vous visez ou tirez.
+Masquer les flèches en combat
+Masque les flèches pendant que vous visez ou tirez.
+Durée de transition
+Durée du changement de caméra.
+Délai de retour
+Temps sans viser ni tirer avant le retour de CineCam.
+Réagir à la touche de visée
+Change de caméra dès que vous appuyez sur la touche de visée.
+Touche de visée
+Appuyez sur Entrée, puis la touche ou le bouton de visée.
+Ouvrir le menu
+Appuyez sur Entrée, puis la nouvelle touche ou le bouton.
+Activer CineCam
+Appuyez sur Entrée, puis la nouvelle touche ou le bouton.
+Touche du préréglage forcé
+Active ou coupe le préréglage forcé. Clavier seulement. Choisissez-le dans l'onglet Préréglages.
+Réinitialiser les raccourcis
+F2 pour le menu, F3 pour la caméra, Origine pour le préréglage forcé.
+Aussi dans VISE Menu
+Enregistrer les réglages
+Enregistre tous les réglages de CineCam, la vue actuelle, le préréglage actif, les zooms, le recentrage auto et le thème.
+Charger au démarrage
+Activé : vos réglages enregistrés se chargent au lancement du jeu ou du mod. Désactivé : CineCam reprend où vous en étiez.
+Charger les réglages enregistrés
+Revient à vos réglages enregistrés et annule les changements faits depuis.
+Supprimer les réglages
+Supprime les réglages enregistrés. CineCam reprend où vous en étiez.
+Enregistré
+Caméra
+Collision
+Les sondes voient le feuillage
+Interrupteur de test. Désactivé : la collision caméra ignore arbres, buissons et feuilles.
+Dernière touche
+Mouvement
+Effets
+Combat
+Scène
+Route
+Prochain virage
+Bande de route
+Objets
+Projection
+Raster
+VISE Menu
+Noël
+Nouvel An 2027
+CineCam
+Impérial (ft)
+Métrique (m)
+Manette
+MKB
+Raccourci
+Auto
+Console
+Désactivé
+1.5 s
+Proche
+Moyen
+Loin
+Activé
+Coil V15
+Poursuite urbaine
+Moto proche
+Moto éloignée
+Scooter
+Poursuite cinéma
+Drone volant
+Drone dynamique
+Poursuite hélico
+Basse et proche
+Perso %d
+Vue non enregistrée
+%s (modifié)
+Préréglage actuel
+préréglage
+Super
+Sport
+Sport classique
+Muscle
+Coupé
+Compacte
+Berline
+SUV
+Pickup
+Fourgon
+Tout-terrain
+Buggy
+Kart
+Quad
+Moto
+Moto tout-terrain
+Scooter électrique
+Vélo
+Grand
+Bateau
+Aéronef
+Barbie Pink
+Bleu clair
+Coil Blue
+Blanc
+Cyan
+Citron vert
+Orange
+Rouge
+Violet
+Or
+Perso
+Caméra de conduite pour GTA VI.
+FAIT PAR
+MERCI
+AVIS
+VODKA, par skuza et contributeurs
+VISE, par letilav0 et contributeurs
+ViceCam a été créé par PEVsufferer. CineCam est un mod séparé.
+CineCam est une caméra de conduite console, pensée d'abord pour la manette. Le clavier et la souris restent simulés dans tous les cas. La prise en charge de MKB peut encore manquer pour le moment. Une meilleure prise en charge de MKB est prévue plus tard.
+Créé par des fans pour le mode solo. Sans lien avec Rockstar Games, Take-Two Interactive ni aucun constructeur.
+Appuyez sur une touche ou un bouton   Esc annule
+Tapez une couleur hex   Entrée valide   Esc annule
+Tapez un nom   Entrée enregistre   Esc annule
+Esc  Retour
+Souris ou flèches    Entrée    Esc Fermer
+Couleur hex
+Renommer le préréglage
+Nommez ce préréglage
+Appuyez sur une touche...
+%s (désactivé)
+Auto
+Désactivé
+D %s
+G %s
+CineCam est coupé dans le menu
+CineCam attend la fin de la scène
+Montez dans un véhicule pour utiliser CineCam
+CineCam activé
+CineCam coupé
+%s menu, %s caméra
+Réinitialiser les défauts
+Préréglage restauré
+Poursuite cinéma restauré
+Délai de réassignation dépassé
+Réassignation annulée
+Le préréglage forcé demande une touche du clavier
+Assigné à %s
+Les préréglages d'origine gardent leurs noms
+Vos %d emplacements sont pris. Supprimez-en un d'abord
+Couleur annulée
+Nom annulé
+Couleur appliquée
+Utilisez six chiffres hex, comme FF69B4
+Préréglage forcé désactivé
+Préréglage forcé : %s
+Un préréglage nommé %s existe déjà
+Enregistré comme %s
+Tapez un nom d'abord
+Renommé en %s
+Les préréglages d'origine sont en lecture seule. Utilisez Créer un nouveau préréglage
+Enregistré %s
+Les préréglages d'origine ne peuvent pas être supprimés
+Supprimé %s
+Impossible de sauver les réglages
+Réglages enregistrés. Activez Charger au démarrage pour les garder
+Réglages enregistrés. CineCam les chargera à chaque fois
+Pas encore de réglages enregistrés
+Réglages enregistrés chargés
+Les réglages enregistrés n'ont pas pu être lus
+Pas de réglages enregistrés à supprimer
+Réglages enregistrés supprimés
+Plans burnout réinitialisés
+Défauts Poursuite cinéma restaurés
+Rien de enregistré pour l'instant
+Enregistré %s
+Enregistré
+, charge au démarrage
+, ne charge pas au démarrage
+CineCam : Caméra
+Caméra de conduite réglable. Démarre sur Poursuite cinéma.
+Activer ou couper CineCam
+Active ou coupe CineCam dans ce véhicule.
+CineCam
+Activé : CineCam se coupe dans les garages, ateliers et concessions.
+Activé : CineCam fonctionne aussi aux places passager, dans la benne et aux postes de tir, hélicos, avions et bateaux compris. Désactivé : ces places gardent la caméra du jeu.
+Activé : le préréglage forcé s'applique à tous les véhicules. La touche Origine l'active ou le coupe.
+Forcer le préréglage : %s   ( > )
+Choisissez le préréglage à forcer.
+Préréglage forcé : %s   ( > )
+Gauche et Droite chargent un préréglage. Les voitures gardent cette vue. Les motos démarrent sur Moto éloignée, les scooters électriques sur Scooter, les vedettes et jet-skis sur Moto proche.
+Préréglage : %s   ( > )
+Enregistrer le préréglage (%s)
+Enregistre la caméra, les effets, le combat et les autres options. Un nouveau préréglage demande un nom.
+Enregistre la caméra, les effets, le combat et le reste comme nouveau préréglage utilisateur (jusqu'à 10).
+Remplace votre préréglage actuel par la caméra affichée.
+Raccourci : la touche caméra change la vue. Auto : CineCam s'active quand vous montez dans un véhicule.
+Mode : %s   ( > )
+Champ de vision
+Lissage
+Rapidité avec laquelle la caméra tourne avec la voiture. Plus haut, plus réactif.
+La caméra suit la vue du jeu, donc la souris et le stick marchent comme d'habitude. Les drones et Poursuite hélico gardent leur propre plan.
+Recentrage auto : %s   ( > )
+%s : %s   ( > )
+Empêche la caméra de traverser les murs et les plafonds bas, et garde la voiture en vue.
+Un tangage façon GTA IV pour voitures et motos.
+Intensité de la caméra ivre
+Vitesse du tangage
+CineCam : Effets
+Effets de vitesse, nitro et drift.
+Les effets ci-dessous s'activent pendant la nitro.
+Ouverture maximale du FOV pendant la nitro, sur tous les préréglages.
+La caméra recule et descend un peu quand la voiture accélère.
+Vibrations de nitro
+En drift, la caméra suit la vraie trajectoire de la voiture.
+CineCam : Flèches
+Chevrons de virage néon et bande de route sur votre GPS.
+Chevrons néon sur la voie au prochain virage.
+Fait défiler les couleurs. Les couleurs RVB personnalisées se règlent dans le menu F2.
+Opacité de la ligne d'itinéraire.
+Les flèches restent entières jusqu'à ce que vous soyez proche. Elles s'effacent ensuite et disparaissent à cette distance, avant le virage.
+Force de la lumière néon le long des chevrons.
+Unités de chaque distance CineCam.
+Unités : %s   ( > )
+Noël est le thème par défaut depuis la 2.0. Nouvel An 2027 est doré et nocturne. CineCam reprend les couleurs habituelles.
+Thème du menu : %s   ( > )
+CineCam : Commandes
+Manette ou souris et clavier.
+Type de commande : %s   ( > )
+Langue : %s   ( > )
+CineCam : Combat et touches
+Relais de tir et raccourcis.
+Passe en douceur à la caméra de tir du jeu pendant que vous visez ou tirez.
+Masque les flèches pendant que vous visez ou tirez.
+Ouvre l'overlay CineCam sur Raccourcis, où les touches sont capturées.
+Réassigner les touches (menu %s, caméra %s, visée %s, forçage %s)
+Restaure chaque réglage CineCam aux défauts Poursuite cinéma.
+Tout remettre aux défauts Poursuite cinéma
+CineCam : Réglages enregistrés
+Enregistrez votre configuration et chargez-la à chaque démarrage de CineCam.
+Enregistrer les réglages   (%s)
+CineCam : À propos
+Crédits, version et mentions légales de CineCam.
+CineCam  %s
+CineCam est fait par HungryBamba.
+Fait par HungryBamba (@etaif725 on GitHub)
+CineCam fonctionne dans VODKA.
+Merci : VODKA, par skuza et contributeurs
+CineCam fonctionne sur VISE.
+Merci : VISE, par letilav0 et contributeurs
+ViceCam a été créé par PEVsufferer. CineCam est un mod séparé.
+ViceCam a été créé par PEVsufferer
+D'abord la manette. MKB peut manquer pour l'instant
+Créé par des fans, sans lien avec Rockstar
+%s : %s   ( %s )
+%s : %s   ( > )
+menu_bridge.luau introuvable (mettez VISE à jour)
+cette version de VISE n'a pas de pont de menu
+échec : %s
+Extensions & Custom Menus
+publication refusée (menu trop grand?)
+non chargé

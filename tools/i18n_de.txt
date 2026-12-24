@@ -1,0 +1,441 @@
+Kamera
+Navigation
+Presets
+Mehr
+Kamera
+Navigation
+Presets
+Mehr
+Steuerung
+Kamera-Extras
+Effekte
+Farben
+Kampf
+Tastenbelegung
+Gespeicherte Einstellungen
+Über CineCam
+Debug
+Sprache
+Menüsprache. Englisch, Spanisch, Russisch, Ukrainisch, Französisch, Deutsch und Portugiesisch.
+Benanntes Preset
+Links und Rechts wechseln das Preset. Autos behalten diese Ansicht. Motorräder starten mit Motorrad fern. Motorboote und Jetskis starten mit Motorrad nah.
+Preset erzwingen
+An: Das erzwungene Preset gilt für alle Fahrzeuge, auch Motorräder, Roller und Boote. Die Taste Pos1 schaltet es um.
+Erzwungenes Preset
+Links und Rechts wählen das erzwungene Preset. Eingebaute und eigene Presets funktionieren beide.
+Als neues Preset speichern
+Namen eingeben, dann Enter. Mit dem Vorschlag heißt es Eigenes 1, Eigenes 2 usw. Bis zu 10.
+In %s speichern
+In Preset speichern (nur eigene)
+Überschreibt Ihr aktuelles Preset mit der Kamera, die Sie gerade sehen.
+%s umbenennen
+Preset umbenennen (nur eigene)
+Geben Sie einen neuen Namen für Ihr aktuelles Preset ein.
+%s löschen
+Preset löschen (nur eigene)
+Löscht Ihr aktuelles Preset. Die Kamera behält ihre Werte.
+Kamera aktiv
+Schaltet die CineCam-Fahrkamera an oder aus.
+Karosserie
+Der Fahrzeugtyp, den CineCam für den Bildausschnitt erkannt hat. Falls er nicht stimmt, legen Sie ihn darunter fest.
+Fahrzeugtyp festlegen
+Links und Rechts wählen den Typ dieses Fahrzeugs, wenn die Erkennung falsch liegt. Das Preset bleibt gleich.
+Preset
+Links und Rechts laden ein Preset. Autos behalten diese Ansicht. Motorräder starten mit Motorrad fern, E-Roller mit Scooter, Motorboote und Jetskis mit Motorrad nah.
+Abstand
+Abstand der Kamera zum Auto. Ansichten für Motorrad und Roller können näher als 10 ft heran.
+Höhe
+Höhe der Kamera über dem Auto. Motorradansichten können bis zum Lenker herunter. Hubschrauberverfolgung bleibt zwischen 85 ft und 115 ft.
+Seite
+Verschiebt die Kamera nach links oder rechts, zum Beispiel für eine Lenker- oder Cockpitansicht.
+Neigung
+Wie stark die Kamera nach unten blickt. Positive Werte blicken von unten nach oben.
+FOV
+Sichtfeld der Kamera.
+Reaktionstempo
+Wie schnell die Kamera mit dem Auto mitschwenkt. Höhere Werte reagieren direkter.
+Preset zurücksetzen
+Stellt die Werte des aktuellen Presets wieder her.
+Preset speichern
+Speichert Kamera, Effekte, Kampf und die übrigen Optionen. Ein neues Preset fragt nach einem Namen.
+Mehr Optionen
+Modus, Garagen und Läden, Umschauen, automatisches Zentrieren, Burnout-Zoom und alle übrigen Optionen.
+Abbiegepfeile
+Neon-Chevrons über der Spur an der nächsten Kurve Ihrer GPS-Route.
+Routenlinie
+Die Chevrons folgen Ihrer GPS-Route und werden rot nahe am Ziel.
+Missionsfarbe
+Farbe, solange eine Missionsroute aktiv ist.
+Zielfarbe
+Farbe für das Ziel, das Sie auf der Karte setzen.
+Helligkeit
+Wie hell die Chevrons leuchten.
+Pfeile
+Wie viele Pfeile in der Reihe, je zwei Chevrons.
+Leuchten
+Stärke des Neonlichts entlang der Chevrons. 0 schaltet es aus.
+Deckkraft der Linie
+Deckkraft der Routenlinie. Unter 100% zeichnet das Spiel sie gepunktet.
+Erscheinen ab
+Ab diesem Abstand zur Kurve erscheinen die Pfeile.
+Ausblendstrecke
+Wie sanft die Pfeile beim Näherkommen verblassen.
+Verschwinden ab
+Die Pfeile bleiben voll sichtbar, bis Sie nah dran sind. Dann verblassen sie und sind ab diesem Abstand weg.
+Eigene Farben
+Regler für Rot, Grün und Blau der Missions- und Zielfarbe.
+Menü-Design
+Weihnachten ist seit 2.0 der Standard. Neujahr 2027 ist golden und nächtlich. CineCam nutzt die gewohnten Farben.
+Einheiten
+Einheit für alle Abstände im Menü.
+Kamera-Extras
+Modus, Garagen und Läden, Rückwärtsfahrt, Kollision, Umschauen, Drohnenzoom, automatisches Zentrieren und Burnout-Zoom.
+Steuerung
+Controller oder Maus und Tastatur. Das Umsehen steuert immer das Spiel. Mit MKB erscheint der Mauszeiger im Menü.
+Effekte
+Tempo, Nitro und Drift: weiteres Sichtfeld, Rütteln, Streifen und Driftkamera.
+Kampf
+Was CineCam macht, wenn Sie aus einem Fahrzeug zielen oder schießen.
+Tastenbelegung
+Menü- und Kameratasten neu belegen.
+Gespeicherte Einstellungen
+Speichert die aktuelle Ansicht, die Zooms, das Zentrieren und das Design.
+Über CineCam
+Mitwirkende, Version und rechtlicher Hinweis zu CineCam.
+Debug
+Aktueller Zustand von Kamera, Route, Pfeilen und Sonden.
+Schließen
+Schließt das CineCam-Menü.
+Steuerungsart
+Controller steuert das Menü mit dem Controller. MKB zeigt den Mauszeiger. Das Umsehen steuert immer das Spiel. Mit MKB können Sie beim Vorwärtsfahren mit der Maus nach hinten schauen.
+Modus
+Per Taste: Die Kamerataste wechselt die Ansicht. Auto: CineCam startet, wenn Sie in ein Fahrzeug steigen.
+In Garagen und Läden aus
+An: CineCam pausiert in Garagen, Werkstätten und Autohäusern und kommt zurück, wenn Sie herausfahren.
+CineCam als Beifahrer
+An: CineCam läuft auch auf Beifahrersitz, Ladefläche und an Geschützen, auch in Hubschraubern, Flugzeugen und Booten. Aus: Dort bleibt die Spielkamera.
+Beim Rückwärtsfahren drehen
+An: Beim Rückwärtsfahren mit dem Controller schwenkt die Kamera zur Front des Autos. Mit der Maus behalten Sie Ihren Winkel. Aus: Die Kamera bleibt hinter dem Auto. Drohnen und Hubschrauberverfolgung behalten ihre Einstellung.
+Kamerakollision
+Hält die Kamera aus Wänden und niedrigen Decken heraus und das Auto im Bild.
+Umschauen
+Die Kamera folgt der Sicht des Spiels, Maus und Stick funktionieren also wie gewohnt. Drohnen und Hubschrauberverfolgung behalten ihre eigene Einstellung.
+Automatisch zentrieren
+Die Kamera folgt der Sicht des Spiels. Das Zentrieren stellen Sie in VODKA ein, unter Keyboard vehicle controls > Vehicle camera auto-center. Steht es dort auf Off, zentriert sich die Sicht mit MKB nie von selbst. Ist es aktiv, wartet es, bis die Maus 1.5 s stillsteht.
+Automatischer Drohnenzoom
+Drohnen passen den Zoom an Straße und Tempo an. Aus behält das FOV des Presets.
+Stärkster Drohnenzoom
+Der engste Bildausschnitt der Drohne. Ein kleineres FOV holt näher heran.
+Schwächster Drohnenzoom
+Der weiteste Bildausschnitt der Drohne. Ein größeres FOV zeigt mehr.
+Burnout: Autos, Motorräder
+Ansicht für Burnouts und 360-Grad-Drehungen mit Autos und Motorrädern. Standard: Nah.
+Burnout: SUVs und Vans
+Ansicht für Burnouts und 360-Grad-Drehungen mit SUVs, Vans und Pickups. Standard: Mittel.
+Burnout: Lkw und Busse
+Ansicht für Burnouts und 360-Grad-Drehungen mit Lkw und Bussen. Standard: Weit.
+Burnout-Ansichten zurücksetzen
+Gibt jedem Fahrzeugtyp seine ursprüngliche Ansicht zurück.
+Betrunkene Kamera
+Ein Schwanken im Stil von GTA IV für Autos und Motorräder. Andere Fahrzeuge bleiben ruhig.
+Stärke
+Wie weit die Kamera schwankt und kippt.
+Tempo des Schwankens
+Wie schnell die Kamera schwankt.
+Effektstärke
+Stärke aller Tempo- und Nitroeffekte. Wird mit dem Preset gespeichert.
+FOV bei hohem Tempo
+Wie weit sich das Sichtfeld bei hohem Tempo öffnet.
+Rütteln bei hohem Tempo
+Ein leichtes, schnelles Rütteln bei hohem Tempo.
+Nitroeffekte
+Alles darunter wirkt, solange Nitro läuft.
+FOV-Schub
+Wie weit Nitro das Sichtfeld höchstens öffnet, bei jedem Preset.
+Kameraruck
+Die Kamera fällt etwas zurück und sinkt ab, als würde das Auto ihr davonfahren.
+Rütteln
+Ein starkes, schnelles Rütteln während Nitro.
+Streifen am Bildrand
+Weiße Tempolinien an den Bildrändern.
+Windstreifen in 3D
+Zarte weiße Windstreifen, die am Auto vorbeiziehen.
+Driftkamera
+Beim Driften folgt die Kamera der echten Fahrtrichtung und zeigt die Seite des Autos.
+Spielraum beim Driften
+Wie viel vom Drift die Kamera zeigt. Wird mit dem Preset gespeichert.
+Missionsfarbe
+Links und Rechts wechseln die Farbe.
+Mission: Rot
+Mission: Grün
+Mission: Blau
+Wert von 0 bis 255.
+Mission: Hex
+Geben Sie eine Hexfarbe wie FF69B4 ein.
+Zielfarbe
+Ziel: Rot
+Ziel: Grün
+Ziel: Blau
+Ziel: Hex
+Geben Sie eine Hexfarbe wie 5AC8FA ein.
+Farben zurücksetzen
+Barbie Pink für Missionen, Hellblau für Ziele.
+Spielkamera beim Zielen
+Wechselt sanft zur Schusskamera des Spiels, solange Sie zielen oder schießen.
+Pfeile im Kampf ausblenden
+Blendet die Pfeile aus, solange Sie zielen oder schießen.
+Dauer des Übergangs
+Wie lange der Kamerawechsel dauert.
+Wartezeit bis zur Rückkehr
+Zeit ohne Zielen und Schießen, bis CineCam zurückkommt.
+Auf Zieltaste reagieren
+Wechselt die Kamera, sobald Sie die Zieltaste drücken.
+Zieltaste
+Enter drücken, dann die Taste oder den Knopf, mit dem Sie zielen.
+Menü öffnen
+Enter drücken, dann die neue Taste oder den Pad-Knopf.
+CineCam an/aus
+Enter drücken, dann die neue Taste oder den Pad-Knopf.
+Taste zum Erzwingen
+Schaltet das erzwungene Preset an und aus. Nur Tastatur. Welches Preset gilt, wählen Sie im Tab Presets.
+Tasten zurücksetzen
+F2 für das Menü, F3 für die Kamera, Pos1 für das erzwungene Preset.
+Auch in VISE Menu
+Einstellungen speichern
+Speichert alle CineCam-Einstellungen, die aktuelle Ansicht, das aktive Preset, die Zooms, das Zentrieren und das Design.
+Beim Start laden
+An: Ihre gespeicherten Einstellungen werden bei jedem Start von Spiel oder Mod geladen. Aus: CineCam macht dort weiter, wo Sie aufgehört haben.
+Einstellungen jetzt laden
+Kehrt zu Ihren gespeicherten Einstellungen zurück und verwirft spätere Änderungen.
+Einstellungen löschen
+Löscht die gespeicherten Einstellungen. CineCam macht dort weiter, wo Sie aufgehört haben.
+Gespeichert
+Kamera
+Kollision
+Sonden sehen Laub
+Testschalter. Aus: Kamerakollision ignoriert Bäume, Büsche und Blätter.
+Letzte Taste
+Bewegung
+Effekte
+Kampf
+Szene
+Route
+Nächste Kurve
+Straßenband
+Objekte
+Projektion
+Raster
+VISE Menu
+Weihnachten
+Neujahr 2027
+CineCam
+Imperial (ft)
+Metrisch (m)
+Controller
+MKB
+Per Taste
+Auto
+Konsole
+Aus
+1.5 s
+Nah
+Mittel
+Weit
+An
+Coil V15
+Verfolgung in der Stadt
+Motorrad nah
+Motorrad fern
+Scooter
+Filmverfolgung
+Flugdrohne
+Dynamische Drohne
+Hubschrauberverfolgung
+Tief und nah
+Eigenes %d
+Ungespeicherte Ansicht
+%s (geändert)
+Aktuelles Preset
+Preset
+Super
+Sport
+Sportklassiker
+Muscle
+Coupé
+Kompakt
+Limousine
+SUV
+Pickup
+Van
+Geländewagen
+Buggy
+Kart
+Quad
+Motorrad
+Geländemotorrad
+E-Roller
+Fahrrad
+Groß
+Boot
+Flugzeug
+Barbie Pink
+Hellblau
+Coil Blue
+Weiß
+Cyan
+Limette
+Orange
+Rot
+Violett
+Gold
+Eigene
+Fahrkamera für GTA VI.
+ERSTELLT VON
+DANKE
+HINWEIS
+VODKA von skuza und Mitwirkenden
+VISE von letilav0 und Mitwirkenden
+ViceCam wurde von PEVsufferer erstellt. CineCam ist ein eigener Mod.
+CineCam ist eine Konsolen-Fahrkamera, zuerst für den Controller gedacht. Maus und Tastatur bleiben so oder so simuliert. Die MKB-Unterstützung kann vorerst noch fehlen. Eine bessere MKB-Unterstützung ist für später geplant.
+Von Fans für den Einzelspieler gemacht. Keine Verbindung zu Rockstar Games, Take-Two Interactive oder einem Fahrzeughersteller.
+Taste oder Pad-Knopf drücken   Esc bricht ab
+Hexfarbe eingeben   Enter übernimmt   Esc bricht ab
+Namen eingeben   Enter speichert   Esc bricht ab
+Esc  Zurück
+Maus oder Pfeile    Enter    Esc Schließen
+Hexfarbe
+Preset umbenennen
+Dieses Preset benennen
+Taste drücken...
+%s (aus)
+Auto
+Aus
+R %s
+L %s
+CineCam ist im Menü ausgeschaltet
+CineCam wartet auf das Ende der Szene
+Steigen Sie in ein Fahrzeug, um CineCam zu nutzen
+CineCam an
+CineCam aus
+%s Menü, %s Kamera
+Auf Standard zurücksetzen
+Preset wiederhergestellt
+Filmverfolgung wiederhergestellt
+Neubelegung abgelaufen
+Neubelegung abgebrochen
+Preset erzwingen braucht eine Taste der Tastatur
+Belegt mit %s
+Eingebaute Presets behalten ihre Namen
+Alle %d Plätze sind belegt. Löschen Sie zuerst einen
+Farbe abgebrochen
+Name abgebrochen
+Farbe übernommen
+Sechs Hexziffern eingeben, zum Beispiel FF69B4
+Erzwungenes Preset aus
+Erzwungenes Preset: %s
+Ein Preset namens %s gibt es schon
+Gespeichert als %s
+Geben Sie zuerst einen Namen ein
+Umbenannt in %s
+Eingebaute Presets sind schreibgeschützt. Nutzen Sie Als neues Preset speichern
+%s gespeichert
+Eingebaute Presets können nicht gelöscht werden
+%s gelöscht
+Einstellungen konnten nicht gespeichert werden
+Einstellungen gespeichert. Schalten Sie Beim Start laden an, um sie immer zu nutzen
+Einstellungen gespeichert. CineCam lädt sie jedes Mal
+Noch keine gespeicherten Einstellungen
+Gespeicherte Einstellungen geladen
+Die gespeicherten Einstellungen konnten nicht gelesen werden
+Keine gespeicherten Einstellungen zum Löschen
+Gespeicherte Einstellungen gelöscht
+Burnout-Ansichten zurückgesetzt
+Standardwerte von Filmverfolgung wiederhergestellt
+Noch nichts gespeichert
+Gespeichert %s
+Gespeichert
+, lädt beim Start
+, lädt nicht beim Start
+CineCam: Kamera
+Frei einstellbare Fahrkamera. Startet mit Filmverfolgung.
+CineCam an- oder ausschalten
+Schaltet CineCam in diesem Fahrzeug an oder aus.
+CineCam
+An: CineCam pausiert in Garagen, Werkstätten und Autohäusern.
+An: CineCam läuft auch auf Beifahrersitz, Ladefläche und an Geschützen, auch in Hubschraubern, Flugzeugen und Booten. Aus: Dort bleibt die Spielkamera.
+An: Das erzwungene Preset gilt für alle Fahrzeuge. Die Taste Pos1 schaltet es um.
+Preset erzwingen: %s   ( > )
+Wählen Sie das Preset, das erzwungen wird.
+Erzwungenes Preset: %s   ( > )
+Links und Rechts laden ein Preset. Autos behalten diese Ansicht. Motorräder starten mit Motorrad fern, E-Roller mit Scooter, Motorboote und Jetskis mit Motorrad nah.
+Preset: %s   ( > )
+Preset speichern (%s)
+Speichert Kamera, Effekte, Kampf und die übrigen Optionen. Ein neues Preset fragt nach einem Namen.
+Speichert Kamera, Effekte, Kampf und die übrigen Optionen als neues Preset (bis zu 10).
+Überschreibt Ihr aktuelles Preset mit der Kamera, die Sie gerade sehen.
+Per Taste: Die Kamerataste wechselt die Ansicht. Auto: CineCam startet, wenn Sie in ein Fahrzeug steigen.
+Modus: %s   ( > )
+Sichtfeld
+Glättung
+Wie schnell die Kamera mit dem Auto mitschwenkt. Höhere Werte reagieren direkter.
+Die Kamera folgt der Sicht des Spiels, Maus und Stick funktionieren also wie gewohnt. Drohnen und Hubschrauberverfolgung behalten ihre eigene Einstellung.
+Automatisch zentrieren: %s   ( > )
+%s: %s   ( > )
+Hält die Kamera aus Wänden und niedrigen Decken heraus und das Auto im Bild.
+Ein Schwanken im Stil von GTA IV für Autos und Motorräder.
+Stärke des Schwankens
+Tempo des Schwankens
+CineCam: Effekte
+Tempo-, Nitro- und Drifteffekte.
+Die Nitroeffekte darunter wirken, solange Nitro läuft.
+Wie weit Nitro das Sichtfeld höchstens öffnet, bei jedem Preset.
+Die Kamera fällt etwas zurück und sinkt ab, wenn das Auto beschleunigt.
+Nitrorütteln
+Beim Driften folgt die Kamera der echten Fahrtrichtung.
+CineCam: Pfeile
+Neonpfeile für Kurven und die Linie auf Ihrer GPS-Route.
+Neon-Chevrons über der Spur an der nächsten Kurve.
+Wechselt durch die Farben. Eigene RGB-Farben stellen Sie im F2-Menü ein.
+Deckkraft der Routenlinie.
+Die Pfeile bleiben voll sichtbar, bis Sie nah dran sind. Dann verblassen sie und sind ab diesem Abstand weg, noch vor der Kurve.
+Stärke des Neonlichts entlang der Chevrons.
+Einheiten für jeden CineCam-Abstand.
+Einheiten: %s   ( > )
+Weihnachten ist seit 2.0 der Standard. Neujahr 2027 ist golden und nächtlich. CineCam nutzt die gewohnten Farben.
+Menü-Design: %s   ( > )
+CineCam: Steuerung
+Controller oder Maus und Tastatur.
+Steuerungsart: %s   ( > )
+Sprache: %s   ( > )
+CineCam: Kampf und Tasten
+Drive-by-Übergabe und Tasten.
+Wechselt sanft zur Schusskamera des Spiels, solange Sie zielen oder schießen.
+Blendet die Pfeile aus, solange Sie zielen oder schießen.
+Öffnet die Seite Tastenbelegung im F2-Menü.
+Tasten neu belegen (Menü %s, Kamera %s, Zielen %s, Preset %s)
+Setzt alle CineCam-Einstellungen auf Filmverfolgung zurück.
+Alles auf Filmverfolgung zurücksetzen
+CineCam: Gespeicherte Einstellungen
+Speichern Sie Ihre Konfiguration und laden Sie sie bei jedem Start von CineCam.
+Einstellungen speichern   (%s)
+CineCam: Über
+Mitwirkende, Version und rechtlicher Hinweis zu CineCam.
+CineCam  %s
+CineCam ist von HungryBamba.
+Gemacht von HungryBamba (@etaif725 on GitHub)
+CineCam läuft in VODKA.
+Danke: VODKA von skuza und Mitwirkenden
+CineCam läuft auf VISE.
+Danke: VISE von letilav0 und Mitwirkenden
+ViceCam wurde von PEVsufferer erstellt. CineCam ist ein eigener Mod.
+ViceCam wurde von PEVsufferer erstellt
+Zuerst Controller. MKB kann vorerst fehlen
+Von Fans gemacht, keine Verbindung zu Rockstar
+%s: %s   ( %s )
+%s: %s   ( > )
+menu_bridge.luau nicht gefunden (VISE aktualisieren)
+dieser VISE-Build hat keine Menübrücke
+fehlgeschlagen: %s
+Extensions & Custom Menus
+Veröffentlichung abgelehnt (Menü zu groß?)
+nicht geladen

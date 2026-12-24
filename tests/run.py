@@ -1,4 +1,4 @@
-"""Bundles the ViceCam scripts with tests/harness.luau and runs them with luau.exe.
+"""Bundles the CineCam scripts with tests/harness.luau and runs them with luau.exe.
 
 Usage: python tests/run.py [path-to-luau.exe]
 The default luau.exe is .tools/luau.exe (from https://github.com/luau-lang/luau/releases).
@@ -52,11 +52,22 @@ def check_natives(paths: list[str]) -> bool:
     return not missing
 
 
-UI_PATH = re.compile(r'"(vicecam_ui/[^"]+)"')
+# These fault inside GTA VI 1.0.2.1 and can hang the game. Both read a 64-bit model hash.
+UNSAFE_NATIVES = ("VEHICLE::GET_CLOSEST_VEHICLE", "VEHICLE::GET_RANDOM_VEHICLE_IN_SPHERE")
+
+
+def check_unsafe(paths: list[str]) -> bool:
+    bad = [f"{os.path.basename(p)}: {n}" for p in paths for n in UNSAFE_NATIVES if f'"{n}"' in read(p)]
+    for b in bad:
+        print("natives: crashes the game: " + b)
+    return not bad
+
+
+UI_PATH = re.compile(r'"(cinecam_ui/[^"]+)"')
 
 
 def check_ui_files(paths: list[str]) -> bool:
-    """Every vicecam_ui image the scripts draw must ship in src/scripts/vicecam_ui."""
+    """Every cinecam_ui image the scripts draw must ship in src/scripts/cinecam_ui."""
     missing = []
     for p in paths:
         for line_no, line in enumerate(read(p).splitlines(), 1):
@@ -74,9 +85,11 @@ def main() -> int:
     # VISE's own libraries the mod requires (menu_bridge.luau, MIT, from letilav0/VISE).
     sources += glob.glob(os.path.join(ROOT, "tests", "vendor", "*.luau"))
     modules = {os.path.splitext(os.path.basename(p))[0]: read(p) for p in sources}
-    modules["vicecam_main"] = read(os.path.join(SCRIPTS, "vicecam.luau"))
-    own = glob.glob(os.path.join(SCRIPTS, "lib", "*.luau")) + [os.path.join(SCRIPTS, "vicecam.luau")]
+    modules["cinecam_main"] = read(os.path.join(SCRIPTS, "cinecam.luau"))
+    own = glob.glob(os.path.join(SCRIPTS, "lib", "*.luau")) + [os.path.join(SCRIPTS, "cinecam.luau")]
     if not check_natives(own):
+        return 1
+    if not check_unsafe(own):
         return 1
     if not check_ui_files(own):
         return 1

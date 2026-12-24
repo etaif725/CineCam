@@ -1,0 +1,441 @@
+Câmera
+Navegação
+Predefinições
+Mais
+Câmera
+Navegação
+Predefinições
+Mais
+Controles
+Extras da câmera
+Efeitos
+Cores
+Combate
+Atalhos
+Configurações salvas
+Sobre
+Depuração
+Idioma
+Idioma do menu. Inglês, espanhol, russo, ucraniano, francês, alemão e português.
+Predefinição nomeada
+Esquerda e Direita trocam a predefinição. Carros mantêm essa vista. Motos começam em Moto de longe. Lanchas e jet skis começam em Moto de perto.
+Forçar predefinição
+Ativado: a predefinição forçada vale para todos os veículos, inclusive motos, scooters e barcos. A tecla Home liga e desliga.
+Predefinição forçada
+Esquerda e Direita escolhem a predefinição forçada. Valem as de fábrica e as suas.
+Salvar como nova predefinição
+Digite um nome e pressione Enter. Se deixar o sugerido, ela se chamará Minha 1, Minha 2 etc. Até 10.
+Salvar em %s
+Salvar na predefinição (só suas)
+Substitui sua predefinição atual pela câmera que você vê agora.
+Renomear %s
+Renomear predefinição (só suas)
+Digite um novo nome para sua predefinição atual.
+Excluir %s
+Excluir predefinição (só suas)
+Exclui sua predefinição atual. A câmera mantém os valores.
+Câmera ativada
+Liga ou desliga a câmera de direção do CineCam.
+Carroceria
+O tipo de carroceria que o CineCam detectou para enquadrar o veículo. Se estiver errado, fixe o tipo abaixo.
+Fixar este veículo
+Esquerda e Direita escolhem a carroceria deste veículo quando a detecção erra. A predefinição não muda.
+Predefinição
+Esquerda e Direita carregam uma predefinição. Carros mantêm essa vista. Motos começam em Moto de longe, scooters elétricos em Scooter, lanchas e jet skis em Moto de perto.
+Distância
+Distância entre a câmera e o carro. As vistas de moto e scooter podem ficar a menos de 10 ft.
+Altura
+Altura da câmera acima do carro. As vistas de moto podem descer até o guidão. Perseguição de helicóptero fica entre 85 ft e 115 ft.
+Lado
+Move a câmera para a esquerda ou para a direita. Bom para um ângulo de guidão ou de cabine.
+Inclinação
+Inclinação da câmera para baixo. Um valor positivo olha para cima a partir de uma posição baixa.
+FOV
+Campo de visão da câmera.
+Velocidade de resposta
+Rapidez com que a câmera gira junto com o carro. Quanto maior, mais rápida a resposta.
+Voltar à predefinição
+Recupera os valores da predefinição atual.
+Salvar predefinição
+Salva a câmera, os efeitos, o combate e as outras opções. Uma predefinição nova pede um nome.
+Mais opções
+Modo, garagens e lojas, olhar em volta, centralização automática, zoom de burnout e as outras opções.
+Setas de curva
+Chevrons de neon sobre a faixa na próxima curva da rota GPS.
+Linha da rota
+Os chevrons seguem sua rota GPS e ficam vermelhos perto do destino.
+Cor de missão
+Cor enquanto uma rota de missão está ativa.
+Cor do destino
+Cor do destino que você marca no mapa.
+Brilho
+Intensidade do brilho dos chevrons.
+Setas
+Quantas setas na fila, dois chevrons cada.
+Brilho neon
+Força da luz de neon ao longo dos chevrons. 0 desliga.
+Opacidade da linha
+Opacidade da linha da rota. Abaixo de 100% o jogo a desenha pontilhada.
+Aparecem a
+As setas começam a aparecer quando a curva está nesta distância.
+Distância de fade
+Suavidade com que as setas somem quando você se aproxima.
+Somem a
+As setas ficam inteiras até você chegar perto. Depois elas somem aos poucos até esta distância.
+Cores próprias
+Controles de vermelho, verde e azul para as cores de missão e destino.
+Tema do menu
+Natal é o tema padrão desde a 2.0. Ano Novo 2027 é dourado e noturno. CineCam usa as cores de sempre.
+Unidades
+Unidade de todas as distâncias do menu.
+Extras da câmera
+Modo, garagens e lojas, marcha à ré, colisão, olhar em volta, zoom do drone, centralização automática e zoom de burnout.
+Controles
+Controle ou teclado e mouse. Quem move a visão é sempre o jogo. Com MKB aparece o ponteiro no menu.
+Efeitos
+Velocidade, nitro e drift: abertura da lente, vibração, rastros e câmera de drift.
+Combate
+O que o CineCam faz quando você mira ou atira de um veículo.
+Atalhos
+Reatribua as teclas do menu e da câmera.
+Configurações salvas
+Salva a vista atual, os zooms, a centralização automática e o tema.
+Sobre
+Créditos, versão e aviso legal do CineCam.
+Depuração
+Estado da câmera, da rota, das setas e das sondas em tempo real.
+Fechar
+Fecha o menu CineCam.
+Tipo de controle
+Controle usa o controle no menu. MKB mostra o ponteiro do mouse. Quem move a visão é sempre o jogo. Com MKB você pode olhar para trás com o mouse enquanto dirige para a frente.
+Modo
+Atalho: a tecla da câmera troca a vista. Auto: liga quando você entra num veículo.
+Desligar em garagens e lojas
+Ativado: o CineCam desliga em garagens, oficinas e concessionárias, e volta quando você sai.
+CineCam como passageiro
+Ativado: o CineCam também funciona nos bancos de passageiro, na caçamba e nos postos de tiro, inclusive em helicópteros, aviões e barcos. Desativado: nesses lugares fica a câmera do jogo.
+Virar na marcha à ré
+Ativado: ao dar ré com o controle, a câmera gira para a frente do carro. Com o mouse você mantém seu ângulo. Desativado: a câmera continua atrás. Os drones e Perseguição de helicóptero mantêm o próprio plano.
+Colisão da câmera
+Impede que a câmera atravesse paredes e tetos baixos, e mantém o carro à vista.
+Olhar em volta
+A câmera segue a visão do jogo, então mouse e analógico funcionam como sempre. Os drones e Perseguição de helicóptero mantêm o próprio plano.
+Centralização automática
+A câmera segue a visão do jogo. A centralização é definida no VODKA, em Keyboard vehicle controls > Vehicle camera auto-center. Se lá estiver Off, com MKB a visão nunca se centraliza sozinha. Se estiver ligada, espera o mouse ficar parado por 1.5 s.
+Zoom automático do drone
+Os drones ajustam o zoom conforme a estrada e a velocidade. Desativado usa o FOV da predefinição.
+Zoom máximo do drone
+O plano mais fechado que o drone pode usar. FOV menor aproxima mais.
+Zoom mínimo do drone
+O plano mais aberto que o drone pode usar. FOV maior afasta mais.
+Burnout: carros e motos
+Plano para burnouts e giros de 360 com carros e motos. Padrão: Perto.
+Burnout: SUVs e vans
+Plano para burnouts e giros de 360 com SUVs, vans e picapes. Padrão: Médio.
+Burnout: caminhões e ônibus
+Plano para burnouts e giros de 360 com caminhões e ônibus. Padrão: Longe.
+Redefinir planos de burnout
+Devolve cada tipo de veículo ao plano original.
+Câmera bêbada
+Um balanço no estilo de GTA IV para carros e motos. Os outros veículos ficam estáveis.
+Intensidade
+Quanto a câmera balança e se inclina.
+Velocidade do balanço
+Rapidez do balanço.
+Força dos efeitos
+Força de todos os efeitos de velocidade e nitro. Salva junto com a predefinição.
+FOV de velocidade
+Quanto a lente se abre em alta velocidade.
+Vibração por velocidade
+Uma vibração leve e rápida em alta velocidade.
+Efeitos de nitro
+Tudo abaixo entra em ação enquanto você usa o nitro.
+Abertura de FOV
+O máximo que o FOV se abre com o nitro, em qualquer predefinição.
+Tranco da câmera
+A câmera fica para trás e desce um pouco, como se o carro fugisse dela.
+Vibração
+Uma vibração forte e rápida enquanto você usa o nitro.
+Rastros nas bordas
+Linhas brancas de velocidade nas bordas da tela.
+Rastros de vento 3D
+Rastros brancos e leves de vento que passam pelo carro.
+Câmera de drift
+No drift, a câmera segue a direção real do carro e mostra a lateral dele.
+Liberdade no drift
+Quanto do drift a câmera deixa ver. Salva junto com a predefinição.
+Cor de missão
+Esquerda e Direita trocam a cor.
+Missão: vermelho
+Missão: verde
+Missão: azul
+Valor de 0 a 255.
+Missão: hex
+Digite uma cor hex como FF69B4.
+Cor do destino
+Destino: vermelho
+Destino: verde
+Destino: azul
+Destino: hex
+Digite uma cor hex como 5AC8FA.
+Redefinir cores
+Barbie Pink para missões, Azul-claro para destinos.
+Câmera do jogo ao mirar
+Passa com suavidade para a câmera de tiro do jogo enquanto você mira ou atira.
+Ocultar setas no combate
+Esconde as setas enquanto você mira ou atira.
+Duração da transição
+Quanto tempo leva a troca de câmera.
+Espera para voltar
+Tempo sem mirar nem atirar até o CineCam voltar.
+Reagir à tecla de mira
+Troca de câmera assim que você pressiona a tecla de mira.
+Tecla de mira
+Pressione Enter, depois a tecla ou botão com que você mira.
+Abrir menu
+Pressione Enter, depois a tecla ou botão novo.
+Ligar CineCam
+Pressione Enter, depois a tecla ou botão novo.
+Tecla para forçar
+Liga e desliga a predefinição forçada. Só teclado. Escolha qual forçar na aba Predefinições.
+Redefinir atalhos
+F2 para o menu, F3 para a câmera, Home para a predefinição forçada.
+Também no VISE Menu
+Salvar configurações
+Salva todas as configurações do CineCam, a vista atual, a predefinição ativa, os zooms, a centralização automática e o tema.
+Carregar ao iniciar
+Ativado: suas configurações salvas são carregadas ao iniciar o jogo ou o mod. Desativado: o CineCam continua de onde você parou.
+Carregar configurações salvas
+Volta às configurações salvas e descarta as mudanças feitas depois.
+Excluir configurações salvas
+Exclui as configurações salvas. O CineCam continua de onde você parou.
+Salvo
+Câmera
+Colisão
+Sondas detectam folhagem
+Chave de teste. Desativado: a colisão da câmera ignora árvores, arbustos e folhas.
+Última tecla
+Movimento
+Efeitos
+Combate
+Cena
+Rota
+Próxima curva
+Faixa da estrada
+Objetos
+Projeção
+Raster
+VISE Menu
+Natal
+Ano Novo 2027
+CineCam
+Imperial (ft)
+Métrico (m)
+Controle
+MKB
+Atalho
+Auto
+Console
+Desativado
+1.5 s
+Perto
+Médio
+Longe
+Ativado
+Coil V15
+Perseguição urbana
+Moto de perto
+Moto de longe
+Scooter
+Perseguição cinematográfica
+Drone voador
+Drone dinâmico
+Perseguição de helicóptero
+Baixa e próxima
+Minha %d
+Vista sem salvar
+%s (modificada)
+Predefinição atual
+predefinição
+Super
+Esportivo
+Esportivo clássico
+Muscle
+Cupê
+Compacto
+Sedã
+SUV
+Picape
+Van
+Off-road
+Buggy
+Kart
+Quad
+Motocicleta
+Moto off-road
+Scooter elétrico
+Bicicleta
+Grande
+Barco
+Aeronave
+Barbie Pink
+Azul-claro
+Coil Blue
+Branco
+Ciano
+Lima
+Laranja
+Vermelho
+Roxo
+Dourado
+Própria
+Câmera de direção para GTA VI.
+FEITO POR
+AGRADECIMENTOS
+AVISO
+VODKA, de skuza e colaboradores
+VISE, de letilav0 e colaboradores
+ViceCam foi criado por PEVsufferer. CineCam é um mod separado.
+O CineCam é uma câmera de direção de console, pensada primeiro para o controle. Teclado e mouse continuam simulados de qualquer jeito. O suporte a MKB pode faltar por enquanto. Um suporte melhor a MKB está planejado para o futuro.
+Feito por fãs para o modo de um jogador. Sem vínculo com Rockstar Games, Take-Two Interactive ou qualquer fabricante de veículos.
+Pressione uma tecla ou botão   Esc cancela
+Digite uma cor hex   Enter define   Esc cancela
+Digite um nome   Enter salva   Esc cancela
+Esc  Voltar
+Mouse ou setas    Enter    Esc Fechar
+Cor hex
+Renomear predefinição
+Nomeie esta predefinição
+Pressione uma tecla...
+%s (desativado)
+Auto
+Desativado
+D %s
+E %s
+CineCam está desligado no menu
+CineCam espera a cena terminar
+Entre num veículo para usar o CineCam
+CineCam ligado
+CineCam desligado
+%s menu, %s câmera
+Restaurar padrões
+Predefinição restaurada
+Perseguição cinematográfica restaurado
+Tempo de reatribuição esgotado
+Reatribuição cancelada
+Forçar predefinição precisa de uma tecla do teclado
+Atribuído a %s
+Predefinições de fábrica mantêm os nomes
+Seus %d espaços estão ocupados. Exclua um primeiro
+Cor cancelada
+Nome cancelado
+Cor definida
+Use seis dígitos hex, como FF69B4
+Predefinição forçada desativada
+Predefinição forçada: %s
+Já existe uma predefinição chamada %s
+Salvo como %s
+Digite um nome primeiro
+Renomeado para %s
+Predefinições de fábrica são só leitura. Use Salvar como nova predefinição
+Salvo %s
+Predefinições de fábrica não podem ser excluídas
+Excluído %s
+Não foi possível salvar as configurações
+Configurações salvas. Ligue Carregar ao iniciar para usá-las sempre
+Configurações salvas. O CineCam vai carregá-las sempre
+Ainda não há configurações salvas
+Configurações salvas carregadas
+Não foi possível ler as configurações salvas
+Não há configurações salvas para excluir
+Configurações salvas excluídas
+Planos de burnout redefinidos
+Padrões de Perseguição cinematográfica restaurados
+Nada salvo ainda
+Salvo %s
+Salvo
+, carrega ao iniciar
+, não carrega ao iniciar
+CineCam: Câmera
+Câmera de direção ajustável. Começa com Perseguição cinematográfica.
+Ligar ou desligar o CineCam
+Liga ou desliga o CineCam neste veículo.
+CineCam
+Ativado: o CineCam desliga em garagens, oficinas e concessionárias.
+Ativado: o CineCam também funciona nos bancos de passageiro, na caçamba e nos postos de tiro, inclusive em helicópteros, aviões e barcos. Desativado: nesses lugares fica a câmera do jogo.
+Ativado: a predefinição forçada vale para todos os veículos. A tecla Home liga e desliga.
+Forçar predefinição: %s   ( > )
+Escolha a predefinição que será forçada.
+Predefinição forçada: %s   ( > )
+Esquerda e Direita carregam uma predefinição. Carros mantêm essa vista. Motos começam em Moto de longe, scooters elétricos em Scooter, lanchas e jet skis em Moto de perto.
+Predefinição: %s   ( > )
+Salvar predefinição (%s)
+Salva a câmera, os efeitos, o combate e as outras opções. Uma predefinição nova pede um nome.
+Salva a câmera, os efeitos, o combate e o resto como nova predefinição de usuário (até 10).
+Substitui sua predefinição atual pela câmera que você vê agora.
+Atalho: a tecla da câmera troca a vista. Auto: liga quando você entra num veículo.
+Modo: %s   ( > )
+Campo de visão
+Suavização
+Rapidez com que a câmera gira junto com o carro. Quanto maior, mais rápida a resposta.
+A câmera segue a visão do jogo, então mouse e analógico funcionam como sempre. Os drones e Perseguição de helicóptero mantêm o próprio plano.
+Centralização automática: %s   ( > )
+%s: %s   ( > )
+Impede que a câmera atravesse paredes e tetos baixos, e mantém o carro à vista.
+Um balanço no estilo GTA IV para carros e motos.
+Intensidade da câmera bêbada
+Velocidade do balanço
+CineCam: Efeitos
+Efeitos de velocidade, nitro e drift.
+Os efeitos abaixo entram em ação enquanto você usa o nitro.
+O máximo que o FOV se abre com o nitro, em qualquer predefinição.
+A câmera fica para trás e desce um pouco quando o carro acelera.
+Vibração do nitro
+No drift, a câmera segue a direção real do carro.
+CineCam: Setas
+Chevrons de curva em neon e a faixa da estrada na rota GPS.
+Chevrons de neon sobre a faixa na próxima curva.
+Percorre as cores. As cores RGB próprias ficam no menu F2.
+Opacidade da linha da rota.
+As setas ficam inteiras até você chegar perto. Depois elas somem aos poucos até esta distância, antes da curva.
+Força da luz de neon ao longo dos chevrons.
+Unidades de cada distância do CineCam.
+Unidades: %s   ( > )
+Natal é o tema padrão desde a 2.0. Ano Novo 2027 é dourado e noturno. CineCam usa as cores de sempre.
+Tema do menu: %s   ( > )
+CineCam: Controles
+Controle ou mouse e teclado.
+Tipo de controle: %s   ( > )
+Idioma: %s   ( > )
+CineCam: Combate e teclas
+Passagem de tiro e atalhos.
+Passa com suavidade para a câmera de tiro do jogo enquanto você mira ou atira.
+Esconde as setas enquanto você mira ou atira.
+Abre o overlay do CineCam em Atalhos, onde as teclas são capturadas.
+Reatribuir teclas (menu %s, câmera %s, mira %s, forçar %s)
+Restaura cada configuração do CineCam aos padrões de Perseguição cinematográfica.
+Redefinir tudo para Perseguição cinematográfica
+CineCam: Configurações salvas
+Salve sua configuração e carregue sempre que o CineCam iniciar.
+Salvar configurações   (%s)
+CineCam: Sobre
+Créditos, versão e aviso legal do CineCam.
+CineCam  %s
+CineCam é feito por HungryBamba.
+Feito por HungryBamba (@etaif725 on GitHub)
+CineCam funciona dentro do VODKA.
+Obrigado: VODKA, de skuza e colaboradores
+CineCam funciona no VISE.
+Obrigado: VISE, de letilav0 e colaboradores
+ViceCam foi criado por PEVsufferer. CineCam é um mod separado.
+ViceCam foi criado por PEVsufferer
+Primeiro o controle. MKB pode faltar por enquanto
+Feito por fãs, sem vínculo com a Rockstar
+%s: %s   ( %s )
+%s: %s   ( > )
+menu_bridge.luau não encontrado (atualize o VISE)
+esta versão do VISE não tem ponte de menu
+falhou: %s
+Extensions & Custom Menus
+publicação recusada (menu grande demais?)
+não carregado

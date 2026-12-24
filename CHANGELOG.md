@@ -2,6 +2,55 @@
 
 Every notable change to CineCam lives here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-23
+
+### Release notes
+
+CineCam 2.1.0 is ready for VODKA 0.9.2 with VISE 0.9.8 on GTA VI 1.0.2.1 in story mode. New animation engine, updated for VISE 0.9.x, with many bug fixes and quality of life changes. Pure vanilla control for player input. CineCam doesn't alter your experience. Steering, gas, reverse, look, Focus, streaming and LOD stay with the game. CineCam owns the camera shot, lens collision and camera animations. Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot, because those three are specific experiences.
+
+Pop-ins stay with the game. VODKA 0.9.x already helped a lot on the vanilla camera. This release finishes that fix on the CineCam side. Every shot leaves world streaming, the car LOD, focus, the HD area and the streaming frustum to the game. CineCam writes the camera pose and lens. Follow uses this frame's vehicle sample, so the car stays locked in the shot.
+
+CineCam is a controller-first console driving camera. Mouse and keyboard stay simulated either way. MKB support may be lacking for the time being. Better MKB support is planned for the future.
+
+- F2 draws the CineCam menu with the VISE 0.9.8 UI kit when VODKA frame generation puts VISE in safe mode and the overlay HUD is skipped. The original banner and logo stay in the header.
+- LS+RS Focus starts on the chord and comes back after the clicks lift. A stuck pad report cannot leave CineCam on the game camera. Focus start logs the pad backend, pad type, and LS/RS. Debug shows the pad backend on the camera row.
+- VISE `game_input_fallback` is `auto`, `on`, or `off`. DualSense on VODKA needs `auto` or `on` when SDL3 and XInput see no pad. `off` is for JF `native_input.dll`. CineCam does not write `vise.ini`.
+- After a VODKA update, rerun `Install CineCam.cmd` if CineCam does not start. Settings stay in `scripts\.data\cinecam.json`.
+- Look follows the gameplay camera while you move the stick. CineCam does not delay, curve, or rebuild that look.
+- Chase, rider, scooter and saved presets keep your CineCam shot in reverse. With a controller, Reverse flip swings that shot around to the front, and gas brings it home. A mouse keeps its own angle. A bounce, a spin or a downhill roll leaves the chase shot where it is.
+- Look-behind follows the game's own control, so a keyboard key works as well as R3. Moving the mouse or the stick during the press no longer spoils the rear view. Let go and the angle you had before comes back.
+- Mouse look works even when Input mode still says Controller. A pad resting off centre no longer swallows slow mouse movement, and the shot only recenters when the game's camera does.
+- Hold RS and the rear view stays up while the car drives forward or backs up. After RS, chase stays forward even if the hidden camera remains on the rear heading.
+- A wall pulls the chase camera in over a few frames, and the lens stays in front of the wall.
+- Story missions keep CineCam while you drive. Passenger seats, truck beds, gunner seats, chopper, plane and boat passenger seats, and mission vehicle fights stay vanilla. Free-roam drive-bys still glide to the game camera and back.
+- The scripts install as `cinecam.luau` and `lib\cinecam_*.luau`. The installer removes the old `vicecam` files and carries saved settings over.
+
+### Preset fixes
+
+- **Cinematic chase, Coil V15, Street chase, Low and tight, Rider close, Rider far, Scooter, and saved user presets** keep your CineCam shot in reverse. With a controller, Reverse flip swings that shot around to the front, and gas brings it home. A mouse keeps its own angle. A bounce, a spin or a downhill roll leaves the chase shot where it is. Look-behind works from R3 or your own key, and letting go gives back the angle you had.
+- **Preset positions** are back where 2.0.0 had them. The rise made for Street chase had reached every chase preset, so an ordinary hill pushed the camera up and the car down the screen. A car that stopped right after a drop could also leave the camera hanging too high.
+- **Cinematic chase** now moves like a camera car. A launch drops the lens back and braking brings it in. In a corner the lens turns toward the exit and the horizon banks with it, so you can see where the road goes. Crashes and hard landings shake the shot once. When you look around, the lens turn, the bank and the shake step aside. Park and the shot is the plain preset again. The Effects slider sets how strong it all is, and zero turns it off.
+- **Street chase** rises before a short bridge or ramp so the road ahead stays in view. After a slight drop it eases back to the preset height.
+- **Rider close, Rider far and Scooter** keep the rider framed through reverse, RS look-behind, hills and two-wheel follow.
+- **Flying drone** keeps CineCam's own shot. Reverse, a 360, burnout and look-around leave that shot alone. Streaming stays with the game. The drone still ducks under decks, ignores signs and lamps, and slides out of a tree canopy.
+- **Look-behind on Flying drone and Dynamic drone** holds the car steady. The drone used to read its distance from the car's speed on every frame, so the car shook while you held RS.
+- **Dynamic drone** keeps that same flight shot, with the live distance, height, lens and wander. Reverse, burnout and a 360 leave that shot alone. The old Flying drone (dynamic) name is now Dynamic drone.
+- **Chopper chase** keeps CineCam's own shot. It sits on the right of the car at 85 to 115 ft. A building on that side cuts to the mirrored left side, then back when the right is clear. If both sides are blocked it zooms toward the car, then eases back. In a crash the heli stays where it is and zooms in with a slight tilt while the game runs in slow motion. Hard hits, rolls and an engine that drops into yellow or red all set it off. It lasts up to four seconds, and Effects strength at zero turns the slow motion off. Under a bridge or through a tunnel the heli holds elevation and stand-off.
+- **Saved user presets** follow the same reverse rule as the chase looks. A saved Reverse flip Off still leaves reverse to the game camera.
+
+### Focus and highlights
+
+- Focus and highlights keep your camera view. The shot stays at the same angle, distance and lens when they start and when they end. The right stick or the mouse still looks around.
+- Clicking RS slightly before LS no longer flashes the rear view.
+- Drive-bys still go to the game camera, and Focus stays there with them.
+
+### Menu languages
+
+- The F2 menu comes in English, Spanish, Russian, Ukrainian, French, German and Portuguese. Pick yours under More, in the Language row.
+- Every translated page uses one typeface, Manrope, and accented letters sit level with the rest of the line.
+- The translations were rewritten to read naturally. Preset and theme names are translated too, and names you typed yourself stay as you saved them.
+- Descriptions and the About page show in full in every language, English included. The game limits how many letters a script can draw each frame, so CineCam now draws whole words.
+
 ## [2.0.0] - 2026-12-21
 
 ### Release notes
@@ -44,7 +93,7 @@ CineCam 2.0 is the holiday update. It rebuilds the menu for mid-drive changes an
 - Override preset. **Home** or the controller **Share** button forces one preset on every vehicle class, bikes, scooters and boats included. Pick it under **Presets > Forced preset**. Both keys are rebindable under Hotkeys.
 - Under a bridge or in a tunnel, Flying drone and Flying drone (dynamic) keep their own distance, lens and motion. They only drop as far as the deck forces, and they no longer pull in to one car length.
 - CineCam only runs in the driver seat. Passenger seats and truck beds keep the game camera, so scripted mission rides stay vanilla.
-- In a story mission, shooting, aiming or a drive-by stands CineCam down completely. It comes back only after five quiet seconds, so a scripted firefight plays like a cutscene. **More > Camera extras > Off during missions** keeps every mission vanilla.
+- In a story mission, shooting, aiming or a drive-by stands CineCam down completely. It comes back only after five quiet seconds, so a scripted firefight plays like a cutscene. Driving the rest of the mission keeps CineCam.
 - Every vehicle you get into loads its class default, even right after a ride where you picked another preset. A pick on a bike, scooter or boat no longer replaces your car preset.
 - Height and Side step 0.5 ft (0.15 m) per press. Smaller steps don't show in the game.
 - Hills and highway ramps no longer throw the drones under the car or high over it. The drone rides the car's climb and descent, and follows the slope behind the car on the way down. A low chase shot on a steep descent keeps its lens off the road behind the vehicle.
@@ -134,7 +183,7 @@ CineCam 2.0 is the holiday update. It rebuilds the menu for mid-drive changes an
 
 ### Upgrading from 1.3
 
-Run the installer again. Earlier releases installed as `vicecam.luau` and `lib\vicecam_*.luau`, and 2.0 keeps those names, so the installer replaces a ViceCam 1.3.0 or older install in place. It also removes CoilCam scripts, retired `vicecam_*.luau` modules, and the old `ViceCam_*.png` menu art. A 1.3 save keeps its camera look. Settings stay in `scripts\.data\vicecam.json`. Old 2.0 category saves stay unused for the live camera. The saved global preset and look win. Custom presets stay. Auto-center stays as saved. Old Page Up and Page Down binds move to F2 and F3.
+Run the installer again. Earlier releases installed as `vicecam.luau` and `lib\vicecam_*.luau`. The installer now writes `cinecam.luau` and `lib\cinecam_*.luau`, removes those old ViceCam scripts, and carries `scripts\.data\vicecam.json` over to `scripts\.data\cinecam.json`. It also removes CoilCam scripts, retired modules, and the old `ViceCam_*.png` menu art. A 1.3 save keeps its camera look. Old 2.0 category saves stay unused for the live camera. The saved global preset and look win. Custom presets stay. Auto-center stays as saved. Old Page Up and Page Down binds move to F2 and F3.
 
 ## [1.3.0] - 2026-12-19
 
