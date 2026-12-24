@@ -31,9 +31,8 @@ STEP 2. INSTALL CINECAM
   3. Double-click Install CineCam.cmd.
      If Windows asks, choose More info, then Run anyway.
   4. Pick a language. The installer looks for VISE on this PC.
-     If it finds more than one VISE folder, pick the one you play with.
-     If it finds none, drag the VISE scripts folder into the window
-     and press Enter.
+     Pick the folder you play with. If that folder is wrong,
+     choose another folder, or drag the VISE scripts folder into the window.
   5. Answer the setup questions. Controller is the default.
      Mouse and keyboard support is incomplete.
   6. Wait until the window says CineCam is installed.
@@ -42,7 +41,7 @@ STEP 2. INSTALL CINECAM
      A bug report is separate. In Debug, press Record session, then
      Stop recording, then Send report. Then run Send CineCam report.cmd.
      The steps are at https://etaif725.github.io/cinecam-site/report.html
-     Then press a key to close the window.
+     Then close the installer window.
 
 STEP 3. PLAY
   1. Start GTA VI story mode the way you normally do.
@@ -63,7 +62,7 @@ IF IT DID NOT WORK
     Run Install CineCam.cmd again.
     If the installer asks for the scripts folder, open the VISE folder,
     find the scripts folder inside it, and drag that folder into the
-    installer window. Then press Enter.
+    installer window, or choose that folder.
 
   The menu will not open
     You need to be in a car, in story mode.

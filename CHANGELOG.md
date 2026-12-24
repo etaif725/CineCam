@@ -20,6 +20,7 @@ The installer looks for VISE on this PC, asks the setup questions, and can share
 
 ### Changed
 
+- The installer is a window now. Language names, including Russian and Ukrainian, use Segoe UI. The window uses the Christmas, New Year, and CineCam themes, and it asks you to confirm the VISE folder, choose another one, or drag it in. Each setup step says what the choice does. The left panel uses a soft sunset glow behind the palms.
 - Install notes talk about the VISE scripts folder. The old VODKA path is gone from the first-run steps.
 - About no longer lists VODKA.
 

@@ -39,8 +39,9 @@ INSTALL
   2. Extract this CineCam folder anywhere.
   3. Double-click "Install CineCam.cmd".
      Pick a language and answer the setup questions. Controller is the default.
-     The installer looks for VISE. If it finds none, drag the VISE scripts
-     folder into the window and press Enter.
+     The installer looks for VISE and shows the folder it found.
+     If that folder is wrong, choose another folder, or drag the VISE
+     scripts folder into the window.
      After install it may ask if you want to share those answers.
      That is optional. Nothing is sent from a ride unless you submit a bug report.
   4. Start story mode and get in a car. CineCam turns on by itself.
