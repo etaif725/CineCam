@@ -41,6 +41,7 @@ STEP 2. INSTALL CINECAM
      That is optional. CineCam collects nothing unless you say so.
      A bug report is separate. Submit it from Debug, then run
      Send CineCam report.cmd and type YES.
+     The steps are at https://etaif725.github.io/cinecam-site/report.html
      Then press a key to close the window.
 
 STEP 3. PLAY

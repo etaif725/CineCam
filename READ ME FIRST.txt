@@ -58,6 +58,7 @@ BUG REPORT
   The mod keeps a short session log on this PC while CineCam is on.
   It stays here unless you submit it. Open More > Debug > Submit bug report
   and press it twice. Then run Send CineCam report and type YES.
+  Guide: https://etaif725.github.io/cinecam-site/report.html
   If you skip either step, nothing is sent.
 
 CONTROLS
