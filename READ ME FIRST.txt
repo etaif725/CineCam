@@ -42,8 +42,9 @@ INSTALL
      The installer looks for VISE and shows the folder it found.
      If that folder is wrong, choose another folder, or drag the VISE
      scripts folder into the window.
-     After install it may ask if you want to share those answers.
-     That is optional. Nothing is sent from a ride unless you submit a bug report.
+     Setup shares the installer answers and the choices you made.
+     CineCam does not collect telemetry, hardware info, or IDs.
+     The data is anonymous and goes only to HungryBamba, the official developer.
   4. Start story mode and get in a car. CineCam turns on by itself.
 
   Need a specific folder? Run this from this folder, with your own path:
@@ -58,9 +59,9 @@ UPDATE
 BUG REPORT
   CineCam collects nothing from a ride unless you record it.
   Open More > Debug, press Record session, then Stop recording, then Send report.
-  Then run Send CineCam report. It sends that recording. There is no YES prompt.
+  CineCam sends that recording while you stay in the game.
   Guide: https://etaif725.github.io/cinecam-site/report.html
-  If you never record, or you never send, nothing leaves this PC.
+  If you never record, or you never press Send report, that ride is not sent.
 
 CONTROLS
   F3               CineCam on or off (in a vehicle). Auto mode starts it on entry.

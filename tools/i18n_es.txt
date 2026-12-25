@@ -228,21 +228,21 @@ Raster
 VISE Menu
 Informe de error
 Grabar sesión
-Empieza a grabar esta vuelta. No se guarda nada hasta que pulses esto.
+Empieza a grabar esta vuelta. No se envía nada hasta que pulses Enviar informe.
 Sin grabar
 Grabando
 Detenido. Pulsa Enviar informe
-Grabando. Conduce y luego pulsa Detener grabación. Todavía no se envía nada.
-Grabación detenida. Pulsa Enviar informe cuando quieras enviarlo.
-No se pudo guardar el informe de error en este PC.
+Grabando. Conduce y luego pulsa Detener grabación.
+Grabación detenida. Pulsa Enviar informe para enviarlo.
+No se pudo guardar el informe de error. Inténtalo de nuevo.
 Detener grabación
 Enviar informe
-Detén la grabación y guarda esta sesión en este PC. Todavía no se envía nada.
-Marca esta grabación para enviarla. Luego abre Send CineCam report. Se envía al momento.
-Listo para enviar. Abre Send CineCam report
+Detén la grabación cuando tengas el momento. Todavía no se envía nada.
+Envía esta grabación. Puedes quedarte en el juego.
+Informe enviado
 Pulsa Grabar sesión primero. No se recoge nada hasta que lo hagas.
 Pulsa Detener grabación primero.
-Abre Send CineCam report en la carpeta de CineCam. Envía esta grabación ahora.
+Enviando el informe. Puedes seguir jugando.
 Navidad
 Año Nuevo 2027
 CineCam
@@ -436,11 +436,11 @@ Guarda tu configuración y cárgala cada vez que empieza CineCam.
 Guardar ajustes   (%s)
 CineCam: Depuración
 Graba una sesión, deténla y luego envía un informe. No se recoge nada hasta que grabes.
-Empieza a grabar esta vuelta. No se guarda nada hasta que pulses esto.
+Empieza a grabar esta vuelta. No se envía nada hasta que pulses Enviar informe.
 Grabar sesión   (%s)
-Detén la grabación y guarda esta sesión en este PC. Todavía no se envía nada.
+Detén la grabación cuando tengas el momento. Todavía no se envía nada.
 Detener grabación
-Marca esta grabación para enviarla. Luego abre Send CineCam report. Se envía al momento.
+Envía esta grabación. Puedes quedarte en el juego.
 Enviar informe
 CineCam: Créditos
 Créditos, versión y aviso legal de CineCam.

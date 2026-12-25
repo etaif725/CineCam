@@ -1,6 +1,6 @@
-// Sends a CineCam bug report after the player recorded a session, stopped it,
-// and pressed Send report. The mod never uploads session data by itself.
-// This script posts the marked recording. It does not ask for YES.
+// Posts a CineCam bug report after the player recorded a session, stopped it,
+// and pressed Send report. Watch mode stays in the background and sends that
+// recording while the player stays in the game.
 
 var fso = new ActiveXObject("Scripting.FileSystemObject");
 var here = fso.GetParentFolderName(WScript.ScriptFullName);
@@ -559,10 +559,154 @@ function errorCount(report) {
     return report.errors.length;
 }
 
+function settingsFile(target) {
+    return fso.BuildPath(fso.BuildPath(target, ".data"), "cinecam.json");
+}
+
+function sentFile(target) {
+    return fso.BuildPath(fso.BuildPath(target, ".data"), "cinecam_report_sent.txt");
+}
+
+function reportKey(report) {
+    return String(report.submitted_at || "") + "|" + String(report.started_at || "") + "|" + String(report.session_seconds || "");
+}
+
+function alreadySent(target, key) {
+    var path = sentFile(target);
+    if (!fso.FileExists(path)) {
+        return false;
+    }
+    try {
+        return readUtf8(path).replace(/^\s+|\s+$/g, "") === key;
+    } catch (err) {
+        return false;
+    }
+}
+
+function postReport(report) {
+    var base = readShareUrl().replace(/\/+$/, "");
+    if (!base) {
+        return false;
+    }
+    var canonical = canonicalJson(report);
+    var ticketRes = httpPost(base + "/token", "");
+    if (ticketRes.status < 200 || ticketRes.status >= 300) {
+        return false;
+    }
+    var ticket = parseJson(ticketRes.text);
+    if (!ticket.token || !ticket.exp) {
+        return false;
+    }
+    var exp = parseInt(ticket.exp, 10);
+    var hash = sha256Hex(String(ticket.token) + "\n" + String(exp) + "\n" + canonical);
+    var payload = '{"token":"' + String(ticket.token) + '","exp":' + String(exp) + ',"hash":"' + hash + '","report":' + canonical + "}";
+    var sendRes = httpPost(base + "/bug", payload);
+    return sendRes.status >= 200 && sendRes.status < 300;
+}
+
+function readQueued(target) {
+    var settings = settingsFile(target);
+    if (!fso.FileExists(settings)) {
+        return null;
+    }
+    var store = parseJson(readUtf8(settings));
+    if (!store || store.bug_send !== true || !store.bug_report) {
+        return null;
+    }
+    return store.bug_report;
+}
+
+function sendQueued(target) {
+    var report = readQueued(target);
+    if (!report) {
+        return false;
+    }
+    var key = reportKey(report);
+    if (alreadySent(target, key)) {
+        return true;
+    }
+    if (!postReport(report)) {
+        return false;
+    }
+    writeUtf8(sentFile(target), key + "\n");
+    return true;
+}
+
+function readStamp() {
+    var path = fso.BuildPath(here, "stamp.txt");
+    if (!fso.FileExists(path)) {
+        return "";
+    }
+    try {
+        return readUtf8(path).replace(/^\s+|\s+$/g, "");
+    } catch (err) {
+        return "";
+    }
+}
+
+function lockFresh(path) {
+    if (!fso.FileExists(path)) {
+        return false;
+    }
+    try {
+        var age = (new Date() - fso.GetFile(path).DateLastModified) / 1000;
+        return age >= 0 && age < 8;
+    } catch (err) {
+        return false;
+    }
+}
+
+function watchReports(target) {
+    var lockPath = fso.BuildPath(here, "watch.lock");
+    var stamp = readStamp();
+    var waited = 0;
+    while (lockFresh(lockPath) && waited < 12) {
+        WScript.Sleep(1000);
+        waited++;
+        if (readStamp() !== stamp) {
+            return;
+        }
+    }
+    if (lockFresh(lockPath)) {
+        return;
+    }
+    while (true) {
+        if (readStamp() !== stamp) {
+            try {
+                if (fso.FileExists(lockPath)) {
+                    fso.DeleteFile(lockPath);
+                }
+            } catch (err) {}
+            return;
+        }
+        writeUtf8(lockPath, "watching\n");
+        try {
+            sendQueued(target);
+        } catch (err2) {}
+        WScript.Sleep(1000);
+    }
+}
+
 function main() {
     if (sha256Hex("") !== "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") {
         say("The report sender could not start.");
         quit(1);
+    }
+
+    var mode = "";
+    var target = "";
+    if (WScript.Arguments.Unnamed.Length > 0) {
+        mode = String(WScript.Arguments.Unnamed.Item(0) || "");
+    }
+    if (mode === "watch") {
+        if (WScript.Arguments.Unnamed.Length > 1) {
+            target = String(WScript.Arguments.Unnamed.Item(1) || "");
+        }
+        if (!target) {
+            quit(1);
+        }
+        watchReports(target);
+        quit(0);
     }
 
     say("");
@@ -570,9 +714,8 @@ function main() {
     say("Nothing is sent unless you recorded a session, stopped it, and pressed Send report.");
     say("");
 
-    var target = "";
-    if (WScript.Arguments.Unnamed.Length > 0) {
-        target = String(WScript.Arguments.Unnamed.Item(0) || "");
+    if (mode && mode !== "watch") {
+        target = mode;
     }
     if (!target) {
         var found = findViseScripts();
@@ -587,27 +730,22 @@ function main() {
         }
     }
 
-    var settings = fso.BuildPath(fso.BuildPath(target, ".data"), "cinecam.json");
+    var settings = settingsFile(target);
     if (!fso.FileExists(settings)) {
         say("No CineCam settings file was found. Open the game, record a session in Debug, stop it, then press Send report.");
         quit(1);
     }
 
-    var store;
+    var report;
     try {
-        store = parseJson(readUtf8(settings));
+        report = readQueued(target);
     } catch (err) {
         say("The CineCam settings file could not be read. Nothing was sent.");
         quit(1);
     }
 
-    var report = store.bug_report;
-    if (report === null || typeof report === "undefined") {
-        say("No bug report is waiting on this PC. In the game, open More > Debug, press Record session, then Stop recording, then Send report.");
-        quit(0);
-    }
-    if (store.bug_send !== true) {
-        say("This recording is still on this PC. In the game, press Send report, then run this again.");
+    if (!report) {
+        say("No bug report is waiting. In the game, open More > Debug, press Record session, then Stop recording, then Send report.");
         quit(0);
     }
 
@@ -616,39 +754,17 @@ function main() {
     say("Session: " + String(report.session_seconds || 0) + " seconds");
     say("Errors logged: " + String(errorCount(report)));
     say("");
-    say("Sending the session settings, debug rows, and the recording you marked.");
+    say("Sending the session settings, debug rows, and the recording.");
 
-    var base = readShareUrl().replace(/\/+$/, "");
-    if (!base) {
-        say("The report site is not connected yet. Nothing was sent.");
-        quit(1);
-    }
-
-    var canonical = canonicalJson(report);
     try {
-        var ticketRes = httpPost(base + "/token", "");
-        if (ticketRes.status < 200 || ticketRes.status >= 300) {
-            throw new Error("token");
-        }
-        var ticket = parseJson(ticketRes.text);
-        if (!ticket.token || !ticket.exp) {
-            throw new Error("token missing");
-        }
-        var exp = parseInt(ticket.exp, 10);
-        var hash = sha256Hex(String(ticket.token) + "\n" + String(exp) + "\n" + canonical);
-        var payload = '{"token":"' + String(ticket.token) + '","exp":' + String(exp) + ',"hash":"' + hash + '","report":' + canonical + "}";
-        var sendRes = httpPost(base + "/bug", payload);
-        if (sendRes.status < 200 || sendRes.status >= 300) {
+        if (!sendQueued(target)) {
             throw new Error("send");
         }
     } catch (err3) {
-        say("The bug report could not be sent. It is still saved on this PC.");
+        say("The bug report could not be sent. Press Send report in the game again.");
         quit(1);
     }
 
-    delete store.bug_report;
-    delete store.bug_send;
-    writeUtf8(settings, prettyJson(store) + "\n");
     say("Thank you. The bug report was sent.");
 }
 

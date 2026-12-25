@@ -326,23 +326,6 @@ function Invoke-GuiChoice([string]$Value) {
             $script:Gui.preset = $Value
             Start-GuiInstall
         }
-        "share" {
-            if ($Value -eq "share_yes") {
-                $sent = Send-InstallAnswers @{
-                    version = $script:UiVersion
-                    lang = $script:Gui.lang
-                    input = $(if ($script:Gui.askSetup) { $script:Gui.input } else { "" })
-                    cars = $(if ($script:Gui.askSetup) { $script:Gui.cars } else { "" })
-                    preset = $(if ($script:Gui.askSetup) { $script:Gui.preset } else { "" })
-                    kept = [bool]$script:Gui.kept
-                    answered = [bool]$script:Gui.askSetup
-                }
-                if ($sent) { $script:Gui.shareNote = T "share_sent" } else { $script:Gui.shareNote = T "share_fail" }
-            } else {
-                $script:Gui.shareNote = T "share_skip"
-            }
-            Go-GuiStep "finish"
-        }
     }
 }
 
@@ -405,7 +388,16 @@ function Start-GuiInstall {
             preset = $script:Gui.preset
         } -AskSetup $script:Gui.askSetup -HadSettings $script:Gui.hadSettings
         $script:Gui.cancelled = $false
-        Go-GuiStep "share"
+        [void](Send-InstallAnswers @{
+            version = $script:UiVersion
+            lang = $script:Gui.lang
+            input = $(if ($script:Gui.askSetup) { $script:Gui.input } else { "" })
+            cars = $(if ($script:Gui.askSetup) { $script:Gui.cars } else { "" })
+            preset = $(if ($script:Gui.askSetup) { $script:Gui.preset } else { "" })
+            kept = [bool]$script:Gui.kept
+            answered = [bool]$script:Gui.askSetup
+        })
+        Go-GuiStep "finish"
     } catch {
         $script:Gui.error = $_.Exception.Message
         Go-GuiStep "error"
@@ -576,6 +568,7 @@ function Show-GuiStep {
                 New-GuiChoice $lang.name $top $lang.code
                 $top += 52
             }
+            [void](New-GuiLabel (T "privacy") ($top + 8) $script:GuiAqua $script:GuiFontSmall)
         }
         "folder" { Show-GuiFolderStep }
         "vise" {
@@ -629,19 +622,10 @@ function Show-GuiStep {
                 $top += 52
             }
         }
-        "share" {
-            Set-GuiCopy (T "done") (T "share_help")
-            Set-GuiFooter $false "" $false
-            [void](New-GuiLabel $script:Gui.target 0 $script:GuiGold $script:GuiFontUi)
-            $askTop = 12 + (Get-GuiTextHeight $script:Gui.target $script:GuiFontUi (Get-GuiContentWidth))
-            [void](New-GuiLabel (T "share_title") $askTop $script:GuiWhite $script:GuiFontBtn)
-            New-GuiChoice (T "share_yes") ($askTop + 40) "share_yes"
-            New-GuiChoice (T "share_no") ($askTop + 92) "share_no"
-        }
         "finish" {
             Set-GuiCopy (T "done") (T "play")
             Set-GuiFooter $false (T "close") $true
-            [void](New-GuiLabel ([string]$script:Gui.shareNote) 8 $script:GuiAqua $script:GuiFontUi)
+            [void](New-GuiLabel (T "privacy") 8 $script:GuiAqua $script:GuiFontUi)
         }
         "error" {
             Set-GuiCopy (T "cancelled") $script:Gui.error

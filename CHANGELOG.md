@@ -8,15 +8,14 @@ Every notable change to CineCam lives here. The format follows [Keep a Changelog
 
 CineCam 2.1.1 is ready for VISE 0.9.8 on GTA VI 1.0.2.1 in story mode. If you run 2.1.0, update.
 
-The installer looks for VISE on this PC, asks the setup questions, and can share those answers if you agree. Debug records a session only after you press Record session. Stop recording keeps it on this PC. Send report, then Send CineCam report, posts it. Reports stay in English, whichever language the mod is using.
+The installer looks for VISE, asks the setup questions, and shares those answers and the choices you made. Debug records a session only after you press Record session. Stop recording keeps it ready. Send report sends it while you stay in the game. Reports stay in English, whichever language the mod is using.
 
 ### Added
 
 - `START HERE.txt` is the short install page for a first CineCam setup.
 - The installer finds VISE, asks language, input, start mode and camera, then copies the scripts. Controller is the default.
-- After install, the installer can ask if you want to share those answers. That is optional.
-- More > Debug records a bug report only after Record session. Stop recording keeps it on this PC. Send report marks it, and Send CineCam report posts it.
-- Send CineCam report uses Windows Script Host, so a double-click does not start PowerShell.
+- After install, setup shares the installer answers and the choices you made. CineCam does not collect telemetry, hardware info, or IDs. The data is anonymous and goes only to HungryBamba, the official developer.
+- More > Debug records a bug report only after Record session. Stop recording keeps it ready. Send report sends it from the menu while you stay in the game.
 
 ### Changed
 

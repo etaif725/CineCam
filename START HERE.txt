@@ -36,10 +36,11 @@ STEP 2. INSTALL CINECAM
   5. Answer the setup questions. Controller is the default.
      Mouse and keyboard support is incomplete.
   6. Wait until the window says CineCam is installed.
-  7. It may ask if you want to share the answers from this install.
-     That is optional. CineCam collects nothing unless you say so.
+     Setup shares the installer answers and the choices you made.
+     CineCam does not collect telemetry, hardware info, or IDs.
+     The data is anonymous and goes only to HungryBamba, the official developer.
      A bug report is separate. In Debug, press Record session, then
-     Stop recording, then Send report. Then run Send CineCam report.cmd.
+     Stop recording, then Send report. CineCam sends it while you stay in the game.
      The steps are at https://etaif725.github.io/cinecam-site/report.html
      Then close the installer window.
 
@@ -82,6 +83,8 @@ REMOVE CINECAM
     the cinecam_ files in the lib folder
     the cinecam_fonts folder
     the cinecam_ui folder
+    the cinecam_send folder in scripts\.data
+    CineCam report helper.vbs in the Windows Startup folder
 
 The longer guide is README.md.
 CineCam is a fan-made mod for single-player use. It is not made by Rockstar

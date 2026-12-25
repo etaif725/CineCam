@@ -1,7 +1,7 @@
 --!nonstrict
 -- Session bug report. CineCam collects nothing until the player presses Record session.
--- Stop recording keeps that session on this PC. Send report marks it, and
--- Send CineCam report posts it. Nothing leaves this PC unless the player sends it.
+-- Stop recording keeps that session ready. Send report queues it, and the installer
+-- helper posts it while the player stays in the game.
 
 local Config = require("cinecam_config")
 local Presets = require("cinecam_presets")
