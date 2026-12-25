@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/readme/header-xmas.jpg" alt="CineCam logo with a Santa hat over palm trees strung with holiday lights" width="100%">
+  <img src="docs/screenshots/readme/00-Cover.png" alt="CineCam 2.1.1 chase view behind a teal sports car on a wet Vice City boulevard at sunset" width="100%">
 </p>
 
 <h1 align="center">CineCam 2.1.1</h1>
@@ -16,7 +16,7 @@ CineCam starts on **Cinematic chase**, a low long-lensed view. It turns on when 
 
 <p align="center"><a href="https://github.com/etaif725/CineCam/releases/latest"><b>Download CineCam 2.1.1</b></a></p>
 
-[What's new](#whats-new-in-211) · [Gameplay](#gameplay) · [Install](#install) · [Controls](#controls) · [Presets](#presets) · [Settings](#settings) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
+[What's new](#whats-new-in-211) · [Gameplay](#gameplay) · [Install](#install) · [Controls](#controls) · [Presets](#presets) · [Settings](#settings) · [FAQ](#faq) · [Features](https://etaif725.github.io/cinecam-site/features.html) · [Changelog](CHANGELOG.md)
 
 ---
 
@@ -28,6 +28,8 @@ The installer looks for VISE. It asks language, input, start mode and camera. Co
 
 If a ride goes wrong, open More, then Debug. Press Record session, then Stop recording, then Send report. CineCam sends that recording while you stay in the game. Reports stay in English, whichever language the mod is using. The steps are on the [Report a bug](https://etaif725.github.io/cinecam-site/report.html) page.
 
+![Report a bug from More, then Debug. Record the session, stop when you catch the issue, then send the report while you stay in the game](docs/screenshots/readme/10-Debug.png)
+
 New to mods? Open [START HERE.txt](START%20HERE.txt).
 
 ## What's new in 2.1.0
@@ -35,6 +37,8 @@ New to mods? Open [START HERE.txt](START%20HERE.txt).
 CineCam 2.1.0 is ready for VISE 0.9.8.
 
 New animation engine, updated for VISE 0.9.x, with many bug fixes and quality of life changes. Cinematic chase now moves like a camera car.
+
+![Cinematic chase follows the car through turns like a camera car](docs/screenshots/readme/03-Animation.png)
 
 Pure vanilla control for player input. CineCam doesn't alter your experience. Steering, gas, reverse, look, Focus, streaming and LOD stay with the game. CineCam owns the camera shot, lens collision and camera animations. Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot, because those three are specific experiences.
 
@@ -118,22 +122,37 @@ https://github.com/user-attachments/assets/ed70d04c-8ffb-4978-a184-fd19b3c596d3
 ### The shot is yours
 
 <p align="center">
-  <img src="docs/screenshots/readme/framing.jpg" alt="Automatic framing keeps a pickup in the same place in the shot as a sports car" width="49%">
-  <img src="docs/screenshots/readme/reverse-flip.jpg" alt="The reverse shot while the car backs up" width="49%">
+  <img src="docs/screenshots/readme/08-Presets.png" alt="Make it yours. Adjust height, distance and field of view, and save up to 10 custom shots" width="100%">
 </p>
 
 - **Place it anywhere.** Slide the camera from 4 ft behind you out to 66 ft, down to the bars or up to 30 ft high, and left or right of the ride. Pitch, field of view and how tightly it follows are live sliders, and every change glides into place.
 - **Presets.** Ten built-in looks to start from, including two **Rider** views for motorcycles, a **Scooter** view for electric scooters, and flight views that move with speed and turns, plus ten slots for your own. The look you pick stays on cars. Motorcycles come up on Rider far. Electric scooters come up on Scooter. Motorboats, speedboats and jet skis come up on Rider close. CineCam then fits that shot to the vehicle you are in, so a bike sits closer, a compact tucks in, and a truck or yacht keeps the same place in the frame.
 - **Look around.** Move the mouse or the stick and the shot follows the gameplay camera. The hidden camera also moves on a crash, a turn, or a brake, and that motion stays out of the shot. Mouse and stick look stay with the game, including on MKB without a right-click gate. **More > Input > Input mode** still picks Controller or MKB for the menu. Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot for every input type. On MKB you can look back while driving forward, and the shot stays where the mouse left it. CineCam recenters on MKB only after the mouse has been still for more than 1.5 s, and only when the game camera has already returned. With the game's Vehicle camera auto-center Off, MKB never recenters. Hills lift and drop the camera with the road. A continuous climb keeps the usual height. Before a short bridge or ramp the chase camera rises so the road ahead stays in view. After a slight drop it eases back down to the preset height. The camera rises as the slope eases, so you can see over the crest.
 - **Reverse.** Chase, rider, scooter and saved presets hand the screen to the game camera while you hold the brake and back up. The game turns toward the back of the car as it rolls, then comes home when you press gas. A crash bounce or a roll downhill leaves the chase shot where it is. Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot.
+
+<p align="center">
+  <img src="docs/screenshots/readme/07-Reverse.png" alt="Back it up. Keep your chase view in reverse, or press R3 to look behind you" width="100%">
+</p>
+
 - **Look behind.** On any preset and every vehicle, hold the right stick click. The rear view is there immediately, forward or backward, and height, distance, pitch and FOV stay the same. You can still look left, right, up and down. Let go and you are back behind the ride, even if the hidden gameplay camera stays on the rear heading. Automatic reverse waits until RS is released.
 - **Any ride.** Car, bike, scooter or yacht, from the driver seat. CineCam reads the VISE vehicle list by body, so a boat stays a boat even when the game class is wrong. Every preset works on every measured car out of the box. Big vehicles get framed from outside, small rides sit closer, Height raises the camera, Pitch tilts the lens, and the camera slides in front of walls and low ceilings so it never ends up inside them. Traffic you weave past, a near miss and a car-to-car scrape don't knock it around or pop the model.
+
+<p align="center">
+  <img src="docs/screenshots/readme/05-Rider.png" alt="Lean into it. The camera stays behind the bike through tight turns and drifts" width="100%">
+</p>
+
 - **Bridges, walls and hills.** Chase shots duck under real bridges and overpasses, slide in front of walls, and lift over a crest so you can see the road beyond. A short bridge the car drives over is a climb, so the camera rises instead of dropping to the floor. A wall pulls the chase camera in over a few frames. Chopper chase sits on the right of the car and holds that elevation while the car runs under a bridge or through a tunnel. When a building blocks that side, it cuts to the mirrored left side, then cuts back when the right is clear. If both sides are blocked it zooms toward the car, then eases back to its height. In a crash it stays put and zooms in with a slight tilt, in slow motion. Nearby traffic stays solid, as in the game.
 
 <p align="center">
-  <img src="docs/screenshots/readme/bridge.jpg" alt="The chase camera dropping under a bridge deck" width="32%">
-  <img src="docs/screenshots/readme/clearance.jpg" alt="The camera pulled in clear of a wall behind the car" width="32%">
-  <img src="docs/screenshots/readme/crest.jpg" alt="The camera rising over a hill crest" width="32%">
+  <img src="docs/screenshots/readme/01-Elevation.png" alt="Flying drone. The camera dips under bridges when there is room and climbs over when there is not" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/readme/02-Collision.png" alt="Camera collision. Walls push the view closer. Passing cars and trees leave it alone" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/readme/04-Chopper.png" alt="Chopper chase. A crash zooms the camera in for a slow-motion close-up" width="100%">
 </p>
 
 - **Steady while you drive.** The camera stays in the world behind the car, so the picture stays clean at speed, in drifts and in hard corners. Motorcycles, scooters and bicycles keep a straighter yaw, so lean and small left or right corrections stay on the vehicle. While CineCam is on screen it keeps the lens outside the body and the near plane. Every shot leaves world streaming and the car LOD to the game.
@@ -141,10 +160,7 @@ https://github.com/user-attachments/assets/ed70d04c-8ffb-4978-a184-fd19b3c596d3
 ### Turn arrows that live in the street
 
 <p align="center">
-  <img src="docs/screenshots/readme/waypoint.jpg" alt="Light blue waypoint route laid on the road" width="49%">
-  <img src="docs/screenshots/readme/mission-turn.jpg" alt="Pink mission arrows at the next turn" width="49%">
-  <img src="docs/screenshots/readme/road-line.jpg" alt="The road band following the GPS route down a boulevard" width="49%">
-  <img src="docs/screenshots/readme/water-route.jpg" alt="The route band sitting just above the water behind a boat" width="49%">
+  <img src="docs/screenshots/readme/06-Navigation.png" alt="Water routes. Follow your route across the water, even in the shallows" width="100%">
 </p>
 
 Follow the blue trail on the asphalt. At the next intersection, a pulse sweeps across the raised arrows in the direction you need to turn.
@@ -167,21 +183,7 @@ Follow the blue trail on the asphalt. At the next intersection, a pulse sweeps a
 - **Your call.** Every effect has its own switch, and one strength slider sets the whole package. Each preset brings its own level. **Cinematic chase** goes all in, and the drone views stay calm.
 - **Burnout cam.** On any preset, hold gas and brake together for half a second. The camera drops low beside the rear tires so you see the smoke, then eases back when you let go. Cars keep that original close shot. Motorcycles, bicycles, quads and carts use a closer tire shot that matches the smaller body. Auto still puts SUVs, vans and pickups on Mid, and trucks and buses on Far. More can change the shot for one family, and those choices save with your settings. The 360 shot uses the same family choice.
 
-<p align="center">
-  <img src="docs/screenshots/readme/nitro.jpg" alt="Nitro with the lens punched wide and speed lines" width="49%">
-  <img src="docs/screenshots/readme/burnout.jpg" alt="Burnout cam low beside the rear tire in the smoke" width="49%">
-  <img src="docs/screenshots/readme/drift.jpg" alt="Drift cam watching the slide from the side" width="49%">
-  <img src="docs/screenshots/readme/spin-360.jpg" alt="The high diagonal 360 shot over a spinning car" width="49%">
-</p>
-
 ### It knows when to step aside
-
-<p align="center">
-  <img src="docs/screenshots/readme/drive-by.jpg" alt="The game's drive-by view taking over while aiming out the window" width="24%">
-  <img src="docs/screenshots/readme/phone.jpg" alt="The phone view in a convertible" width="24%">
-  <img src="docs/screenshots/readme/focus.jpg" alt="Focus mode using the game camera" width="24%">
-  <img src="docs/screenshots/readme/shop.jpg" alt="A mod shop running on the vanilla camera" width="24%">
-</p>
 
 - **Drive-bys.** Aim out the window and the camera glides into the game's own drive-by view from the shot on screen. Stop shooting and CineCam slides back in the same way.
 - **Phone.** Pull out your phone and the game's phone view takes over. Put it away and you're back in your shot.
@@ -200,10 +202,6 @@ Pick one preset and force it on every vehicle. Bikes, scooters and boats stop sw
 
 For the GTA IV crowd. The camera sways and tilts like you had one too many. Dial in the intensity and the sway speed, or turn it off. It only kicks in on cars and bikes, so boats and aircraft stay steady.
 
-<p align="center">
-  <img src="docs/screenshots/readme/drunk-cam.jpg" alt="Drunk cam tilting the shot down a neon street" width="70%">
-</p>
-
 ### Two ways to tweak it
 
 - A clean in-game menu on **F2**, with Camera, Navigation, Presets and More. It comes in three themes: Christmas (the default this season), New Year 2027 and CineCam. **More > About** lists the credits and the disclaimer.
@@ -216,6 +214,10 @@ For the GTA IV crowd. The camera sways and tilts like you had one too many. Dial
 ---
 
 ## Install
+
+<p align="center">
+  <img src="docs/screenshots/readme/09-Installer.png" alt="CineCam 2.1.1 setup. Confirm the VISE folder or drag your scripts folder into the installer" width="100%">
+</p>
 
 New to mods? Open [START HERE.txt](START%20HERE.txt). That page is the short install.
 
@@ -301,15 +303,6 @@ Built-in presets still set the camera look, **Effects strength** and **Drift fre
 **Make your own.** Set things up the way you like, then choose **Save preset** or **Save as new preset**. Type a name and press Enter. You get up to ten. **Save to** updates the one you're on, **Rename** changes its name, and **Delete** removes it. If you change something after loading a preset, the menu marks it "(modified)" so you know to save. Hex colors on **Navigation > Custom colors** take typed values such as FF69B4.
 
 **Reset camera to Cinematic chase** takes you back to the default look any time. Your own presets stay.
-
-| | | |
-| :---: | :---: | :---: |
-| ![Cinematic chase](docs/screenshots/readme/cinematic-chase.jpg)<br>**Cinematic chase** | ![Street chase](docs/screenshots/readme/street-chase.jpg)<br>**Street chase** | ![Low and tight](docs/screenshots/readme/low-tight.jpg)<br>**Low and tight** |
-| ![Coil V15](docs/screenshots/readme/coil-v15.jpg)<br>**Coil V15** | ![Flying drone](docs/screenshots/readme/flying-drone.jpg)<br>**Flying drone** | ![Chopper chase](docs/screenshots/readme/chopper-chase.jpg)<br>**Chopper chase** |
-| ![Rider close](docs/screenshots/readme/rider-close.jpg)<br>**Rider close** | ![Rider far](docs/screenshots/readme/rider-far.jpg)<br>**Rider far** | ![Scooter](docs/screenshots/readme/scooter.jpg)<br>**Scooter** |
-
-![Rider close behind a jet ski](docs/screenshots/readme/jet-ski.jpg)
-
 
 ---
 
