@@ -43,7 +43,8 @@ INSTALL
      If that folder is wrong, choose another folder, or drag the VISE
      scripts folder into the window.
      Setup shares the installer answers and the choices you made.
-     CineCam does not collect telemetry, hardware info, or IDs.
+     CineCam collects no telemetry, hardware info, or IDs.
+     Those shares are for analytics and for understanding the community, usage, and player feedback.
      The data is anonymous and goes only to HungryBamba, the official developer.
   4. Start story mode and get in a car. CineCam turns on by itself.
 

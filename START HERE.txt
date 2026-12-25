@@ -37,7 +37,8 @@ STEP 2. INSTALL CINECAM
      Mouse and keyboard support is incomplete.
   6. Wait until the window says CineCam is installed.
      Setup shares the installer answers and the choices you made.
-     CineCam does not collect telemetry, hardware info, or IDs.
+     CineCam collects no telemetry, hardware info, or IDs.
+     Those shares are for analytics and for understanding the community, usage, and player feedback.
      The data is anonymous and goes only to HungryBamba, the official developer.
      A bug report is separate. In Debug, press Record session, then
      Stop recording, then Send report. CineCam sends it while you stay in the game.

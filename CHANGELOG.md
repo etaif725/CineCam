@@ -14,7 +14,7 @@ The installer looks for VISE, asks the setup questions, and shares those answers
 
 - `START HERE.txt` is the short install page for a first CineCam setup.
 - The installer finds VISE, asks language, input, start mode and camera, then copies the scripts. Controller is the default.
-- After install, setup shares the installer answers and the choices you made. CineCam does not collect telemetry, hardware info, or IDs. The data is anonymous and goes only to HungryBamba, the official developer.
+- After install, setup shares the installer answers and the choices you made. CineCam collects no telemetry, hardware info, or IDs. Those shares are for analytics and for understanding the community, usage, and player feedback. The data is anonymous and goes only to HungryBamba, the official developer.
 - More > Debug records a bug report only after Record session. Stop recording keeps it ready. Send report sends it from the menu while you stay in the game.
 
 ### Changed
