@@ -4,19 +4,48 @@
 
 **[Download CineCam-2.1.2.zip](https://github.com/etaif725/CineCam/releases/download/v2.1.2/CineCam-2.1.2.zip)** · Windows · GTA VI 1.0.2.1 story mode · [VISE 0.9.8](https://github.com/letilav0/VISE/releases/tag/v0.9.8)
 
-Keep a low chase view for your sports cars and a wider view for SUVs. Pick each one once. CineCam remembers the camera you chose for that vehicle class. You can also follow a waypoint right on the road or watch a chase from above.
+CineCam lets you put the driving camera where you want it. Ride low behind the bumper, watch a bike lean into a bend or follow a chase from above. Press **F2** to try a view while you drive. **F3** takes you back to the game camera.
 
 [Install](#install) · [Controls](#controls) · [Presets](#presets) · [Navigation](#navigation) · [Gameplay](#gameplay) · [Help](#help) · [2.2.0 roadmap](#roadmap-for-220)
 
 ## What’s new in 2.1.2
 
-- **Cinematic chase stays centered.** Steer through a series of bends and the camera banks with the car. Accelerating and braking keep the same zoom and following distance. On a fast straight the camera rides a little lower.
-- **Focus gives you the stick.** Click both sticks together. The game takes control as the view blends into Focus. After the highlight, release the stick and CineCam glides back from your last angle.
-- **Use your phone in the car.** Opening the phone brings up the first-person view. A text alert or a connected call lets you keep driving in chase view.
-- **Save a camera for each class.** Open Presets → Assign class to set a view for another ride. Save over a built-in look or make your own copy. Restore factory values brings the original back.
-- **Prefer the game’s camera movement?** Try More → Camera extras → Framing only. Keep your chosen camera position and field of view while the game handles look controls.
+### Cinematic chase follows the line you drive
 
-[All changes](CHANGELOG.md)
+Make a quick lane change. The nose of the car turns first, but the camera waits for the car to change direction. On a tight bend it swings around the car to show the exit. The horizon leans into the corner and levels out as you straighten up. That keeps the car near the center when you go straight from a left turn into a right.
+
+**The old push and pull is gone.** Brake behind traffic, pass an SUV and get back on the gas. The camera holds its distance and field of view. At speed it drops up to 32 cm closer to the pavement where there’s room. Nitro still kicks the camera back. A hard landing still dips the shot.
+
+In free roam, a hard crash or rollover can briefly slow time and dip the view once. Set **Effects strength** to zero to turn that shot off for Cinematic chase.
+
+<img src="docs/screenshots/readme/03-Animation.png" alt="Cinematic chase camera movement" width="100%">
+
+### Keep looking while you steer
+
+- **Left stick:** small steering corrections no longer swing the view sideways when the right stick rests slightly off center.
+- **Right stick or mouse:** look down a side street as you turn. The camera holds the direction you picked. Looking up or down starts from your preset’s angle, even with a very low custom view.
+- **Driving Focus:** click **L3 + R3** together. The game takes the right stick immediately. Keep looking around after slow motion ends and CineCam waits. Let go and it glides back from the angle on screen, even if you’re looking backward.
+- **Phone:** open the phone in the car to switch to first person. The camera and selfie apps get the whole screen. A text banner, a ringing phone or a connected call leaves you in chase view.
+
+### Give each vehicle class its own camera
+
+Choose **Street chase** on a motorcycle and it’ll be there on your next bike. Your car keeps its own view. You can set up all **21 vehicle classes** from the car you’re in.
+
+Open **F2 → Presets → Assign class**. Use left and right to find the class, then confirm to assign the preset on screen. You can now edit a built-in preset without spending a custom slot. [How to save or undo a change](#save-your-setup)
+
+**Want the game’s own camera movement?** Turn on **F2 → More → Camera extras → Framing only**. You set distance, height, pitch and field of view. The game handles looking around and following the terrain. CineCam’s extra motion and speed effects sit out.
+
+### Choose how much the drone moves
+
+**Flying drone** holds a level horizon and stays at the height you picked on a clear road. With **Drone auto-zoom** on, speed changes the lens. Steering alone doesn’t.
+
+**Dynamic drone** still leans and moves across the lane. It widens the view for a hard turn or slide and glides closer on a long cruise. The old up-and-down bob that also pushed the camera back and forth is gone.
+
+### Less camera switching
+
+Drive into a parking structure and the view ducks under low beams, even when you look sideways. Drive out and it eases back to your chosen height. In a shop, the game keeps the camera through the paint preview and exit shot. It also controls stunt jumps from takeoff until the stunt ends.
+
+[All 2.1.2 changes, including boat cameras and vehicle support](CHANGELOG.md)
 
 ## Install
 
@@ -43,7 +72,7 @@ Keep a low chase view for your sports cars and a wider view for SUVs. Pick each 
 
 **Mouse and keyboard:** Set **More → Input → Input mode** to **MKB**. Move the mouse to look around. In F2 you can click rows and drag sliders. To keep your last angle, turn **Vehicle camera auto-center** off in the game. Controller support is more complete.
 
-Change your keys under **More → Hotkeys**. Look for the same camera settings in VISE Menu if you prefer to use it.
+Change your keys under **More → Hotkeys**. In **VISE Menu → Camera**, you can assign the current class or restore a built-in preset. Use F2 to browse other classes.
 
 <img src="docs/screenshots/readme/07-Reverse.png" alt="Rear view while reversing" width="100%">
 
@@ -55,7 +84,7 @@ Open **F2 → Camera** in a vehicle. Move left or right on the preset row to pre
 - **Street chase** gives you a wide view of nearby traffic. **Low and tight** puts you close to the bumper.
 - **Rider far** shows the whole bike. **Rider close** puts you just behind the rider or near the stern on a speedboat. **Scooter** sits near helmet height.
 - **Coil V15** gives you a high, wide view of the road.
-- **Flying drone** looks down the lane from just above the roof. **Dynamic drone** pulls back as you pick up speed and comes closer when you crawl.
+- **Flying drone** looks down the lane from above the roof. **Dynamic drone** pulls back as you pick up speed and comes closer when you crawl. Find **Drone auto-zoom** under **More → Camera extras**.
 - **Chopper chase** follows from high above. If a building blocks the view, the camera can switch sides.
 
 The two flying drones and Chopper chase handle their own angles. Choose a chase or rider preset if you want to look freely with the stick.
@@ -64,10 +93,13 @@ The two flying drones and Chopper chase handle their own angles. Choose a chase 
 
 ### Save your setup
 
-1. Change **Distance** to move closer or farther away. **Height** moves the camera up or down. **Pitch** tilts the view. **Side** moves it across the vehicle.
-2. Pick **Save as new preset** for a separate copy. You have ten custom slots. **Save to** updates the current look for every class that uses it.
-3. Under **Presets → Assign class**, choose the vehicle class and confirm. **Clear class assignment** brings back its usual choice. **Restore factory values** resets an edited built-in preset.
-4. Use **More → Saved settings → Save settings** to keep a startup setup. If an old setup keeps coming back, update that save or switch off **Load saved settings on start**.
+Say you like **Street chase** in a sedan but want it higher in an SUV. Raise **Height** until you can see over the roof. Use **Pitch** to tilt the view down the road. Then open **Presets**.
+
+- **Just for SUVs:** choose **Save as new preset** and name it. Use **Assign class** to put that copy on **SUV**. The sedan keeps the original. You have ten custom slots.
+- **Everywhere you use Street chase:** choose **Save to Street chase**. The built-in keeps its name and every class that uses it gets your changes.
+- **Undo a change:** choose **Restore factory values** to reset the selected built-in for all its users. To forget just the SUV choice, select **SUV** on **Assign class**, then choose **Clear class assignment**.
+
+**More → Saved settings → Save settings** now includes class choices and edits to built-ins. If an older setup keeps coming back, update that save or turn off **Load saved settings on start**.
 
 <img src="docs/screenshots/readme/08-Presets.png" alt="Camera sliders and custom presets" width="100%">
 
@@ -75,7 +107,7 @@ The two flying drones and Chopper chase handle their own angles. Choose a chase 
 
 Try **Framing only** first. If you like the chase motion but want less sway, turn off **Drunk cam** and **Speed rumble**. Lower **Effects strength** to soften the remaining motion. On Cinematic chase set it to zero to disable the free-roam crash shot. **Speed FOV** affects other chase views. Cinematic chase keeps its lens steady at speed.
 
-For a more dramatic run, use nitro for a short kick and wind streaks. Try a burnout for a view beside the tires. A hard hit in free roam can trigger a short slow-motion shot in Cinematic chase or Chopper chase.
+For a more dramatic run, use nitro for a short kick and wind streaks. Try a burnout in chase view for a shot beside the tires. Chopper chase has its own crash shot with a tilted horizon.
 
 <img src="docs/screenshots/readme/04-Chopper.png" alt="Chopper chase during an impact" width="100%">
 
@@ -91,13 +123,13 @@ Your waypoint is light blue by default. Mission routes are pink. If you set a wa
 
 **F2 won’t open.** Get in a car in story mode and check that scripts are enabled in VISE. If you have several installs, run setup again and choose the `scripts` folder for the one you launch.
 
-**I’m getting the normal game camera.** Try F3 in a car outside a garage. Planes and heavy work vehicles use the game camera. Check **More → Camera extras** for passenger and mission settings. If **Framing only** gives control back to the game, switch it off and try again.
+**I’m getting the normal game camera.** Try F3 in a car outside a garage. Planes, commercial trucks and some heavy equipment use the game camera even with a forced preset. Helicopters and pickups still work. **Framing only** also falls back to the game if it can’t follow the game’s camera angle. Switch it off to return to full CineCam movement.
 
 **A different camera loads whenever I change cars.** Check **Presets → Assign class** and the **Home** override. An edited built-in affects every class that uses it. Save a custom copy if you want to change just one.
 
 **The camera jumped. How do I report it?** Open **F2 → More → Debug → Record session**. Reproduce the problem, then choose **Stop recording** soon afterward. Choose **Send report** when you’re ready. You can stay in the game.
 
-Reports include settings, errors and a short timeline of camera movement and vehicle visibility. They don’t include video, phone messages or map coordinates. [Report guide](https://etaif725.github.io/cinecam-site/report.html)
+Reports now show what happened just before and after a camera switch, including whether the vehicle went out of view. They include settings and errors. They don’t include video, phone messages or map coordinates. Setup installs a background helper so you can send from the menu. [Report guide](https://etaif725.github.io/cinecam-site/report.html)
 
 <img src="docs/screenshots/readme/10-Debug.png" alt="How to record and send a session from Debug" width="100%">
 
