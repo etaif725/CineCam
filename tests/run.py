@@ -1,7 +1,14 @@
-"""Bundles the CineCam scripts with tests/harness.luau and runs them with luau.exe.
+"""Runs the CineCam tests with luau.exe. Every file in tests/<section>/ is one test.
 
-Usage: python tests/run.py [path-to-luau.exe]
-The default luau.exe is .tools/luau.exe (from https://github.com/luau-lang/luau/releases).
+python tests/run.py                       lists the sections and their tests, runs nothing
+python tests/run.py handoff/phone         one test (phone on its own works when the name is unique)
+python tests/run.py look presets          whole sections
+python tests/run.py all                   everything, for a release
+
+Each test gets a fresh game from tests/world.luau, so none of them depends on another, and they run
+side by side. One test prints all its checks, several print the failures and the totals.
+A path ending in .exe picks another luau.exe (default .tools/luau.exe, from
+https://github.com/luau-lang/luau/releases).
 
 Every native the scripts name must be in the game's native map, or the mock would happily
 answer for a native the game does not have. The map is VISE's profiles/natives.<build>.json:
@@ -14,6 +21,9 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "src", "scripts")
@@ -79,43 +89,105 @@ def check_ui_files(paths: list[str]) -> bool:
     return not missing
 
 
+TESTS = os.path.join(ROOT, "tests")
+LOADER = """local __modules = {}
+local __cache = {}
+local function require(name)
+	if __cache[name] ~= nil then return __cache[name] end
+	local f = __modules[name]
+	if f == nil then error('no module ' .. name) end
+	local v = f()
+	__cache[name] = if v == nil then true else v
+	return __cache[name]
+end
+"""
+
+
+def all_tests() -> list[str]:
+    files = glob.glob(os.path.join(TESTS, "*", "*.luau"))
+    names = [os.path.relpath(f, TESTS)[:-5].replace(os.sep, "/") for f in files]
+    return sorted(n for n in names if not n.startswith("vendor/"))
+
+
+def pick(args: list[str], tests: list[str]) -> list[str]:
+    """The tests the arguments name: all, a section, section/test, or a test name used once."""
+    chosen: list[str] = []
+    for arg in args:
+        name = arg.replace("\\", "/").removeprefix("tests/").removesuffix(".luau").strip("/")
+        if name == "all":
+            found = tests
+        elif name in tests:
+            found = [name]
+        else:
+            found = [t for t in tests if t.startswith(name + "/")] or [t for t in tests if t.endswith("/" + name)]
+            if len(found) > 1 and not found[0].startswith(name + "/"):
+                sys.exit(f"{arg} is in more than one section: " + ", ".join(found))
+        if not found:
+            sys.exit("no such test or section: " + arg)
+        chosen += [t for t in found if t not in chosen]
+    return chosen
+
+
+def bundle(name: str, world: str, modules: str) -> str:
+    # A local function of its own keeps a test's locals out of the world's.
+    body = read(os.path.join(TESTS, *name.split("/")) + ".luau")
+    end = '\n\tend)()\n\tprint(string.format("\\n%d passed, %d failed", passed, failed))\nend\n'
+    return LOADER + "local __harness = (function()\n" + world + "\n\t;(function()\n" + body + end + "end)()\n" + modules + "\n__harness(require)\n"
+
+
+def run(name: str, luau: str, world: str, modules: str, folder: str) -> tuple[str, int, int, str, float]:
+    """name, passed, failed, output, seconds. A test that stops early counts as one more failure."""
+    path = os.path.join(folder, name.replace("/", "-") + ".luau")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(bundle(name, world, modules))
+    start = time.time()
+    p = subprocess.run([luau, path], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    out = p.stdout + p.stderr
+    total = re.search(r"^(\d+) passed, (\d+) failed$", out, re.M)
+    if total:
+        return name, int(total[1]), int(total[2]), out, time.time() - start
+    passed, failed = len(re.findall(r"^PASS", out, re.M)), len(re.findall(r"^FAIL", out, re.M))
+    return name, passed, failed + 1, out + "\nFAIL  the test stopped early: " + p.stderr.strip()[:600], time.time() - start
+
+
 def main() -> int:
-    luau = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, ".tools", "luau.exe")
-    sources = glob.glob(os.path.join(SCRIPTS, "lib", "*.luau"))
-    # VISE's own libraries the mod requires (menu_bridge.luau, MIT, from letilav0/VISE).
-    sources += glob.glob(os.path.join(ROOT, "tests", "vendor", "*.luau"))
-    modules = {os.path.splitext(os.path.basename(p))[0]: read(p) for p in sources}
-    modules["cinecam_main"] = read(os.path.join(SCRIPTS, "cinecam.luau"))
+    args = sys.argv[1:]
+    luau = args.pop(0) if args and args[0].lower().endswith(".exe") else os.path.join(ROOT, ".tools", "luau.exe")
+    tests = all_tests()
+    if not args:
+        for section in sorted({t.split("/")[0] for t in tests}):
+            print(f"{section}: " + ", ".join(t.split("/")[1] for t in tests if t.startswith(section + "/")))
+        print("\nName a test, a section, or all.")
+        return 0
+    chosen = pick(args, tests)
+
     own = glob.glob(os.path.join(SCRIPTS, "lib", "*.luau")) + [os.path.join(SCRIPTS, "cinecam.luau")]
-    if not check_natives(own):
+    if not (check_natives(own) and check_unsafe(own) and check_ui_files(own)):
         return 1
-    if not check_unsafe(own):
-        return 1
-    if not check_ui_files(own):
-        return 1
+    # VISE's own libraries the mod requires (menu_bridge.luau, MIT, from letilav0/VISE) are in tests/vendor.
+    sources = {os.path.splitext(os.path.basename(p))[0]: read(p) for p in own + glob.glob(os.path.join(TESTS, "vendor", "*.luau"))}
+    sources["cinecam_main"] = sources.pop("cinecam")
+    modules = "\n".join(f"__modules[{n!r}] = function()\n{src}\nend" for n, src in sources.items())
+    world = read(os.path.join(TESTS, "world.luau"))
 
-    parts = [
-        "local __modules = {}",
-        "local __cache = {}",
-        "local function require(name)",
-        "\tif __cache[name] ~= nil then return __cache[name] end",
-        "\tlocal f = __modules[name]",
-        "\tif f == nil then error('no module ' .. name) end",
-        "\tlocal v = f()",
-        "\t__cache[name] = if v == nil then true else v",
-        "\treturn __cache[name]",
-        "end",
-        "local __harness = (function()\n" + read(os.path.join(ROOT, "tests", "harness.luau")) + "\nend)()",
-    ]
-    for name, src in modules.items():
-        parts.append(f"__modules[{name!r}] = function()\n{src}\nend")
-    parts.append("__harness(require)")
-
-    bundle = os.path.join(ROOT, ".tools", "bundle.luau")
-    os.makedirs(os.path.dirname(bundle), exist_ok=True)
-    with open(bundle, "w", encoding="utf-8") as f:
-        f.write("\n".join(parts))
-    return subprocess.call([luau, bundle])
+    start, passed, failed, times = time.time(), 0, 0, []
+    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(os.cpu_count()) as pool:
+        jobs = [pool.submit(run, t, luau, world, modules, folder) for t in chosen]
+        for job in as_completed(jobs):
+            name, ok, bad, out, took = job.result()
+            passed, failed = passed + ok, failed + bad
+            times.append((took, name))
+            if len(chosen) == 1:
+                print(out)
+                continue
+            print(f"{'ok  ' if bad == 0 else 'FAIL'} {name}: {ok} passed" + (f", {bad} failed" if bad else ""))
+            for line in out.splitlines():
+                if line.startswith("FAIL"):
+                    print("     " + line[6:])
+    if len(chosen) > 1:
+        slow = ", ".join(f"{n} {t:.0f} s" for t, n in sorted(times, reverse=True)[:3])
+        print(f"\n{len(chosen)} tests, {passed} passed, {failed} failed in {time.time() - start:.0f} s (slowest: {slow})")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

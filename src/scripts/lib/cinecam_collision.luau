@@ -75,6 +75,10 @@ local OUT_HOLD = 0.25 -- seconds the way must stay clear before the camera eases
 -- A wall that turns up inside the boom draws the lens in over a few frames. One frame reads as a cut.
 local PULL_RATE = 15.0
 local PULL_SPEED = 32.0 -- m/s: the most a pull may move the lens
+local PULL_ACCEL = 240.0 -- m/s each second: how quickly a pull builds up to that speed
+local DOUBT_SPEED = 5.0 -- m/s: a hit that may still turn out to be a pole, tree or sign pulls this gently
+local BIKE_PULL = 2.1 -- boom share per second a two-wheeler pull may use
+local PARKED_DROP = 8.0 -- m/s the rise comes down at when the car is parked
 local PULL_SNAP = 0.25 -- seconds after a cut or a new shot that a pull may still be instant
 -- Chopper chase looks down a long line between buildings.
 local SIGHT_UP = 0.5 -- metres over the roof or the rider's head the line starts
@@ -124,6 +128,8 @@ local LIFT_DROP = 1.0
 local LIFT_STEP = 0.6 -- how far below the camera the "can it come down" probe looks
 local LIFT_HOLD = 0.4
 local VIS_GAP = 0.3
+local LOW_TOP = 3.2 -- metres over the car's origin: a flat top under this can be a wall, not a sign
+local VIS_UNDER = 0.12 -- metres under the lens the car must still show from
 local GROUND_CLEAR = 0.3
 -- The road under a low lens comes and goes across dips and slope changes. A hard floor cut
 -- the shot up and back down. The lift rises quickly, may give this much of the clearance
@@ -155,9 +161,8 @@ local own: string? = nil
 local own_pos = { x = 0.0, y = 0.0, z = 0.0 }
 local body_gap = BODY_GAP
 local min_boom = MIN_BOOM
-local lean_box = false -- motorcycles: keep-out follows lean, and a gap hit eases instead of snapping
-local keep_x, keep_y, keep_z = nil :: number?, nil :: number?, nil :: number?
-local keep_out_of_body: (any, number, number, number, number, number, number, number) -> (number, number, number)
+local lean_box = false -- motorcycles: keep-out follows lean
+local keep_out_of_body: (any, number, number, number, number, number, number, number?) -> (number, number, number)
 local read_body: (string?) -> ()
 -- Local car box, refreshed when the vehicle changes.
 local body = { veh = nil :: string?, lo = { -1.0, -2.3, -0.5 }, hi = { 1.0, 2.3, 1.5 } }
@@ -247,6 +252,11 @@ end
 local s = {
 	boom = {} :: { any },
 	ceil = new_ray(false),
+	lens_up = new_ray(false),
+	lens_lead = new_ray(false),
+	lens_limit = nil :: number?, -- world height for the last solved chase shot
+	lens_anchor = 0.0,
+	lens_hold = -math.huge,
 	rise = new_ray(false),
 	vis = new_ray(true),
 	vis_low = new_ray(true),
@@ -286,7 +296,10 @@ local s = {
 	flight_y = nil :: number?,
 	flight_z = nil :: number?,
 	mask = PROBE_ALL,
+	chase = false, -- the rays being read belong to a driving shot, not a drone or the chopper
 	frac = 1.0, -- share of the boom the camera uses
+	pull_v = 0.0, -- m/s the wall pull has built up to
+	rise_v = 0.0,
 	out_at = -math.huge,
 	rise_h = 0.0, -- metres the camera rises over the car when there is no room behind it
 	rise_frac = 1.0,
@@ -296,7 +309,7 @@ local s = {
 	ceil_out_at = -math.huge,
 	ahead_up = 40.0, -- metres from the origin to a ceiling ahead of the car
 	ahead_target = 40.0,
-	drone_z = nil :: number?,
+	bridge_height = nil :: number?, -- relative to the vehicle, never held in world space
 	drone_over = false,
 	bridge_lag = 0.0,
 	ceil_hit_at = -math.huge,
@@ -366,6 +379,11 @@ s.ahead_nr.keep_solid = false
 s.ahead_nf.keep_solid = false
 s.ahead_nb.keep_solid = false
 s.ceil.cover = true
+-- Local clearance is a separate question from whether a span is wide
+-- enough to trigger the bridge shot. A narrow concrete beam still counts.
+for _, ray in { s.lens_up, s.lens_lead } do
+	ray.cover, ray.keep_solid = true, true
+end
 s.ahead.cover = true
 s.ahead_n.cover = true
 s.ahead_n.lazy = true
@@ -507,7 +525,9 @@ local function maybe_traffic(ray, hx: number, hy: number, hz: number): boolean
 	if ray.cover or ray.count_trees or ray.keep_solid then
 		return false
 	end
-	if not near_player_car(hx, hy, hz) then
+	-- At speed the warning fan reaches past 8 m. A late hit can be even
+	-- farther behind us. Check the whole cinematic boom for a vehicle roof.
+	if not ray.cinema and not near_player_car(hx, hy, hz) then
 		return false
 	end
 	return hz > own_pos.z - 0.7 and hz < own_pos.z + TRAFFIC_TOP_MAX
@@ -753,6 +773,19 @@ end
 -- A probe straight down through an unnamed hit beside the car. A car-height roof over it is
 -- a passing car. A tall top, no top, or a low barrier stays solid.
 local function launch_top(ray, hx: number, hy: number, hz: number): boolean
+	-- A garage slab is often in the traffic-height band. A probe from
+	-- above it would hit the next floor and mark every wall as a vehicle.
+	local start_z = own_pos.z + TOP_FROM
+	if s.ceil.dist ~= nil and clock - s.ceil.at <= ANSWER_STALE then
+		start_z = math.min(start_z, s.ceil.hit_z - 0.10)
+	end
+	if s.lens_limit then
+		start_z = math.min(start_z, s.lens_limit + CEILING_GAP - 0.10)
+	end
+	if start_z <= hz + 0.10 then
+		return false
+	end
+	ray.top_start = start_z
 	local nx, ny = ray.hit_nx, ray.hit_ny
 	local nlen = math.sqrt(nx * nx + ny * ny)
 	local ix, iy = hx, hy
@@ -770,7 +803,7 @@ local function launch_top(ray, hx: number, hy: number, hz: number): boolean
 		"v3,v3,i32,h,i32->i32",
 		ix,
 		iy,
-		own_pos.z + TOP_FROM,
+		start_z,
 		ix,
 		iy,
 		hz - 0.1,
@@ -902,17 +935,33 @@ local function poll_top(ray): boolean?
 	if ok and status == 2 then
 		ray.top_handle = nil
 		if buffer.readi32(hit_buf, 0) ~= 0 then
+			ray.retry_empty = false
 			local tz = buffer.readf32(end_buf, 8)
 			local nz = buffer.readf32(normal_buf, 8)
 			local roof = tz - own_pos.z
-			if roof - roof == 0 and nz > 0.6 and roof >= TRAFFIC_TOP_MIN and roof <= TRAFFIC_TOP_MAX then
+			-- A continuation can clip the back edge of the roof it just
+			-- identified. At the seam the reported normal is the side panel's.
+			local edge = ray.cinema and ray.restarts > 0 and ray.kind == "traffic" and tz > ray.hit_z + 0.1
+			if tz < ray.top_start - 0.02 and (nz > 0.6 or edge) and roof >= TRAFFIC_TOP_MIN and roof <= TRAFFIC_TOP_MAX then
 				settle(ray, nil, "traffic")
 				if pass_hit(ray, ray.hit_x, ray.hit_y, ray.hit_z, own or NO_ENTITY) then
 					return false
 				end
 				return true
 			end
+		elseif ray.cinema then
+			-- A moving car can leave the roof probe before it answers.
+			-- Recheck from the live pivot. A thin wall hits the same plane,
+			-- even if we travel along it between the two tests.
+			local same = ray.retry_empty and math.abs((ray.hit_x - ray.retry_x) * ray.hit_nx
+				+ (ray.hit_y - ray.retry_y) * ray.hit_ny) < 0.10
+			if not same then
+				ray.retry_empty = true
+				ray.retry_x, ray.retry_y = ray.hit_x, ray.hit_y
+				return false
+			end
 		end
+		ray.retry_empty = false
 		return hold_solid(ray)
 	elseif not ok or status == 0 or clock - ray.top_t > PROBE_STALE then
 		ray.top_handle = nil
@@ -943,6 +992,7 @@ local function poll(ray): boolean
 	if ok and status == 2 then
 		ray.handle = nil
 		if buffer.readi32(hit_buf, 0) == 0 then
+			ray.retry_empty = false
 			settle(ray, nil, "clear")
 			return true
 		end
@@ -956,9 +1006,12 @@ local function poll(ray): boolean
 		ray.hit_nz = buffer.readf32(normal_buf, 8)
 		local ent = buffer.readstring(ent_buf, 0, 16)
 		local kind = classify(ent, hx, hy, hz)
+		-- A flat top near a driving shot may be a low wall, so it takes the full checks. The
+		-- drones and the chopper look down on treetops and decks, and those stay open to them.
+		local low_top = s.chase and ray.hit_nz > 0.45 and hz < own_pos.z + LOW_TOP
 		-- Boom rays pass through a sign or lamp underside once the deck test has
 		-- proved it is not a bridge. Walls stay solid. Ceiling rays still see the hit.
-		local furniture = s.furniture_pass and not ray.cover and not ray.count_trees and (kind == "map" or kind == "object") and hz > own_pos.z + 1.85 and not deck_blocked() and math.abs(ray.hit_nz) > 0.45
+		local furniture = s.furniture_pass and not ray.cover and not ray.count_trees and (kind == "map" or kind == "object") and hz > own_pos.z + 1.85 and not deck_blocked() and math.abs(ray.hit_nz) > 0.45 and not low_top
 		local passes = kind == "ped" or kind == "traffic" or kind == "prop" or furniture or (kind == "tree" and not ray.count_trees) or (kind == "own" and not ray.stop_at_own)
 		if not passes then
 			local dist = math.sqrt((hx - ray.ox) ^ 2 + (hy - ray.oy) ^ 2 + (hz - ray.oz) ^ 2)
@@ -1054,6 +1107,10 @@ local function blocked(ray): boolean
 end
 
 local function drop_rays()
+	s.lens_limit, s.lens_hold = nil, -math.huge
+	for _, ray in { s.lens_up, s.lens_lead } do
+		ray.handle, ray.dist, ray.at = nil, nil, -math.huge
+	end
 	for _, ray in s.boom do
 		ray.handle, ray.dist, ray.thin_handle, ray.thin_stage, ray.hang_handle, ray.top_handle = nil, nil, nil, 0, nil, nil
 	end
@@ -1076,6 +1133,7 @@ end
 -- old side of the car must not land on the new shot.
 local function forget(ray)
 	ray.handle, ray.thin_handle, ray.thin_stage, ray.hang_handle, ray.top_handle = nil, nil, 0, nil, nil
+	ray.retry_empty = false
 	ray.dist, ray.kind, ray.at = nil, "clear", -math.huge
 	ray.pending_dist = nil
 	ray.wall_until = -math.huge
@@ -1097,6 +1155,8 @@ local function cut_to(memory, bx: number, by: number, from_x: number, from_y: nu
 end
 
 local function cut_boom(bx: number, by: number)
+	forget(s.lens_up)
+	forget(s.lens_lead)
 	for _, ray in s.boom do
 		forget(ray)
 	end
@@ -1116,11 +1176,10 @@ local function cut_boom(bx: number, by: number)
 	s.cut = left
 	s.cut_at = clock
 	s.boom_from = clock
+	s.pull_v, s.rise_v = 0.0, 0.0
 	s.cut_guess = back
 	s.hidden, s.low_clear, s.low_since = false, false, nil
 	s.hit_kind, s.hit_dist = "none", 0
-	-- Keep-out eases from where the lens was. After a cut that is the far side of the car.
-	keep_x, keep_y, keep_z = nil, nil, nil
 end
 
 local function cut_flight(bx: number, by: number)
@@ -1143,7 +1202,6 @@ local function cut_flight(bx: number, by: number)
 	s.flight_x, s.flight_y, s.flight_z = nil, nil, nil
 	s.hidden, s.low_clear, s.low_since = false, false, nil
 	s.hit_kind, s.hit_dist = "none", 0
-	keep_x, keep_y, keep_z = nil, nil, nil
 end
 
 -- True when the shot jumped to another side of the car since the last tick.
@@ -1156,14 +1214,15 @@ local function heading_cut(last_x: number?, last_y: number?, dx: number, dy: num
 	return last_x ~= nil and bx * (last_x :: number) + by * (last_y :: number) < CUT_DOT, bx, by
 end
 
-function Collision.reset()
+function Collision.reset(keep_body: boolean?)
 	drop_rays()
 	s.frac, s.out_at = 1, -math.huge
+	s.pull_v, s.rise_v = 0.0, 0.0
 	s.rise_h, s.rise_frac, s.rise_out_at = 0, 1, -math.huge
 	s.ceil_up, s.ceil_target, s.ceil_out_at = 40, 40, -math.huge
 	s.ahead_up, s.ahead_target = 40, 40
 	s.ahead_near_up, s.ahead_near_hit_at = 40, -math.huge
-	s.drone_z, s.drone_over = nil, false
+	s.bridge_height, s.drone_over = nil, false
 	s.bridge_lag = 0.0
 	s.ceil_hit_at, s.ahead_hit_at = -math.huge, -math.huge
 	s.ceil_deck, s.ahead_deck, s.ahead_near_deck = false, false, false
@@ -1183,11 +1242,12 @@ function Collision.reset()
 	s.flight_frac = 1.0
 	s.flight_x, s.flight_y, s.flight_z = nil, nil, nil
 	own = nil
-	body_gap = BODY_GAP
-	min_boom = MIN_BOOM
-	lean_box = false
-	keep_x, keep_y, keep_z = nil, nil, nil
-	body.veh = nil
+	if not keep_body then
+		body_gap = BODY_GAP
+		min_boom = MIN_BOOM
+		lean_box = false
+		body.veh = nil
+	end
 	table.clear(kinds)
 	kind_count = 0
 end
@@ -1417,19 +1477,95 @@ local function pull_in(frac: number, target: number, len: number, dt: number): n
 	return frac - math.min(step, PULL_SPEED * dt / math.max(len, 0.5))
 end
 
+-- Holds a pull to the speed it has had time to build up. Without this, a wall that swings
+-- into the boom moves the lens at full speed on its first frame, and that reads as a jump.
+-- A pull whose wall turns out to be a pole rolls to a stop the same way.
+local function build_pull(was: number, now: number, len: number, speed: number, cap: number, dt: number): (number, number)
+	local span = math.max(len, 0.5)
+	local v = math.clamp((was - now) * span / dt, -math.huge, math.max(cap, speed - PULL_ACCEL * dt))
+	v = math.min(v, speed + PULL_ACCEL * dt)
+	local coast = speed - PULL_ACCEL * dt
+	if coast > v and coast > 0 and was * span > min_boom + coast * dt then
+		v = coast
+	end
+	if v <= 0 then
+		return now, 0
+	end
+	return was - v * dt / span, v
+end
+
+-- The pole, tree and sign checks have finished with this ray's hit, or it is on a known wall.
+local function proven(ray): boolean
+	return clock < ray.wall_until or (ray.thin_handle == nil and ray.hang_handle == nil and ray.top_handle == nil)
+end
+
 local function helmet_height(top: number): number
 	return math.max(top, RIDER_HEAD) + HELMET_LIFT
 end
 
+-- Probe upward from below the lens, even when the requested camera position
+-- is already on the next floor. Only the underside of solid geometry counts.
+local function ceiling_at(ray, x: number, y: number, base: number, reach: number, ignore: string): number?
+	local limit = nil
+	if poll(ray) and ray.dist ~= nil and ray.hit_nz < -0.45 and (ray.kind == "map" or ray.kind == "object") then
+		local z = ray.oz + ray.dist
+		if z > base + 0.05 then
+			limit = z - CEILING_GAP
+		end
+	end
+	aim(ray, x, y, base, x, y, reach, 0, ignore)
+	return limit
+end
+
+-- A garage can end at the car, or have a lower bay over the orbit. Sample
+-- the actual wall-shortened boom and lead its motion by one probe round trip.
+local function limit_chase(dt: number, az: number, under: number, x: number, y: number, z: number, ignore: string): number
+	local dx, dy = x - s.lens_up.ox, y - s.lens_up.oy
+	local base = az + 0.9
+	local reach = math.max(z + CEILING_REACH, az + 3.5)
+	local limit = ceiling_at(s.lens_up, x, y, base, reach, ignore)
+	local travel = dx * dx + dy * dy
+	if travel > 0.0025 and travel < 9 then
+		local ahead = ceiling_at(s.lens_lead, x + dx, y + dy, base, reach, ignore)
+		if ahead then
+			limit = math.min(limit or ahead, ahead)
+		end
+	elseif s.lens_lead.handle ~= nil then
+		forget(s.lens_lead)
+	end
+	-- Rise, visibility and ground corrections must also respect the deck.
+	if s.ceil_deck and s.ceil.dist ~= nil and under < az + OPEN_SKY - 1 then
+		limit = math.min(limit or under, under)
+	end
+	-- Carry only the relative clearance out of cover, never the previous
+	-- floor's world height when the car drives up or down a parking ramp.
+	local last = if s.lens_limit then s.lens_limit + (az - s.lens_anchor) else nil
+	s.lens_anchor = az
+	s.lens_limit = last
+	if limit and (not last or limit <= last) then
+		s.lens_limit, s.lens_hold = limit, clock + OUT_HOLD
+	elseif last and clock >= s.lens_hold then
+		-- Ease back to the requested height, never toward a distant sky probe.
+		local goal = limit or z
+		if not limit and goal <= last + 0.01 then
+			s.lens_limit = nil
+		else
+			s.lens_limit = approach(last, goal, OUT_RATE, dt)
+		end
+	end
+	return math.min(z, s.lens_limit or z)
+end
+
 -- Where the camera goes for a shot that wants (wx, wy, wz). ax, ay, az: the car position the
 -- camera follows. top: metres from the origin to the roof.
-function Collision.solve(dt: number, ctx, cfg, ax: number, ay: number, az: number, top: number, wx: number, wy: number, wz: number): (number, number, number)
+function Collision.solve(dt: number, ctx, cfg, ax: number, ay: number, az: number, top: number, wx: number, wy: number, wz: number, cinematic: boolean?): (number, number, number)
 	clock = ctx.clock
+	s.chase = true
 	note_own(ctx, ax, ay, az)
 	s.fx, s.fy, s.fz = ax, ay, az + Collision.focus_height(top)
 	if not cfg.cam_collision then
-		Collision.reset()
-		return wx, wy, wz
+		Collision.reset(true)
+		return keep_out_of_body(ctx, ax, ay, az, wx, wy, wz)
 	end
 	if ctx.veh ~= own then
 		own = ctx.veh
@@ -1531,24 +1667,35 @@ function Collision.solve(dt: number, ctx, cfg, ax: number, ay: number, az: numbe
 		local warn_lead = if lean_box then BIKE_WARN_LEAD else WARN_LEAD
 		local warn_time = if lean_box then BIKE_WARN_TIME else WARN_TIME
 		local look_ahead = if lean_box then BIKE_LOOKAHEAD else LOOKAHEAD
-		local lead = math.min(warn_lead, speed * warn_time)
+		-- Forward motion opens the gap to a wall behind the lens. Only
+		-- anticipate an obstacle when driving toward that end of the boom.
+		-- The hard clearance margin still applies in every direction.
+		local closing = if cinematic then speed * math.max(0, ux * hx + uy * hy) else speed
+		local lead = math.min(warn_lead, closing * warn_time)
 		local look = (look_ahead + lead) * math.clamp(1 + uz, 0.3, 1)
 		local ex, ey, ez = px + ux * (len + look), py + uy * (len + look), pz + uz * (len + look)
 		local frac_was = s.frac
 		local target = 1
 		local soft = 1
+		local sure = 1 -- the same share, from proven walls only
 		local fresh = true
 		for i, ray in s.boom do
+			ray.cinema = cinematic
 			poll(ray)
 			fresh = fresh and ray.at >= s.cut_at
 			local f = clear_frac(ray)
 			if f < target then
+				if ctx.trace then ctx.trace.data.hard_age = clock - ray.at end
 				target = f
 				s.hit_kind, s.hit_dist = ray.kind, ray.dist or 0
 			end
 			local warned = warn_frac(ray, lead)
 			if warned < soft then
+				if ctx.trace then ctx.trace.data.soft_age = clock - ray.at end
 				soft = warned
+			end
+			if warned < sure and proven(ray) then
+				sure = warned
 			end
 			local o = FAN_DIRS[i]
 			local fan = if lean_box then BIKE_FAN else FAN
@@ -1570,6 +1717,11 @@ function Collision.solve(dt: number, ctx, cfg, ax: number, ay: number, az: numbe
 		-- Ease every pull. At speed the earlier warning starts it while the wall is still past the
 		-- camera, so the lens is usually clear before the wall gets there.
 		local goal = if target < 1 or fast < 0.08 then target else soft
+		if ctx.trace then
+			local d = ctx.trace.data
+			d.soft, d.hard = soft, target
+			d.ray = if goal == target then d.hard_age else d.soft_age
+		end
 		if snap_in and target < s.frac then
 			s.frac = target
 			s.out_at = clock + OUT_HOLD
@@ -1582,8 +1734,8 @@ function Collision.solve(dt: number, ctx, cfg, ax: number, ay: number, az: numbe
 			s.frac = approach(s.frac, target, OUT_RATE * (1 - 0.45 * fast), dt)
 		end
 		-- A long rider boom used to jump the whole pull in one frame beside a wall.
-		if lean_box and not snap_in and frac_was - s.frac > 0.035 then
-			s.frac = frac_was - 0.035
+		if lean_box and not snap_in then
+			s.frac = math.max(s.frac, frac_was - BIKE_PULL * dt)
 		end
 		cx, cy, cz = px + dx * s.frac, py + dy * s.frac, pz + dz * s.frac
 
@@ -1612,13 +1764,20 @@ function Collision.solve(dt: number, ctx, cfg, ax: number, ay: number, az: numbe
 					s.frac = approach(s.frac, side_goal, BIKE_SIDE_RATE, dt)
 					s.out_at = clock + OUT_HOLD
 				end
-				if not snap_in and frac_was - s.frac > 0.035 then
-					s.frac = frac_was - 0.035
+				if not snap_in then
+					s.frac = math.max(s.frac, frac_was - BIKE_PULL * dt)
 				end
-				cx, cy, cz = px + dx * s.frac, py + dy * s.frac, pz + dz * s.frac
+				sure = math.min(sure, side_goal)
 			end
+			if not snap_in then
+				s.frac, s.pull_v = build_pull(frac_was, s.frac, len, s.pull_v, if sure < frac_was then PULL_SPEED else DOUBT_SPEED, dt)
+			end
+			cx, cy, cz = px + dx * s.frac, py + dy * s.frac, pz + dz * s.frac
 			aim(s.side_l, cx, cy, cz, cx + rx * side_warn, cy + ry * side_warn, cz, side_warn, ignore)
 			aim(s.side_r, cx, cy, cz, cx - rx * side_warn, cy - ry * side_warn, cz, side_warn, ignore)
+		elseif not snap_in then
+			s.frac, s.pull_v = build_pull(frac_was, s.frac, len, s.pull_v, if sure < frac_was then PULL_SPEED else DOUBT_SPEED, dt)
+			cx, cy, cz = px + dx * s.frac, py + dy * s.frac, pz + dz * s.frac
 		end
 
 		-- No room behind the car: rise over it, so the camera keeps its distance from the car.
@@ -1641,7 +1800,7 @@ function Collision.solve(dt: number, ctx, cfg, ax: number, ay: number, az: numbe
 			s.rise_h = approach(s.rise_h, want_rise, rise_rate, dt)
 		elseif fast < 0.08 then
 			-- Parked, the rise comes down faster than at speed. The step stays short so the lens does not drop in one frame.
-			s.rise_h = math.max(want_rise, s.rise_h - 0.26)
+			s.rise_h = math.max(want_rise, s.rise_h - PARKED_DROP * dt)
 		else
 			-- Come down no faster than the boom eases out, or the lens drops and then backs away.
 			s.rise_h = approach(s.rise_h, want_rise, rise_rate * 0.5, dt)
@@ -1658,7 +1817,7 @@ function Collision.solve(dt: number, ctx, cfg, ax: number, ay: number, az: numbe
 					s.rise_frac = f
 					s.rise_out_at = clock + OUT_HOLD
 				elseif rise_goal < s.rise_frac then
-					s.rise_frac = pull_in(s.rise_frac, rise_goal, rlen, dt)
+					s.rise_frac, s.rise_v = build_pull(s.rise_frac, pull_in(s.rise_frac, rise_goal, rlen, dt), rlen, s.rise_v, if proven(s.rise) then PULL_SPEED else DOUBT_SPEED, dt)
 					s.rise_out_at = clock + OUT_HOLD
 				elseif f > s.rise_frac and clock >= s.rise_out_at then
 					s.rise_frac = approach(s.rise_frac, f, OUT_RATE * (1 - 0.45 * fast), dt)
@@ -1690,9 +1849,11 @@ function Collision.solve(dt: number, ctx, cfg, ax: number, ay: number, az: numbe
 	end
 	cz += s.ground_lift
 	s.ground = s.ground_lift > 0.01
+	cz = limit_chase(dt, az, under, cx, cy, cz, ignore)
 
 	-- Visibility: a probe from the camera to the car. Something solid in between lifts the
 	-- wanted spot. A second probe, a little lower, says when it may come back down.
+	s.vis.cinema, s.vis_low.cinema = cinematic, cinematic
 	if poll(s.vis) then
 		s.hidden = blocked(s.vis)
 	end
@@ -1700,7 +1861,11 @@ function Collision.solve(dt: number, ctx, cfg, ax: number, ay: number, az: numbe
 		s.low_clear = not blocked(s.vis_low)
 	end
 	if s.hidden then
-		s.lift = math.min(LIFT_MAX, s.lift + LIFT_RATE * (1 - 0.4 * fast) * dt)
+		-- A pull that is still running may clear the view by itself. Rising at the same time
+		-- took the boom over the barrier, and the lens then backed out behind it again.
+		if s.pull_v < 1.0 then
+			s.lift = math.min(LIFT_MAX, s.lift + LIFT_RATE * (1 - 0.4 * fast) * dt)
+		end
 		s.low_since = nil
 	elseif s.lift > 0 then
 		if s.low_clear then
@@ -1712,15 +1877,23 @@ function Collision.solve(dt: number, ctx, cfg, ax: number, ay: number, az: numbe
 			s.low_since = nil
 		end
 	end
-	aim(s.vis, cx, cy, cz, fx, fy, fz, 0, ignore)
+	-- Looked at from a little under the lens. A lift that stops right on the edge of a barrier
+	-- leaves the car half hidden behind it.
+	aim(s.vis, cx, cy, cz - VIS_UNDER, fx, fy, fz, 0, ignore)
 	if s.lift > 0 then
-		aim(s.vis_low, cx, cy, cz - math.min(s.lift, LIFT_STEP), fx, fy, fz, 0, ignore)
+		aim(s.vis_low, cx, cy, cz - VIS_UNDER - math.min(s.lift, LIFT_STEP), fx, fy, fz, 0, ignore)
 	else
 		s.low_clear = false
 	end
 	-- Vanilla keeps the camera outside the car. Collision used to ignore the body, so a
 	-- wall could shove the lens into the mesh and the car would vanish in chunks.
-	cx, cy, cz = keep_out_of_body(ctx, ax, ay, az, cx, cy, cz, dt)
+	local bx, by, bz = cx, cy, cz
+	cx, cy, cz = keep_out_of_body(ctx, ax, ay, az, cx, cy, cz)
+	if ctx.trace then
+		local d = ctx.trace.data
+		d.boom, d.lift = s.frac, s.lift
+		d.body = math.sqrt((cx-bx)^2 + (cy-by)^2 + (cz-bz)^2)
+	end
 	return cx, cy, cz
 end
 
@@ -1748,6 +1921,7 @@ end
 -- (for the aim), and the metres of line in use.
 function Collision.sight_pull(dt: number, ctx, cfg, ax: number, ay: number, az: number, top: number, wx: number, wy: number, wz: number, vx: number, vy: number): (number, number, number, number, number)
 	clock = ctx.clock
+	s.chase = false
 	if not cfg.cam_collision then
 		s.sight_len, s.sight_v = nil, 0
 		return wx, wy, wz, 0, math.huge
@@ -1851,6 +2025,7 @@ end
 -- These rays stay live when collision-off resets the rest of the probes.
 function Collision.chopper_views(ctx, cfg, ax: number, ay: number, az: number, top: number, wx: number, wy: number, wz: number, mx: number, my: number, mz: number): (boolean, boolean)
 	clock = ctx.clock
+	s.chase = false
 	note_own(ctx, ax, ay, az)
 	s.mask = if cfg.cam_probe_foliage == true then PROBE_ALL else PROBE_NO_FOLIAGE
 	local ignore = own_ignore(ctx)
@@ -1888,16 +2063,25 @@ function Collision.clear_chopper_views()
 	end
 end
 
+-- A pending replacement probe is not a hit. Keep the last completed line
+-- separately: aim() overwrites the pending ray's endpoints every launch.
 -- Flight cameras do not ride a boom from a pivot above the car. Probe the flight
 -- path and the space around the lens. The drone still ducks ceilings.
 -- sighted: sight_pull already placed the chopper, so walls are done.
 function Collision.solve_flight(dt: number, ctx, cfg, ax: number, ay: number, az: number, top: number, wx: number, wy: number, wz: number, duck_ceiling: boolean, sighted: boolean?): (number, number, number)
+	s.vis.cinema, s.vis_low.cinema = nil, nil
 	clock = ctx.clock
+	s.chase = false
+	if s.boom_hx ~= nil then
+		forget(s.lens_up)
+		forget(s.lens_lead)
+		s.lens_limit, s.lens_hold = nil, -math.huge
+	end
 	note_own(ctx, ax, ay, az)
 	s.fx, s.fy, s.fz = ax, ay, az + Collision.focus_height(top)
 	if not cfg.cam_collision then
-		Collision.reset()
-		return wx, wy, wz
+		Collision.reset(true)
+		return keep_out_of_body(ctx, ax, ay, az, wx, wy, wz)
 	end
 	if ctx.veh ~= own then
 		own = ctx.veh
@@ -2091,7 +2275,7 @@ function Collision.solve_flight(dt: number, ctx, cfg, ax: number, ay: number, az
 		s.hidden = false
 	end
 
-	cx, cy, cz = keep_out_of_body(ctx, ax, ay, az, cx, cy, cz, dt)
+	cx, cy, cz = keep_out_of_body(ctx, ax, ay, az, cx, cy, cz)
 	s.flight_x, s.flight_y, s.flight_z = cx, cy, cz
 	return cx, cy, cz
 end
@@ -2124,9 +2308,11 @@ read_body = function(veh: string?)
 			end
 		end
 	end
+	-- Never use the previous vehicle's dimensions after a failed read.
+	body.lo, body.hi = { -1.0, -2.3, -0.5 }, { 1.0, 2.3, 1.5 }
 end
 
-keep_out_of_body = function(ctx, ax: number, ay: number, az: number, cx: number, cy: number, cz: number, dt: number): (number, number, number)
+keep_out_of_body = function(ctx, ax: number, ay: number, az: number, cx: number, cy: number, cz: number, final_gap: number?): (number, number, number)
 	read_body(ctx.veh)
 	-- Use the car's real pose. The follow anchor lags on a bump, and a flat box misses
 	-- a roof that has pitched up into the lens.
@@ -2175,72 +2361,76 @@ keep_out_of_body = function(ctx, ax: number, ay: number, az: number, cx: number,
 	local ly = dx * fx + dy * fy + dz * fz
 	local lz = dx * ux + dy * uy + dz * uz
 	local lo, hi = body.lo, body.hi
-	local gap = body_gap
-	-- Keep the lens outside the mesh and the near plane. A bump or near miss that
-	-- leaves the camera in the gap shell still counts as inside.
-	local inside = lx > lo[1] - gap and lx < hi[1] + gap and ly > lo[2] - gap and ly < hi[2] + gap and lz > lo[3] - gap and lz < hi[3] + gap
-	if not inside then
-		keep_x, keep_y, keep_z = nil, nil, nil
+	local gap = final_gap or body_gap
+	local mx, my, mz = (lo[1] + hi[1]) * 0.5, (lo[2] + hi[2]) * 0.5, (lo[3] + hi[3]) * 0.5
+	local wx, wy, wz = (hi[1] - lo[1]) * 0.5, (hi[2] - lo[2]) * 0.5, (hi[3] - lo[3]) * 0.5
+	-- Distance from the box, with rounded corners. Negative inside it.
+	local function outside(x: number, y: number, z: number): number
+		local qx, qy, qz = math.abs(x - mx) - wx, math.abs(y - my) - wy, math.abs(z - mz) - wz
+		local ox, oy, oz = math.max(qx, 0), math.max(qy, 0), math.max(qz, 0)
+		return math.sqrt(ox * ox + oy * oy + oz * oz) + math.min(math.max(qx, qy, qz), 0)
+	end
+	-- Farther along a line that starts inside the box, until the gap is reached.
+	local function leave(kx: number, ky: number, kz: number, vx: number, vy: number, vz: number, from: number): (number, number, number)
+		local near, far = from, from + 2 * (wx + wy + wz + gap)
+		for _ = 1, 18 do
+			local mid = (near + far) * 0.5
+			if outside(kx + vx * mid, ky + vy * mid, kz + vz * mid) < gap then
+				near = mid
+			else
+				far = mid
+			end
+		end
+		return kx + vx * far, ky + vy * far, kz + vz * far
+	end
+	if outside(lx, ly, lz) >= gap then
 		return cx, cy, cz
 	end
-	local in_mesh = lx > lo[1] and lx < hi[1] and ly > lo[2] and ly < hi[2] and lz > lo[3] and lz < hi[3]
-	-- Leave through the nearest face. A bump that lifts the roof into the lens should
-	-- raise the camera, not shove it through the car.
-	local to_left = lx - (lo[1] - gap)
-	local to_right = (hi[1] + gap) - lx
-	local to_back = ly - (lo[2] - gap)
-	local to_front = (hi[2] + gap) - ly
-	local to_top = (hi[3] + gap) - lz
-	local best = math.min(to_left, to_right, to_back, to_front, to_top)
-	-- A low deck can sit closer than the roof gap. Leave through the back or a side
-	-- so the lens does not climb into the span.
-	if s.ceil_up < OPEN_SKY and pz + hi[3] + gap > az + s.ceil_up - 0.16 then
-		best = math.min(to_left, to_right, to_back, to_front)
-	end
-	if best == to_top then
-		lz = hi[3] + gap
-	elseif best == to_back then
-		ly = lo[2] - gap
-	elseif best == to_front then
-		ly = hi[2] + gap
-	elseif best == to_left then
-		lx = lo[1] - gap
+	-- Leave straight away from the car's spine. The nearest face can change from one frame to
+	-- the next beside a corner. This direction only turns as far as the lens itself moved, and
+	-- nothing is remembered between frames, so the car cannot drive away from the answer.
+	local inset = math.min(wx, wy)
+	local ky = math.clamp(ly, my - wy + inset, my + wy - inset)
+	local vx, vy, vz = lx - mx, ly - ky, lz - mz
+	local reach = math.sqrt(vx * vx + vy * vy + vz * vz)
+	if reach < 1e-3 then
+		vx, vy, vz, reach = 0, -1, 0, 0
 	else
-		lx = hi[1] + gap
+		vx, vy, vz = vx / reach, vy / reach, vz / reach
 	end
-	local ox = px + rx * lx + fx * ly + ux * lz
-	local oy = py + ry * lx + fy * ly + uy * lz
-	local oz = pz + rz * lx + fz * ly + uz * lz
-	-- A burnout, reverse swing or turn can clip the gap shell. Ease that shove unless the
-	-- lens is already inside the mesh.
-	if not in_mesh and dt > 0 then
-		if keep_x == nil then
-			keep_x, keep_y, keep_z = cx, cy, cz
-		end
-		local keep_rate = if lean_box then 14.0 else 16.0
-		keep_x = approach(keep_x :: number, ox, keep_rate, dt)
-		keep_y = approach(keep_y :: number, oy, keep_rate, dt)
-		keep_z = approach(keep_z :: number, oz, keep_rate, dt)
-		local ex, ey, ez = (keep_x :: number) - px, (keep_y :: number) - py, (keep_z :: number) - pz
-		local elx = ex * rx + ey * ry + ez * rz
-		local ely = ex * fx + ey * fy + ez * fz
-		local elz = ex * ux + ey * uy + ez * uz
-		local still_mesh = elx > lo[1] and elx < hi[1] and ely > lo[2] and ely < hi[2] and elz > lo[3] and elz < hi[3]
-		-- The near plane still needs a clear gap. Ease through the outer shell, and snap
-		-- the rest of the way if the lens would otherwise skim the mesh.
-		local skim = 0.18
-		local too_close = elx > lo[1] - skim and elx < hi[1] + skim and ely > lo[2] - skim and ely < hi[2] + skim and elz > lo[3] - skim and elz < hi[3] + skim
-		if not still_mesh and not too_close then
-			return keep_x :: number, keep_y :: number, keep_z :: number
+	lx, ly, lz = leave(mx, ky, mz, vx, vy, vz, reach)
+	-- Under a low deck the lens cannot climb over the roof. Hold it at the deck and let it
+	-- leave through the back or a side instead.
+	local ceiling = math.min(az + s.ceil_up - 0.16, s.lens_limit or math.huge)
+	local over = pz + rz * lx + fz * ly + uz * lz - ceiling
+	if over > 0 and uz > 0.3 then
+		lz -= over / uz
+		if outside(lx, ly, lz) < gap then
+			local flat = math.sqrt((lx - mx) ^ 2 + (ly - ky) ^ 2)
+			if flat < 1e-3 then
+				vx, vy, flat = 0, -1, 0
+			else
+				vx, vy = (lx - mx) / flat, (ly - ky) / flat
+			end
+			lx, ly, lz = leave(mx, ky, lz, vx, vy, 0, flat)
 		end
 	end
-	keep_x, keep_y, keep_z = nil, nil, nil
-	-- Always leave the body. A long push is better than a lens inside the mesh.
-	return ox, oy, oz
+	return px + rx * lx + fx * ly + ux * lz,
+		py + ry * lx + fy * ly + uy * lz,
+		pz + rz * lx + fz * ly + uz * lz
+end
+
+-- A blend or a late camera adjustment can cross the mesh even when both
+-- endpoints were clear.
+function Collision.clear_lens(ctx, x: number, y: number, z: number, near: number): (number, number, number)
+	if s.lens_limit then
+		z = math.min(z, s.lens_limit)
+	end
+	return keep_out_of_body(ctx, ctx.px, ctx.py, ctx.pz, x, y, z, near + 0.13)
 end
 
 function Collision.clear_drone()
-	s.drone_z = nil
+	s.bridge_height = nil
 	s.drone_over = false
 	s.bridge_lag = 0.0
 	s.bridge_lock = false
@@ -2287,6 +2477,7 @@ function Collision.canopy_dodge(dt: number, ctx, cfg, ax: number, ay: number, az
 		return 0.0, 0.0, s.canopy_k
 	end
 	clock = ctx.clock
+	s.chase = false
 	note_own(ctx, ax, ay, az)
 	local ignore = own_ignore(ctx)
 	local hlen = math.sqrt(hx * hx + hy * hy)
@@ -2493,13 +2684,18 @@ function Collision.guide_drone(dt: number, ctx, cfg, ax: number, ay: number, az:
 		-- Past the span, ease the bridge hold out. Dropping it in one frame snapped the
 		-- camera back to its stand-off.
 		s.bridge_lag = approach(s.bridge_lag or 0.0, 0.0, BRIDGE_LAG_OUT, dt)
-		if s.bridge_lag < 0.02 or s.drone_z == nil then
+		if s.bridge_lag < 0.02 then
 			s.bridge_lag = 0.0
-			s.drone_z = want_z
+		end
+		-- Finish easing the vertical offset even if the horizontal hold ended.
+		-- Releasing a world-space Z here used to cut back down to the car.
+		local h = s.bridge_height
+		if h == nil or math.abs(h - want_h) < 0.01 then
+			s.bridge_height = nil
 			return want_z
 		end
-		s.drone_z = approach(s.drone_z :: number, want_z, if want_z > (s.drone_z :: number) then BRIDGE_RISE * 2.0 else BRIDGE_DROP, dt)
-		return s.drone_z :: number
+		s.bridge_height = approach(h, want_h, if want_h > h then BRIDGE_RISE * 2.0 else BRIDGE_DROP, dt)
+		return az + s.bridge_height
 	end
 	if (s.tunnel_k or 0.0) > 0.04 then
 		local roof_h = top + TUNNEL_ROOF
@@ -2516,12 +2712,11 @@ function Collision.guide_drone(dt: number, ctx, cfg, ax: number, ay: number, az:
 	end
 	local lag_goal = if under then 1.0 else 0.0
 	s.bridge_lag = approach(s.bridge_lag or 0.0, lag_goal, if lag_goal > (s.bridge_lag or 0.0) then BRIDGE_LAG_IN else BRIDGE_LAG_OUT, dt)
-	if s.drone_z == nil then
-		s.drone_z = want_z
-	end
-	local rate = if goal < (s.drone_z :: number) then BRIDGE_DROP else 1.55
-	s.drone_z = approach(s.drone_z :: number, goal, rate, dt)
-	return s.drone_z :: number
+	local h = s.bridge_height or want_h
+	local goal_h = goal - az
+	local rate = if goal_h < h then BRIDGE_DROP else 1.55
+	s.bridge_height = approach(h, goal_h, rate, dt)
+	return az + s.bridge_height
 end
 
 -- Pull the drone to about one car space behind while the car runs under a bridge.
@@ -2542,8 +2737,20 @@ function Collision.hold_bridge(wx: number, wy: number, ax: number, ay: number, h
 	if along <= back then
 		return wx, wy
 	end
-	local tx, ty = ax - hx * back, ay - hy * back
-	return wx + (tx - wx) * k, wy + (ty - wy) * k
+	-- Shorten the boom along the current look. Pulling toward the car's
+	-- centreline here would steer a free-look shot back into a wall.
+	local scale = 1 - k * (1 - back / along)
+	return ax + (wx - ax) * scale, ay + (wy - ay) * scale
+end
+
+-- The sight ray can be blocked even when the engine reports a visible mesh.
+function Collision.report_frame(row)
+	row.obstruction = if s.hit_kind == "none" then "clear" else s.hit_kind
+	row.blocked = s.hidden == true
+	row.boom_pct = math.round(s.frac * 100)
+	if s.ceil.dist ~= nil then
+		row.ceiling_cm = math.round(s.ceil_up * 100)
+	end
 end
 
 function Collision.status(): string

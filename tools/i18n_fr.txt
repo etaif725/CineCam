@@ -123,7 +123,7 @@ La caméra suit la vue du jeu, donc la souris et le stick marchent comme d'habit
 Recentrage auto
 La caméra suit la vue du jeu. Le recentrage se règle dans le Vehicle camera auto-center du jeu. S'il est sur Off, la vue ne se recentre jamais seule avec MKB. S'il est actif, il attend que la souris soit immobile depuis 1.5 s.
 Zoom auto du drone
-Les drones adaptent le zoom à la route et à la vitesse. Désactivé, ils gardent le FOV du préréglage.
+Les deux drones adaptent le zoom à la vitesse. Le drone dynamique réagit aussi aux virages.
 Zoom maximal du drone
 Le plan le plus serré que le drone peut prendre. Un FOV plus bas rapproche.
 Zoom minimal du drone
@@ -461,3 +461,15 @@ cette version de VISE n'a pas de pont de menu
 Extensions & Custom Menus
 publication refusée (menu trop grand?)
 non chargé
+Assigner une classe
+Gauche et Droite choisissent une classe de vehicule. Entree assigne le preset a l'ecran a cette classe, meme si vous n'y etes pas.
+Effacer l'assignation
+Oublie le preset memorise pour la classe de la ligne Assigner. Cette classe revient a son reglage habituel.
+Retablir les valeurs d'usine
+Remet le preset integre actuel aux valeurs d'origine de CineCam.
+Cadrage seul
+Utilise seulement distance, hauteur, inclinaison et FOV. Le regard, le terrain et les transitions restent ceux du jeu.
+Valeurs d'usine retablies pour %s
+%s assigne a %s
+Assignation effacee pour %s
+Assigner %s : %s

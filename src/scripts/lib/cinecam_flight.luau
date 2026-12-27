@@ -10,6 +10,8 @@
 -- Chopper chase holds a news-heli stand-off. Height stays on the slider, 85 to 115 ft,
 -- default 100. Elevation stays put unless that band is crossed. Pitch stays on the slider.
 
+local Follow = require("cinecam_follow")
+local spring = {}
 local Flight = {}
 
 Flight.DRONE_KEY = "b:fly_drone"
@@ -30,35 +32,29 @@ local DRONE_BIKE_MIN = 1.95
 local DRONE_BIKE_HEIGHT = 2.25
 local DRONE_CEILING = 3.0 -- metres over the car: lift, bob and wander never take the lens above this
 local CHOPPER_SIDE = 16.0
-local TURN_SIDE = 7.5
-local DRONE_TURN_SIDE = 3.0
+local DYN_TURN_SIDE = 3.0
+local DYN_HEADING = 1.45
+local DYN_FOLLOW_XY = 2.4
+local DYN_BANK, DYN_WING = 5.0, 3.4
+local DYN_SWAY, DYN_SWAY_PERIOD = 1.2, 11.0
 local CHOPPER_TURN_SIDE = 2.2
 local TURN_FULL = math.rad(55)
-local BANK = 11.0
-local DRONE_BANK = 5.0
 local CHOPPER_BANK = 3.2
-local WING = 3.4
 local HOVER_SIDE = 1.1
 local HOVER_ALONG = 1.4
 local REF_BACK = 2.3
 local REF_TOP = 1.5
 local REF_LENGTH = 4.6
-local FOLLOW_HEADING = 2.6
-local DRONE_HEADING = 1.45
 local CHOPPER_HEADING = 1.15
-local DRONE_AIM = 3.0
-local CHOPPER_AIM = 2.3
-local FOLLOW_XY = 2.4
+local CHOPPER_AIM = 2.3 - 60 * math.log(1 - 0.16) -- combined legacy response at 60 Hz
 local FOLLOW_Z = 1.35
 local CRUISE_RATE = 1.15
-local LIFT_RATE = 1.05
 -- Flying drone (dynamic) moods. Holding a speed band for a while animates the shot.
 local MOOD_FAST = 24.0 -- m/s, about 54 mph
 local MOOD_FAST_HOLD = 2.5 -- seconds over that speed before the pursuit shot starts
 local MOOD_FAST_RAMP = 3.0 -- seconds it takes to reach the full pursuit shot
-local MOOD_CRUISE_LO = 11.0 -- m/s, about 25 mph
-local MOOD_CRUISE_HOLD = 4.0
-local MOOD_CRUISE_RAMP = 4.0
+local MOOD_CRUISE_LO, MOOD_CRUISE_HOLD, MOOD_CRUISE_RAMP = 11, 4, 4
+local GLIDE_UP, GLIDE_BACK, GLIDE_FOV, GLIDE_PERIOD = 0.2, 0.9, 2.5, 14
 local MOOD_SLOW = 4.0 -- m/s: a crawl or a stop
 local MOOD_SLOW_HOLD = 2.0
 local MOOD_SLOW_RAMP = 2.0
@@ -67,19 +63,9 @@ local MOOD_DECAY = 2.0 -- a held timer drains this many times faster than it fil
 local PURSUIT_UP = 0.75 -- metres of climb on a long high-speed run
 local PURSUIT_BACK = 2.4
 local PURSUIT_FOV = 6.0
-local GLIDE_UP = 0.2
-local GLIDE_BACK = 0.9 -- metres of slow push in and out on a long cruise
-local GLIDE_FOV = 2.5
-local GLIDE_PERIOD = 14.0 -- seconds for one push in and out
 local SHOWCASE_BACK = 0.9 -- metres closer once the car has crawled or stopped for a while
 local SHOWCASE_DOWN = 0.15
 local SHOWCASE_FOV = 4.0
--- Flying drone (dynamic) live motion, always on.
-local DYN_SWAY = 1.2 -- metres of left-right drift
-local DYN_SWAY_PERIOD = 11.0 -- seconds for one drift across and back
-local DYN_RISE = 0.6 -- metres of up-down drift
-local DYN_RISE_PERIOD = 8.5
-local DYN_RISE_BACK = 2.2 -- metres pulled back per metre of climb, and in per metre of drop
 local DYN_SPEED_FOV = 8.0 -- degrees the lens opens from a crawl to highway speed
 local DYN_FOV_FROM = 8.0 -- m/s
 local DYN_FOV_TO = 40.0
@@ -101,7 +87,6 @@ local s = {
 	phase = "trail",
 	lead_t = 0.0,
 	speed_k = 0.0,
-	lift_k = 0.0,
 	cruise = 0.0,
 	fhx = 0.0,
 	fhy = 1.0,
@@ -138,13 +123,11 @@ local s = {
 	chopper_flip = false, -- true: the news heli is on the left side of the car
 	chopper_snap_aim = false, -- the next aim takes the new side at once
 	vz = 0.0, -- smoothed climb speed the drone carries
+	az_prev = nil :: number?, -- last car height, so the drone rides a climb without predicting it
 	fast_t = 0.0, -- seconds held in each dynamic speed band
-	cruise_t = 0.0,
 	slow_t = 0.0,
 	pursuit_k = 0.0, -- 0..1 dynamic moods
-	glide_k = 0.0,
 	showcase_k = 0.0,
-	glide_t = 0.0,
 }
 
 local wander = {
@@ -183,12 +166,13 @@ function Flight.dynamic(key: string?): boolean
 end
 
 function Flight.reset()
+	Follow.reset(spring)
 	s.key = nil
 	s.ready = false
 	s.phase = "trail"
 	s.lead_t = 0.0
 	s.speed_k = 0.0
-	s.lift_k = 0.0
+	s.lift_k = 0
 	s.cruise = 0.0
 	s.fhx, s.fhy = 0.0, 1.0
 	s.t = 0.0
@@ -214,9 +198,10 @@ function Flight.reset()
 	s.chopper_flip = false
 	s.chopper_snap_aim = false
 	s.vz = 0.0
-	s.fast_t, s.cruise_t, s.slow_t = 0.0, 0.0, 0.0
-	s.pursuit_k, s.glide_k, s.showcase_k = 0.0, 0.0, 0.0
-	s.glide_t = 0.0
+	s.az_prev = nil
+	s.fast_t, s.slow_t = 0, 0
+	s.pursuit_k, s.showcase_k = 0, 0
+	s.cruise_t, s.glide_t, s.glide_k = 0, 0, 0
 end
 
 -- Height slider to a live chopper stand-off. Config converts old 30 ft seeds
@@ -377,13 +362,14 @@ local function road_aim(cx: number, cy: number, cz: number, ax: number, ay: numb
 	return yaw, pitch
 end
 
+-- Only apply the change in sightline caused by collision. Never feed a wall
+-- correction or a second per-frame filter back into the flight heading.
 function Flight.aim_lens(cx: number, cy: number, cz: number): (number, number)
 	local yaw, pitch = road_aim(cx, cy, cz, s.aim_ax, s.aim_ay, s.aim_az, s.aim_hx, s.aim_hy, s.aim_speed, s.aim_focus, s.aim_kind, s.behind)
 	if s.behind and s.hold_pitch ~= nil then
 		-- RS only flips the view. Collision may move the lens, but pitch stays put.
 		pitch = s.hold_pitch
-		s.aim_yaw = yaw
-		s.aim_pitch = pitch
+		if Flight.dynamic(s.key) then s.aim_yaw, s.aim_pitch = yaw, pitch end
 		return yaw, pitch
 	end
 	-- Chopper chase keeps the Pitch slider. Look-at still yaws, but elevation stays put.
@@ -392,21 +378,18 @@ function Flight.aim_lens(cx: number, cy: number, cz: number): (number, number)
 		if s.chopper_snap_aim then
 			s.aim_yaw = yaw
 			s.chopper_snap_aim = false
-		else
-			s.aim_yaw = lerp_deg(s.aim_yaw, yaw, 0.16)
+			s.raw_yaw = yaw
 		end
-		s.aim_pitch = pitch
-		return s.aim_yaw, s.aim_pitch
+		return s.aim_yaw + wrap_deg(yaw - s.raw_yaw), pitch
 	end
 	local horiz = math.sqrt((cx - s.aim_ax) ^ 2 + (cy - s.aim_ay) ^ 2)
 	local floor = if s.aim_kind == "drone" and horiz < 7.0 then -54.0 else -45.0
-	pitch = math.clamp(pitch + s.pitch_bias, floor, 18.0)
-	-- Flight views pan slowly. A hard yaw snap through a turn is what makes the shot swim.
-	local yaw_k = if s.aim_kind == "drone" then 0.22 else 0.35
-	s.aim_yaw = lerp_deg(s.aim_yaw, yaw, yaw_k)
-	local pitch_rate = if s.aim_kind == "drone" then 4.2 else 6.0
-	s.aim_pitch = approach(s.aim_pitch, pitch, pitch_rate, 1 / 60)
-	return s.aim_yaw, s.aim_pitch
+	if Flight.dynamic(s.key) then
+		s.aim_yaw = lerp_deg(s.aim_yaw, yaw, 0.22)
+		s.aim_pitch = approach(s.aim_pitch, math.clamp(pitch + s.pitch_bias, floor, 18), 4.2, 1 / 60)
+		return s.aim_yaw, s.aim_pitch
+	end
+	return s.aim_yaw + wrap_deg(yaw - s.raw_yaw), math.clamp(s.aim_pitch + pitch - s.raw_pitch, floor, 18)
 end
 
 local function fov_limits(fov_min: number?, fov_max: number?): (number, number)
@@ -418,24 +401,24 @@ local function fov_limits(fov_min: number?, fov_max: number?): (number, number)
 	return math.clamp(lo, 40.0, 90.0), math.clamp(hi, 40.0, 90.0)
 end
 
--- Auto-zoom for the drone shots. A straight opens with speed. A curve tightens on the car.
--- A hard turn or drift opens again so the car and the bend stay in frame.
-function Flight.drone_fov(base: number, range: number, speed: number, yaw_rate: number, drift_k: number, auto: boolean?, fov_min: number?, fov_max: number?): number
-	local lo, hi = fov_limits(fov_min, fov_max)
+local function drone_fov(base, range, speed, input): number
+	local lo, hi = fov_limits(input.fov_min, input.fov_max)
 	local fov = math.clamp(base, lo, hi)
-	if auto == false then
+	if input.autozoom == false then
 		return fov
 	end
 	local speed_k = smoothstep((speed - 8.0) / 32.0)
-	local turn = math.abs(yaw_rate)
-	local curve_k = smoothstep((turn - math.rad(8)) / math.rad(18))
-	local hard_k = smoothstep((turn - math.rad(28)) / math.rad(30))
-	local slide_k = math.clamp(drift_k, 0.0, 1.0)
-	fov += speed_k * (1.0 - curve_k) * 6.0
-	fov -= curve_k * (1.0 - hard_k) * 3.5
-	fov += math.max(hard_k, slide_k) * 7.0
-	fov -= math.clamp((range - 18.0) * 0.22, 0.0, 8.0)
-	fov += math.clamp((12.0 - range) * 0.30, 0.0, 5.0)
+	if Flight.dynamic(input.key) then
+		local turn = math.abs(input.yaw_rate or 0)
+		local curve = smoothstep((turn - math.rad(8)) / math.rad(18))
+		local hard = smoothstep((turn - math.rad(28)) / math.rad(30))
+		fov += speed_k * (1 - curve) * 6 - curve * (1 - hard) * 3.5
+		fov += math.max(hard, math.clamp(input.drift_k or 0, 0, 1)) * 7
+		fov -= math.clamp((range - 18) * 0.22, 0, 8)
+		fov += math.clamp((12 - range) * 0.3, 0, 5)
+	else
+		fov += speed_k * 6
+	end
 	return math.clamp(fov, lo, hi)
 end
 
@@ -463,7 +446,7 @@ end
 
 -- Dynamic flying drone eases between named anchors. Cars mix Street chase with the
 -- corrected Flying drone. Motorcycles mix Rider close, Rider far and a lower top view.
-local function dynamic_pose(speed: number, yaw_rate: number, fit, body: string?): (number, number, number, number, number)
+local function dynamic_pose(speed: number, fit, body: string?): (number, number, number, number)
 	local bike = rider_body(fit, body)
 	local slow_k = 1.0 - smoothstep((speed - 4.0) / 10.0)
 	local fast_k = smoothstep((speed - 22.0) / 18.0)
@@ -480,10 +463,7 @@ local function dynamic_pose(speed: number, yaw_rate: number, fit, body: string?)
 		pitch = -13.0 * slow_k + -10.0 * cruise_k + -10.0 * fast_k
 		fov = 80.0 * slow_k + 64.0 * cruise_k + 66.0 * fast_k
 	end
-	local turn_k = math.clamp(math.abs(yaw_rate) / TURN_FULL, 0.0, 1.0)
-	dist = math.max(2.8, dist - turn_k * 0.8)
-	height += turn_k * 0.18
-	return dist, height, pitch, fov, turn_k
+	return dist, height, pitch, fov
 end
 
 local function hold_band(t: number, inside: boolean, dt: number): number
@@ -493,9 +473,7 @@ local function hold_band(t: number, inside: boolean, dt: number): number
 	return math.max(0.0, t - dt * MOOD_DECAY)
 end
 
--- Time in each speed band drives a mood. A long high-speed run climbs, pulls back and
--- opens the lens. A long cruise pushes in and out slowly. A long crawl or stop comes in
--- closer with a wider lens. Returns extra distance, height and FOV.
+-- Dynamic drone alone cycles through pursuit, cruise glide and showcase.
 local function dynamic_mood(dt: number, speed: number, bike: boolean): (number, number, number)
 	s.fast_t = hold_band(s.fast_t, speed >= MOOD_FAST, dt)
 	s.cruise_t = hold_band(s.cruise_t, speed >= MOOD_CRUISE_LO and speed < MOOD_FAST, dt)
@@ -507,12 +485,11 @@ local function dynamic_mood(dt: number, speed: number, bike: boolean): (number, 
 	s.glide_k = approach(s.glide_k, glide, MOOD_RATE, dt)
 	s.showcase_k = approach(s.showcase_k, showcase, MOOD_RATE, dt)
 	s.glide_t += dt * s.glide_k
-	local wave = math.sin(s.glide_t * 2 * math.pi / GLIDE_PERIOD)
-	local wave_fov = math.sin(s.glide_t * 2 * math.pi / GLIDE_PERIOD + 1.3)
+	local phase = s.glide_t * 2 * math.pi / GLIDE_PERIOD
 	local scale = if bike then 0.65 else 1.0
-	local extra_back = (PURSUIT_BACK * s.pursuit_k + GLIDE_BACK * wave * s.glide_k - SHOWCASE_BACK * s.showcase_k) * scale
+	local extra_back = (PURSUIT_BACK * s.pursuit_k + GLIDE_BACK * math.sin(phase) * s.glide_k - SHOWCASE_BACK * s.showcase_k) * scale
 	local extra_up = (PURSUIT_UP * s.pursuit_k + GLIDE_UP * s.glide_k - SHOWCASE_DOWN * s.showcase_k) * scale
-	local extra_fov = PURSUIT_FOV * s.pursuit_k + GLIDE_FOV * wave_fov * s.glide_k + SHOWCASE_FOV * s.showcase_k
+	local extra_fov = PURSUIT_FOV * s.pursuit_k + GLIDE_FOV * math.sin(phase + 1.3) * s.glide_k + SHOWCASE_FOV * s.showcase_k
 	return extra_back, extra_up, extra_fov
 end
 
@@ -520,28 +497,18 @@ function Flight.dynamic_mood(): (number, number, number)
 	return s.pursuit_k, s.glide_k, s.showcase_k
 end
 
-local function drone_targets(dt: number, speed: number, back: number, rest_h: number, turn_side: number, min_h: number): (number, number, number)
+local function drone_targets(speed, back, rest_h, yaw_rate, turn_k)
 	-- Cruise lags the car, so a speed change first opens or closes the gap, then settles.
 	local lag = math.clamp((speed - s.cruise) * 0.20, -3.2, 4.5)
-	local along = -(back + 1.2) - lag
-	-- A road drone sits above the car, not over it. Speed lifts the shot a
-	-- little. The stand-off stays long enough that the lens still looks down the lane.
-	-- Height follows the slider, then the same lift and wander ride on top.
-	local height = rest_h + s.lift_k * DRONE_CLIMB
-	height += math.sin(s.t * 0.58) * (0.06 + 0.05 * s.lift_k)
-	height += math.sin(s.t * 1.07 + 0.8) * 0.03
-	-- A faint random elevation drift, eased so the lens does not hop.
-	height += math.max(math.abs(along), 4.0) * math.tan(math.rad(step_wander(s, dt) * 0.25))
-	height = math.max(height, min_h)
-	-- The road drone never climbs into the sign and bridge band. A taller slider
-	-- height still holds, it just does not grow on top.
-	height = math.min(height, math.max(rest_h + 0.35, DRONE_CEILING))
-	-- Hard turns, drifts and slides stay behind the car so the road ahead stays in view.
 	s.phase = "trail"
-	local side = turn_side
-	-- A light wing sway. A wide one swings the lens into roadside poles.
-	side += math.sin(s.t * 0.73) * (0.06 + 0.12 * s.lift_k)
-	return along, side, height
+	if Flight.dynamic(s.key) then
+		local turn = math.clamp(yaw_rate / TURN_FULL, -1, 1)
+		local side = turn * (DYN_TURN_SIDE * (0.35 + 0.65 * turn_k) + 1.4 * turn_k)
+		side += math.sin(s.t * 0.73) * (0.06 + 0.12 * s.lift_k)
+		side += math.sin(s.t * 2 * math.pi / DYN_SWAY_PERIOD) * DYN_SWAY * (0.55 + 0.45 * s.speed_k)
+		return -(back + 1.2) - lag, side, rest_h
+	end
+	return -math.max(back + 1.2 + lag, 6.2, rest_h * 0.55), 0, rest_h
 end
 
 local function chopper_targets(dt: number, back: number, rest_h: number, turn_side: number): (number, number, number)
@@ -587,15 +554,18 @@ function Flight.solve(dt: number, input)
 		else Flight.chopper_height(input.height)
 	local speed = math.max(0.0, input.speed or 0.0)
 	local yaw_rate = input.yaw_rate or 0.0
+	local turn_k = math.clamp(math.abs(yaw_rate) / TURN_FULL, 0.0, 1.0)
+	local dynamic = Flight.dynamic(key)
 	local dyn_pitch = input.pitch
 	local dyn_fov = input.fov
-	if Flight.dynamic(key) then
-		local dyn_dist, dyn_h, dyn_p, dyn_f = dynamic_pose(speed, yaw_rate, input.fit, body)
+	if dynamic then
+		local dyn_dist, dyn_h, dyn_p, dyn_f = dynamic_pose(speed, input.fit, body)
+		dyn_dist = math.max(2.8, dyn_dist - turn_k * 0.8)
+		dyn_h += turn_k * 0.18
 		local mood_back, mood_up, mood_fov = dynamic_mood(dt, speed, rider_body(input.fit, body))
 		back = math.max(dyn_dist + mood_back, 2.8)
 		local height_delta = (input.height or DRONE_ROAD_HEIGHT) - DRONE_ROAD_HEIGHT
-		rest_h = math.max(dyn_h + height_delta + mood_up, top + 0.35, if clear_top > top then clear_top + DYN_HELMET_UP else 0.0)
-		min_h = math.min(min_h, rest_h)
+		rest_h = math.max(dyn_h + height_delta + mood_up, top + 0.35, if clear_top > top then clear_top + DYN_HELMET_UP else 0.0, min_h)
 		dyn_pitch = dyn_p
 		-- The lens opens as speed climbs.
 		dyn_fov = dyn_f + mood_fov + smoothstep((speed - DYN_FOV_FROM) / (DYN_FOV_TO - DYN_FOV_FROM)) * DYN_SPEED_FOV
@@ -603,45 +573,39 @@ function Flight.solve(dt: number, input)
 	local want_k = smoothstep((speed - SPEED_LOW) / (SPEED_HIGH - SPEED_LOW))
 	s.speed_k = approach(s.speed_k, want_k, 1.6, dt)
 	s.cruise = approach(s.cruise, speed, CRUISE_RATE, dt)
-	s.lift_k = approach(s.lift_k, s.speed_k, LIFT_RATE, dt)
-	local drift_k = input.drift_k or 0.0
-	local turn_k = math.clamp(math.abs(yaw_rate) / TURN_FULL, 0.0, 1.0)
-	-- Positive yaw rate is a left turn. Sit on the outside so the car stays in frame.
-	-- Flight views keep that swing small, so a corner does not whip the view around.
-	local side_span = if kind == "chopper" then CHOPPER_TURN_SIDE elseif kind == "drone" then DRONE_TURN_SIDE else TURN_SIDE
-	local turn_side = math.clamp(yaw_rate / TURN_FULL, -1.0, 1.0) * side_span * (0.35 + 0.65 * turn_k)
-
+	local vehicle_hx, vehicle_hy = input.hx or 0.0, input.hy or 1.0
+	local behind = input.behind == true
+	local was_ready = s.ready
+	local snap = not was_ready or input.snapped == true or behind or s.behind
+	local rate = math.clamp(input.smoothing or 3.5, 1.0, 12.0)
 	local along, side, height
 	if kind == "drone" then
-		along, side, height = drone_targets(dt, speed, back, rest_h, turn_side, min_h)
-		if Flight.dynamic(key) then
-			-- Hard turns swivel a little farther out so the road ahead stays in frame.
-			side += math.clamp(yaw_rate / TURN_FULL, -1.0, 1.0) * 1.4 * turn_k
-			-- A live drone drifts left and right and up and down. Climbing pulls it
-			-- back and dropping brings it in, so the shot breathes with its height.
-			local move_k = 0.55 + 0.45 * s.speed_k
-			side += math.sin(s.t * 2 * math.pi / DYN_SWAY_PERIOD) * DYN_SWAY * move_k
-			local rise = math.sin(s.t * 2 * math.pi / DYN_RISE_PERIOD + 0.9) * DYN_RISE * move_k
-			height = math.clamp(height + rise, min_h, math.max(rest_h + DYN_RISE + 0.35, DRONE_CEILING + DYN_RISE))
-			along -= (height - rest_h) * DYN_RISE_BACK
+		if dynamic then
+			s.lift_k = approach(s.lift_k, s.speed_k, 1.05, dt)
+			s.fhx = approach(s.fhx, vehicle_hx, DYN_HEADING, dt)
+			s.fhy = approach(s.fhy, vehicle_hy, DYN_HEADING, dt)
+		else
+			local target = input.path_yaw or math.atan2(-vehicle_hx, vehicle_hy)
+			if snap then Follow.reset(spring, target) end
+			local error = math.abs(wrap_deg(math.deg(target - (spring.yaw or target))))
+			local stiffness = 5 * math.sqrt(rate / 3.5) + 6 * smoothstep((error - 14) / 28)
+			local heading = Follow.step(spring, target, dt, stiffness)
+			s.fhx, s.fhy = -math.sin(heading), math.cos(heading)
 		end
+		along, side, height = drone_targets(speed, back, rest_h, yaw_rate, turn_k)
 	else
+		local turn_side = math.clamp(yaw_rate / TURN_FULL, -1, 1) * CHOPPER_TURN_SIDE * (0.35 + 0.65 * turn_k)
 		along, side, height = chopper_targets(dt, back, rest_h, turn_side)
 		if s.chopper_flip then
 			side = -side
 		end
+		s.fhx = approach(s.fhx, vehicle_hx, CHOPPER_HEADING, dt)
+		s.fhy = approach(s.fhy, vehicle_hy, CHOPPER_HEADING, dt)
+		rate *= 0.72
 	end
 
-	local hx, hy = input.hx or 0.0, input.hy or 1.0
-	local _, _, rx, ry = axes(hx, hy)
-	-- Lag the placement heading. Flight views hold their line through a turn
-	-- instead of yawing the whole shot with the car.
-	local heading_rate = if kind == "chopper" then CHOPPER_HEADING elseif kind == "drone" then DRONE_HEADING else FOLLOW_HEADING
-	s.fhx = approach(s.fhx, hx, heading_rate, dt)
-	s.fhy = approach(s.fhy, hy, heading_rate, dt)
-	hx, hy, rx, ry = axes(s.fhx, s.fhy)
+	local hx, hy, rx, ry = axes(s.fhx, s.fhy)
 
-	local behind = input.behind == true
 	-- Keep the rest pose unmirrored. RS only flips the placed shot, so release
 	-- can snap straight back behind the car.
 	local rest_along, rest_side, rest_height = along, side, height
@@ -673,13 +637,7 @@ function Flight.solve(dt: number, input)
 	end
 
 	-- RS is instant on the press and on the release, same as the chase boom.
-	local was_ready = s.ready
-	local snap = (not was_ready) or input.snapped == true or behind or s.behind
 	s.behind = behind
-	local rate = math.clamp(input.smoothing or 3.5, 1.0, 12.0)
-	if kind == "chopper" then
-		rate *= 0.72
-	end
 
 	if snap then
 		if s.hold_along ~= nil then
@@ -695,7 +653,7 @@ function Flight.solve(dt: number, input)
 			s.height = rest_height
 		end
 		s.ready = true
-		s.fhx, s.fhy = input.hx or 0.0, input.hy or 1.0
+		s.fhx, s.fhy = vehicle_hx, vehicle_hy
 		hx, hy, rx, ry = axes(s.fhx, s.fhy)
 	else
 		s.along = approach(s.along, rest_along, rate, dt)
@@ -710,13 +668,7 @@ function Flight.solve(dt: number, input)
 	local tx = input.ax + hx * out_along + rx * out_side
 	local ty = input.ay + hy * out_along + ry * out_side
 	local tz = input.az + out_height
-	if kind == "drone" and type(input.road_pitch) == "number" then
-		-- On a descent the road under a trailing drone sits higher than the car. Follow
-		-- part of that slope so the drone does not drop onto the asphalt behind it.
-		-- A climb keeps the height over the car.
-		local slope_dz = out_along * math.tan(math.clamp(input.road_pitch, -0.35, 0.35)) * DRONE_SLOPE_SHARE
-		tz += math.clamp(slope_dz, 0.0, DRONE_SLOPE_MAX)
-	end
+	-- Drone height follows the car. Slope prediction no longer lifts or drops the lens.
 	if kind == "chopper" then
 		-- Hold world elevation. Height over the car may drift from 85 to 115 ft.
 		-- The camera only climbs or drops when that band would be crossed, or when
@@ -754,40 +706,39 @@ function Flight.solve(dt: number, input)
 		out_height = s.height
 	end
 	if kind == "drone" and not snap then
-		-- Carry the last pose with the car, then ease onto the delayed slot.
-		s.x += (input.vx or 0.0) * dt
-		s.y += (input.vy or 0.0) * dt
-		-- Ride the car's climb or descent too. Easing height alone left the drone far
-		-- under the car on a long climb and far over it on the way down.
-		s.vz = approach(s.vz, input.vz or 0.0, DRONE_VZ_RATE, dt)
-		s.z += s.vz * dt
-		s.x = approach(s.x, tx, FOLLOW_XY, dt)
-		s.y = approach(s.y, ty, FOLLOW_XY, dt)
+		if dynamic then
+			s.x = approach(s.x + (input.vx or 0) * dt, tx, DYN_FOLLOW_XY, dt)
+			s.y = approach(s.y + (input.vy or 0) * dt, ty, DYN_FOLLOW_XY, dt)
+		else
+			s.x, s.y = tx, ty
+		end
+		-- Ride the car's own climb or descent. This is follow, not slope prediction.
+		if s.az_prev ~= nil then
+			s.z += input.az - (s.az_prev :: number)
+		end
 		s.z = approach(s.z, tz, FOLLOW_Z, dt)
 	else
 		s.x, s.y, s.z = tx, ty, tz
 	end
-	-- A close pull-in or a hard turn must not put the drone over the roof or
-	-- ahead of the car. Ease it back behind so the road ahead stays in view.
-	if kind == "drone" and not behind then
-		local hx_n, hy_n = axes(input.hx or 0.0, input.hy or 1.0)
-		local along_now = (s.x - input.ax) * hx_n + (s.y - input.ay) * hy_n
-		local need = math.max(if Flight.dynamic(key) then 3.4 else 6.2, (s.z - input.az) * 0.55)
-		if along_now > -need then
-			local want_x = input.ax - hx_n * need
-			local want_y = input.ay - hy_n * need
-			s.x = approach(s.x, want_x, 3.2, dt)
-			s.y = approach(s.y, want_y, 3.2, dt)
+	s.az_prev = input.az
+	if dynamic and not behind then
+		local nx, ny = axes(vehicle_hx, vehicle_hy)
+		local need = math.max(3.4, (s.z - input.az) * 0.55)
+		if (s.x - input.ax) * nx + (s.y - input.ay) * ny > -need then
+			s.x = approach(s.x, input.ax - nx * need, 3.2, dt)
+			s.y = approach(s.y, input.ay - ny * need, 3.2, dt)
 		end
 	end
 	local focus_z = input.focus_z or (input.az + REF_TOP * 0.6)
 	local focus_h = focus_z - input.az
 	s.aim_ax, s.aim_ay, s.aim_az = input.ax, input.ay, input.az
 	s.aim_hx, s.aim_hy = input.hx or 0.0, input.hy or 1.0
+	if key == Flight.DRONE_KEY then s.aim_hx, s.aim_hy = hx, hy end
 	s.aim_speed = speed
 	s.aim_focus = focus_h
 	s.aim_kind = kind
 	local yaw, pitch = road_aim(s.x, s.y, s.z, input.ax, input.ay, input.az, s.aim_hx, s.aim_hy, speed, focus_h, kind, behind)
+	s.raw_yaw, s.raw_pitch = yaw, pitch
 	local seed_pitch = if kind == "chopper" then -38.0 else -12.0
 	local slider_pitch
 	if Flight.dynamic(key) and type(dyn_pitch) == "number" then
@@ -821,10 +772,12 @@ function Flight.solve(dt: number, input)
 		s.aim_yaw, s.aim_pitch = yaw, pitch
 	elseif behind then
 		s.aim_yaw, s.aim_pitch = yaw, pitch
+	elseif dynamic then
+		s.aim_yaw = lerp_deg(s.aim_yaw, yaw, 1 - math.exp(-3 * dt))
+		s.aim_pitch = approach(s.aim_pitch, pitch, 3.2, dt)
 	else
-		local aim_rate = if kind == "chopper" then CHOPPER_AIM elseif kind == "drone" then DRONE_AIM else 5.5
-		s.aim_yaw = lerp_deg(s.aim_yaw, yaw, 1 - math.exp(-aim_rate * dt))
-		s.aim_pitch = approach(s.aim_pitch, pitch, if kind == "chopper" then 2.6 elseif kind == "drone" then 3.2 else 4.2, dt)
+		s.aim_yaw = if kind == "drone" then yaw else lerp_deg(s.aim_yaw, yaw, 1 - math.exp(-CHOPPER_AIM * dt))
+		s.aim_pitch = approach(s.aim_pitch, pitch, if kind == "chopper" then 2.6 else 7.4, dt)
 	end
 	yaw, pitch = s.aim_yaw, s.aim_pitch
 	if not behind then
@@ -842,16 +795,17 @@ function Flight.solve(dt: number, input)
 	if behind and s.hold_fov ~= nil then
 		fov = s.hold_fov
 	elseif kind == "drone" then
-		fov = Flight.drone_fov(dyn_fov or input.fov or 64.0, range, speed, yaw_rate, drift_k, input.autozoom, input.fov_min, input.fov_max)
+		fov = drone_fov(dyn_fov or input.fov or 64.0, range, speed, input)
 	else
 		fov = zoom_fov(input.fov or 68.0, range, s.speed_k, turn_k)
 	end
 	s.fov = if behind then fov elseif snap then fov else approach(s.fov, fov, 2.4, dt)
-	local bank = if kind == "chopper" then CHOPPER_BANK elseif kind == "drone" then DRONE_BANK else BANK
-	local roll = -math.clamp(yaw_rate / TURN_FULL, -1.0, 1.0) * bank * turn_k
-	if kind == "drone" then
-		roll += math.sin(s.t * 0.81) * WING * (0.25 + 0.75 * s.lift_k)
+	local roll = 0
+	if dynamic then
+		roll = -math.clamp(yaw_rate / TURN_FULL, -1, 1) * DYN_BANK * turn_k
+		roll += math.sin(s.t * 0.81) * DYN_WING * (0.25 + 0.75 * s.lift_k)
 	elseif kind == "chopper" then
+		roll = -math.clamp(yaw_rate / TURN_FULL, -1, 1) * CHOPPER_BANK * turn_k
 		roll += math.sin(s.t * 0.31) * 0.45
 	end
 	if behind and s.hold_along ~= nil then

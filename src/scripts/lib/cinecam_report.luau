@@ -6,6 +6,7 @@
 local Config = require("cinecam_config")
 local Presets = require("cinecam_presets")
 local I18n = require("cinecam_i18n")
+local Diagnostics = require("cinecam_diagnostics")
 
 local Report = {}
 
@@ -13,10 +14,12 @@ local SAMPLE_EVERY = 5.0
 local MAX_SAMPLES = 36
 local MAX_EVENTS = 40
 local MAX_ERRORS = 16
+-- Both report receivers accept 48,000 canonical JSON characters.
+local REPORT_BUDGET = 47000
 local STORAGE_KEY = "bug_report"
 local SEND_KEY = "bug_send"
 
-local version = "2.1.1"
+local version = "2.1.2"
 local started_at = 0.0
 local clock = 0.0
 local sample_accum = 0.0
@@ -39,30 +42,30 @@ local function now_stamp(): string
 	return ""
 end
 
+-- Only the fixed header and row sizes are visited on Stop. Recursively sizing
+-- a whole drive in that callback can kill the shared camera and menu tick.
+local json_size
 local function push_limited(list, item, limit: number)
+	item._bytes = json_size(item)
 	table.insert(list, item)
 	while #list > limit do
 		table.remove(list, 1)
 	end
 end
 
-local function copy_list(list)
+local function copy_list(list, legacy_size)
 	local out = {}
 	for i, item in list do
-		if type(item) == "table" then
-			local row = {}
-			for key, value in item do
-				row[key] = value
-			end
-			out[i] = row
-		else
-			out[i] = item
-		end
+		local row = table.clone(item)
+		-- A session restored from an older version has no size cache.
+		row._bytes = row._bytes or legacy_size
+		out[i] = row
 	end
 	return out
 end
 
 local function clear_buffers()
+	Diagnostics.reset(nil, json_size)
 	clock = 0
 	sample_accum = 0
 	samples = {}
@@ -81,6 +84,7 @@ end
 function Report.begin(mod_version: string, restored: any?)
 	version = if type(mod_version) == "string" and mod_version ~= "" then mod_version else version
 	if type(restored) == "table" then
+		Diagnostics.reset(restored.diagnostics, json_size)
 		started_at = tonumber(restored.started_at) or 0
 		clock = tonumber(restored.clock) or 0
 		sample_accum = tonumber(restored.sample_accum) or 0
@@ -102,6 +106,7 @@ end
 
 function Report.export()
 	return {
+		diagnostics = Diagnostics.export(),
 		started_at = started_at,
 		clock = clock,
 		sample_accum = sample_accum,
@@ -124,7 +129,7 @@ function Report.note(kind: string, text: string)
 		return
 	end
 	push_limited(events, {
-		t = math.floor(clock * 10 + 0.5) / 10,
+		t = math.round(clock * 1000) / 1000,
 		kind = tostring(kind or "event"),
 		text = string.sub(text, 1, 240),
 	}, MAX_EVENTS)
@@ -136,7 +141,7 @@ function Report.error(text: string)
 	end
 	last_error = text
 	push_limited(errors, {
-		t = math.floor(clock * 10 + 0.5) / 10,
+		t = math.round(clock * 1000) / 1000,
 		text = string.sub(text, 1, 400),
 	}, MAX_ERRORS)
 	Report.note("error", text)
@@ -157,13 +162,21 @@ local function live_debug(): { [string]: string }
 	return out
 end
 
-function Report.tick(dt: number)
+function Report.recording(): boolean
+	return recording
+end
+
+function Report.tick(dt: number, ctx)
 	if not recording then
 		return
 	end
-	clock += math.max(0, dt or 0)
-	sample_accum += math.max(0, dt or 0)
-	if sample_accum < SAMPLE_EVERY then
+	dt = math.max(0, dt or 0)
+	clock += dt
+	if ctx then
+		Diagnostics.frame(dt, clock, ctx)
+	end
+	sample_accum += dt
+	if #samples > 0 and sample_accum < SAMPLE_EVERY then
 		return
 	end
 	sample_accum = 0
@@ -173,15 +186,67 @@ function Report.tick(dt: number)
 		preset = Presets.active_key() or "",
 		camera = debug.camera or "",
 		collision = debug.collision or "",
+		combat = debug.combat or "",
+		motion = debug.motion or "",
 		scene = debug.scene or "",
 		route = debug.route or "",
 	}, MAX_SAMPLES)
 end
 
+-- Upper bound for the compact JSON emitted by send_report.js. Count UTF-8
+-- bytes, escaped strings and separators once per immutable row.
+json_size = function(value): number
+	if type(value) == "string" then
+		local _, escaped = string.gsub(value, '["\\]', "")
+		local _, controls = string.gsub(value, "%c", "")
+		return #value + 2 + escaped + controls * 5
+	elseif type(value) == "number" then
+		return if math.abs(value) < 1e15 and value == math.floor(value) then #tostring(value) else 25
+	elseif type(value) ~= "table" then
+		return 5
+	end
+	if type(value._bytes) == "number" then return value._bytes end
+	local size = 2
+	for k, v in value do
+		if type(k) == "string" then size += json_size(k) + 1 end
+		size += json_size(v) + 1
+	end
+	return size
+end
+
+local function fit_report(payload, budget)
+	local size = json_size(payload) + 128
+	local function trim(list, keep)
+		while size > budget and #list > keep do
+			size -= json_size(table.remove(list, 1)) + 1
+		end
+	end
+	-- Give transitions priority over repeated debug rows. Keep the newest
+	-- evidence and the whole-session counters even on a very long drive.
+	local rows, samples_before = #payload.timeline, #payload.samples
+	trim(payload.samples, 1)
+	trim(payload.events, 2)
+	trim(payload.timeline, 4)
+	trim(payload.errors, 1)
+	trim(payload.samples, 0)
+	trim(payload.events, 0)
+	trim(payload.timeline, 0)
+	trim(payload.errors, 0)
+	payload.diagnostics.dropped_rows += rows - #payload.timeline
+	payload.diagnostics.trimmed_samples = (payload.diagnostics.trimmed_samples or 0) + samples_before - #payload.samples
+	for _, list in { payload.timeline, payload.samples, payload.events, payload.errors } do
+		for _, item in list do item._bytes = nil end
+	end
+	return payload
+end
+
 function Report.build()
 	local player_lang = I18n.lang()
 	return I18n.using("en", function()
-		return {
+		local capture = Diagnostics.export()
+		return fit_report({
+			diagnostics = table.clone(capture.stats),
+			timeline = copy_list(capture.timeline, 2000),
 			version = version,
 			lang = player_lang,
 			input = tostring(Config.get("cam_input") or ""),
@@ -192,10 +257,10 @@ function Report.build()
 			settings = Config.snapshot(),
 			preset_name = Presets.label(),
 			debug = live_debug(),
-			samples = copy_list(samples),
-			events = copy_list(events),
-			errors = copy_list(errors),
-		}
+			samples = copy_list(samples, 10000),
+			events = copy_list(events, 2000),
+			errors = copy_list(errors, 2600),
+		}, REPORT_BUDGET)
 	end)
 end
 
@@ -227,12 +292,37 @@ function Report.stop(): (boolean, string)
 	end
 	Report.note("session", "Recording stopped")
 	recording = false
+	Diagnostics.finish()
 	local payload = Report.build()
-	local stored = pcall(vise.storage.set, STORAGE_KEY, payload)
-	if not stored then
+	-- A saved send request must never apply to the new recording.
+	local cleared, send = pcall(vise.storage.set, SEND_KEY, nil)
+	if not cleared or send == false then
+		local ok, queued = pcall(vise.storage.get, SEND_KEY)
+		if not ok or queued then return false, I18n.t("toast.bug_fail") end
+	end
+	local stored, result = pcall(vise.storage.set, STORAGE_KEY, payload)
+	if not stored or result == false then
+		-- The local VISE limit includes presets and settings in the same store.
+		-- Retry with only recent detail, retaining all whole-session counters.
+		local function keep_last(list, n)
+			local drop = math.max(0, #list - n)
+			return table.move(list, drop + 1, #list, 1, {}), drop
+		end
+		local dropped, trimmed
+		payload.timeline, dropped = keep_last(payload.timeline, 4)
+		payload.samples, trimmed = keep_last(payload.samples, 1)
+		payload.events = keep_last(payload.events, 2)
+		payload.errors = keep_last(payload.errors, 1)
+		payload.diagnostics.dropped_rows += dropped
+		payload.diagnostics.trimmed_samples += trimmed
+		stored, result = pcall(vise.storage.set, STORAGE_KEY, payload)
+	end
+	if not stored or result == false then
+		local d = payload.diagnostics
+		vise.log(string.format("cinecam: report save failed, timing: moving=%d current=%d previous=%d repeated=%d refreshed=%d gaps=%d",
+			d.moving_pairs, d.position_current, d.position_previous, d.repeated_positions, d.refreshed_positions, d.frame_gaps))
 		return false, I18n.t("toast.bug_fail")
 	end
-	pcall(vise.storage.set, SEND_KEY, nil)
 	saved = true
 	send_requested = false
 	return true, I18n.t("toast.bug_saved")
@@ -245,8 +335,8 @@ function Report.send(): (boolean, string)
 	if not saved then
 		return false, I18n.t("toast.bug_need_record")
 	end
-	local marked = pcall(vise.storage.set, SEND_KEY, true)
-	if not marked then
+	local marked, result = pcall(vise.storage.set, SEND_KEY, true)
+	if not marked or result == false then
 		return false, I18n.t("toast.bug_fail")
 	end
 	send_requested = true

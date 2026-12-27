@@ -14,6 +14,7 @@ local I18n = require("cinecam_i18n")
 
 local Menu = {}
 local release_game_input: () -> ()
+local assign_at = 1
 
 local VK_BACK, VK_RETURN, VK_ESCAPE = 0x08, 0x0D, 0x1B
 local VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN = 0x25, 0x26, 0x27, 0x28
@@ -89,7 +90,7 @@ local COLOR_KEYS = { "mission_color", "waypoint_color" }
 local HOTKEY_KEYS = { "menu_key", "cam_key", "override_key" }
 local BURN_KEYS = { "burnout_zoom_close", "burnout_zoom_mid", "burnout_zoom_far" }
 
-local version_label = "2.1.1"
+local version_label = "2.1.2"
 
 local function version_text(): string
 	local v = version_label
@@ -148,10 +149,13 @@ local function category_items()
 			kind = "action",
 			action = "preset_save",
 			label_fn = function()
-				return if Presets.can_overwrite() then I18n.t("row.save_to", Presets.active_name() or I18n.t("preset.fallback")) else I18n.t("row.save_to_custom")
+				return if Presets.can_save() then I18n.t("row.save_to", Presets.active_name() or I18n.t("preset.fallback")) else I18n.t("row.save_to_custom")
 			end,
 			desc_key = "desc.save_to",
 		},
+		{ kind = "class_assign", label_key = "row.assign_class", desc_key = "desc.assign_class" },
+		{ kind = "action", label_key = "row.clear_class", action = "class_clear", desc_key = "desc.clear_class" },
+		{ kind = "action", label_key = "row.restore_factory", action = "preset_factory", desc_key = "desc.restore_factory" },
 		{
 			kind = "action",
 			action = "preset_rename",
@@ -250,6 +254,7 @@ local PAGES = {
 			{ kind = "toggle", label_key = "row.reverse", key = "cam_reverse_flip", desc_key = "desc.reverse" },
 			{ kind = "toggle", label_key = "row.collision", key = "cam_collision", desc_key = "desc.collision" },
 			{ kind = "toggle", label_key = "row.look", key = "cam_look", desc_key = "desc.look" },
+			{ kind = "toggle", label_key = "row.framing_only", key = "cam_framing_only", desc_key = "desc.framing_only" },
 			{ kind = "enum", label_key = "row.autocenter", key = "cam_autocenter", desc_key = "desc.autocenter" },
 			{ kind = "toggle", label_key = "row.drone_zoom", key = "drone_autozoom", desc_key = "desc.drone_zoom" },
 			{ kind = "number", label_key = "row.drone_in", key = "drone_fov_min", desc_key = "desc.drone_in" },
@@ -477,7 +482,7 @@ local function reset_mouse()
 	mouse.drag = nil
 end
 
-function Menu.close()
+function Menu.close(before_input: boolean?)
 	open = false
 	capture = nil
 	typing = nil
@@ -486,7 +491,11 @@ function Menu.close()
 	on_tabs = false
 	reset_mouse()
 	hit = nil
-	release_game_input()
+	-- A stunt can close the menu before it disabled anything this frame.
+	-- Re-enabling actions then would override the game's own restrictions.
+	if not before_input then
+		release_game_input()
+	end
 end
 
 -- Opens the menu on a page (used by the VISE Menu pages for key rebinding).
@@ -626,6 +635,9 @@ local function adjust(item, dir: number)
 		Presets.cycle_override(dir)
 	elseif item.kind == "pin" then
 		Scenarios.cycle_pin(dir)
+	elseif item.kind == "class_assign" then
+		local ids = Scenarios.vehicle_ids()
+		assign_at = (assign_at - 1 + dir) % #ids + 1
 	elseif item.kind == "color" then
 		Menu.cycle_color(key, dir)
 	elseif item.kind == "channel" then
@@ -639,6 +651,13 @@ local function activate(item)
 	if item.kind == "page" then
 		table.insert(stack, { page = page, sel = sel })
 		go(item.page)
+	elseif item.kind == "class_assign" then
+		local ids = Scenarios.vehicle_ids()
+		local key = Presets.active_key()
+		if type(key) == "string" then
+			Presets.assign_class(ids[assign_at], key)
+			Menu.toast(I18n.t("toast.class_assigned", Presets.label(), Scenarios.label(ids[assign_at])))
+		end
 	elseif item.kind == "action" then
 		if item.action == "close" then
 			Menu.close()
@@ -652,18 +671,20 @@ local function activate(item)
 		elseif item.action == "preset_save" then
 			local _, message = Presets.save_active()
 			Menu.toast(message)
+		elseif item.action == "preset_factory" then
+			local _, message = Presets.restore_factory()
+			Menu.toast(message)
+		elseif item.action == "class_clear" then
+			local ids = Scenarios.vehicle_ids()
+			Presets.clear_class(ids[assign_at])
+			Menu.toast(I18n.t("toast.class_cleared", Scenarios.label(ids[assign_at])))
 		elseif item.action == "preset_rename" then
 			Menu.begin_preset_name("rename")
 		elseif item.action == "preset_delete" then
 			local _, message = Presets.delete_active()
 			Menu.toast(message)
 		elseif item.action == "preset_save_user" then
-			if Presets.can_overwrite() then
-				local _, message = Presets.save_active()
-				Menu.toast(message)
-			else
-				Menu.begin_preset_name("new")
-			end
+			Menu.begin_preset_name("new")
 		elseif item.action == "preset_reset" then
 			local key = Presets.active_key()
 			if type(key) == "string" then
@@ -1065,7 +1086,7 @@ function Menu.begin_preset_save(as_new: boolean?)
 	if not open then
 		Menu.open("presets")
 	end
-	if as_new or not Presets.can_overwrite() then
+	if as_new or not Presets.can_save() then
 		Menu.begin_preset_name("new")
 	else
 		local _, message = Presets.save_active()
@@ -1918,6 +1939,10 @@ function Menu.draw()
 			elseif kind == "pin" then
 				local pinned = Scenarios.pinned()
 				row_hit.left_x = slider_value(right, cy, if pinned ~= nil then Scenarios.label(pinned) else I18n.t("pin.auto"), selected, s, pal)
+			elseif kind == "class_assign" then
+				local ids = Scenarios.vehicle_ids()
+				local id = ids[assign_at] or ids[1]
+				row_hit.left_x = slider_value(right, cy, Scenarios.label(id) .. " · " .. Scenarios.class_preset_label(id), selected, s, pal)
 			elseif kind == "enum" then
 				local v = Config.get(item.key)
 				row_hit.left_x = slider_value(right, cy, enum_shown(item, v), selected, s, pal)
@@ -1948,7 +1973,17 @@ function Menu.draw()
 				chevron(right, cy, 1, pal.accent, s)
 			elseif kind == "info" then
 				local v = info_value(item)
+				local label_w = measure(row_label, fonts.body)
+				local max_w = math.max(24, right - (x + pad) - label_w - 16 * s)
 				local vw2, vh2 = measure(v, fonts.body)
+				if vw2 > max_w then
+					local ellipsis = "..."
+					while #v > 0 and measure(v .. ellipsis, fonts.body) > max_w do
+						v = string.sub(v, 1, #v - 1)
+					end
+					v ..= ellipsis
+					vw2, vh2 = measure(v, fonts.body)
+				end
 				text(right - vw2, cy - vh2 / 2, v, pal.muted, fonts.body)
 			end
 		end

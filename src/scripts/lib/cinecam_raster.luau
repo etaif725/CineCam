@@ -284,6 +284,15 @@ function Raster.camera()
 	return cam
 end
 
+-- Read only, before the overlay override. Unknown conventions cannot prove
+-- that a rendered camera read belongs to any particular write.
+function Raster.read_angles()
+	if not cam.ok or not lock.locked then return nil end
+	local combo = COMBOS[lock.index]
+	local k = if combo.rot_rad then 180 / math.pi else 1
+	return raw_pitch * k, raw_yaw * k, raw_roll * k, if combo.fov_deg then raw_fov else math.deg(raw_fov)
+end
+
 -- Normalized (0..1) screen position of a world point with the locked convention, or nil when
 -- it is behind the camera or the camera is unknown.
 function Raster.project(px: number, py: number, pz: number): (number?, number?)

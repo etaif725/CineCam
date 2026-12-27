@@ -123,7 +123,7 @@ La cámara sigue la vista del juego, así que el ratón y el stick funcionan com
 Centrado automático
 La cámara sigue la vista del juego. El centrado se ajusta en el Vehicle camera auto-center del juego. Si ahí está en Off, con MKB la vista nunca se centra sola. Si está activado, espera a que el ratón lleve quieto 1.5 s.
 Zoom automático del dron
-Los drones ajustan el zoom según la carretera y la velocidad. Desactivado usa el FOV del preajuste.
+Ambos drones ajustan el zoom con la velocidad. El dinámico también lo ajusta en curvas.
 Zoom máximo del dron
 El plano más cerrado que puede usar el dron. Un FOV más bajo acerca más.
 Zoom mínimo del dron
@@ -461,3 +461,15 @@ falló: %s
 Extensions & Custom Menus
 publicación rechazada (¿menú demasiado grande?)
 sin cargar
+Asignar clase
+Izquierda y Derecha eligen una clase de vehiculo. Enter asigna el preset en pantalla a esa clase, aunque no estes en ella.
+Borrar asignacion de clase
+Olvida el preset recordado para la clase de la fila Asignar clase. Esa clase vuelve a su valor habitual.
+Restaurar valores de fabrica
+Devuelve el preset integrado actual a los valores con los que salio CineCam.
+Solo encuadre
+Usa solo distancia, altura, inclinacion y FOV. La mirada, el terreno y las transiciones siguen en el juego.
+Valores de fabrica restaurados para %s
+Asignado %s a %s
+Asignacion borrada para %s
+Asignar %s: %s

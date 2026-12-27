@@ -1,62 +1,146 @@
-# Developing CineCam
+# Developing CineCam 2.1.2
 
-CineCam is a set of Luau scripts that VISE loads and hot-reloads. Edit the files in `src/scripts`, run `install.ps1`, and the game picks up the change while it runs.
+CineCam runs in VISE 0.9.8 on Windows with GTA VI 1.0.2.1 in story mode.
+See the [player guide](../README.md#install) for installation and the
+[roadmap](../README.md#roadmap-for-220) for proposals outside this release.
 
-## Layout
+## Run a change locally
 
-| Path | What's in it |
-| --- | --- |
-| `src/scripts/cinecam.luau` | Entry script. VISE loads this one. Version 2.1.1 |
-| `src/scripts/lib/cinecam_config.luau` | Settings, units, colors and key bindings |
-| `src/scripts/lib/cinecam_presets.luau` | Built-in and custom camera presets |
-| `src/scripts/lib/cinecam_vehicles.luau` | VISE model catalog. Body is used for burnout family, collision and behavior. `Vehicles.adapt_look` fits the named preset to the measured box. The Height slider moves the camera up. Pitch stays on the Pitch slider |
-| `src/scripts/lib/cinecam_scenarios.luau` | Detected vehicle body, pin override and reserved future scenario slots |
-| `src/scripts/lib/cinecam_profile.luau` | Saved settings, loaded on every fresh start |
-| `src/scripts/lib/cinecam_camera.luau` | The driving camera. Flying drone, Dynamic drone and Chopper chase ignore reverse, 360, and burnout takeovers, and they keep CineCam's own shot. After a turn the yaw eases back behind the car. Look follows the gameplay camera on the other presets, and only while the stick or the mouse is moving. If `GET_GAMEPLAY_CAM_*` matches `GET_FINAL_RENDERED_CAM_*` while CineCam is rendering, look uses the stick and mouse instead of those samples. A crash, gas, brake, and the hidden camera reverse swing are not copied as look. Follow uses this frame's vehicle sample. Teleports still snap at 30 m. Chase, rider, scooter and saved presets keep CineCam in reverse. `cam_reverse_flip` swings them to the front on a stick, and a mouse keeps its own angle. Flying drone, Dynamic drone and Chopper chase keep CineCam's own shot. Hold RS and the rear view stays up forward or backward. Look-behind reads `INPUT_VEH_LOOK_BEHIND` and R3. The hidden camera's own 180 degree turn, in and out, is never copied as look. Stick and mouse are read directly until it ends, and release restores the look from before the press. On MKB the mouse can look back while driving forward. The game's auto-center Off never recenters. A game return on MKB waits until the mouse has been still for more than 1.5 s. A high camera buried in trees eases to the clearer side of the road, then eases home |
-| `src/scripts/lib/cinecam_flight.luau` | Flying drone, Dynamic drone and Chopper chase. Delayed follow, lift, look-at and zoom. Height and pitch follow the sliders. Flying drone sits closer and lower than the old 16 ft floor, and lower still on a motorcycle. Dynamic blends Street chase with Flying drone on cars, and Rider close, Rider far and a lower top view on motorcycles. Chopper chase holds elevation while the view is clear. Height stays between 85 ft and 115 ft, default 100 ft, and pitch stays on the slider. The heli sits on the right of the car. A building on that side cuts to the mirrored left side, then cuts back when the right is clear. If both sides are blocked the heli comes in along the line to the car, then eases back out. The crash zoom lives in `cinecam_crash.luau`. RS look-behind keeps height, pitch and FOV. Flight heading and lens yaw ease through turns. Drone elevation wanders 1 to 4 degrees. Drone auto-zoom follows the road and speed inside the zoom-in and zoom-out limits. Hard turns and drifts keep the lens on the road ahead. Free look stays off |
-| `src/scripts/lib/cinecam_dynamics.luau` | Speed, nitro and drift, turned into camera offsets |
-| `src/scripts/lib/cinecam_cinema.luau` | Cinematic chase motion: launch and braking dolly, corner lead and bank, crash and landing hits. Offsets only, and only for `b:cinematic` |
-| `src/scripts/lib/cinecam_crash.luau` | Chopper chase crash shot: hit, roll and engine-warning detection, zoom, tilt and slow motion. The only file that writes the game clock. It starts from normal speed only, stops after 4 real seconds, and its guard runs in a separate tick callback so an error cannot leave the game slowed |
-| `src/scripts/lib/cinecam_fx.luau` | Drawn nitro effects: 3D wind streaks and white speed lines |
-| `src/scripts/lib/cinecam_combat.luau` | Handoffs for drive-bys, the phone, Focus, markers, the loadout and shops |
-| `src/scripts/lib/cinecam_scene.luau` | Spots cutscenes, scripted scenes and fades, so everything stands down |
-| `src/scripts/lib/cinecam_route.luau` | Reads the GPS route and finds turns |
-| `src/scripts/lib/cinecam_arrows.luau` | The neon turn arrows |
-| `src/scripts/lib/cinecam_road.luau` | The road band along the GPS route |
-| `src/scripts/lib/cinecam_props.luau` | The pool of game objects the arrows and the road band use, plus ground, water and road-node queries |
-| `src/scripts/lib/cinecam_raster.luau` | Draws the 3D wind streaks on the overlay |
-| `src/scripts/lib/cinecam_menu.luau` | The F2 menu |
-| `src/scripts/lib/cinecam_hud.luau` | Overlay draw when VISE HUD is live. When frame-gen safe mode skipped the overlay, the F2 menu draws with VISE 0.9.8 `ui_kit_draw` |
-| `src/scripts/lib/cinecam_font.luau` | Bitmap font kept for older sprite experiments |
-| `src/scripts/cinecam_ui/` | Christmas, New Year 2027 and CineCam logos and banners. `install.ps1` also picks up newer art from `docs/screenshots` and `docs/screenshots/CineCam-www/media`. The original files stay. When a picture is wider than 2048 px, install also writes a `*_fit.png` copy for VISE `picture_load`. The `cinecam_text_*.png` and `cinecam_words_*.png` sheets are generated, see below |
-| `src/scripts/lib/cinecam_lang_*.luau` | Menu text per language. Edit `tools/i18n_<lang>.txt` and run `python tools/write_cinecam_langs.py` for every language except English |
-| `src/scripts/lib/cinecam_glyphs.luau`, `cinecam_words_*.luau` | Letter and word positions on the menu sheets. Generated by `python tools/make_cinecam_glyphs.py`. Run it after any change to the menu text. The font is Manrope under the SIL Open Font License, in `tools/fonts` |
-| `src/scripts/lib/cinecam_vise_menu.luau` | The CineCam pages in VISE Menu |
-| `src/scripts/lib/cinecam_report.luau` | Debug session recording. Nothing is collected until Record session. Stop recording keeps the session ready. Send report queues it. The installer helper posts it while the player stays in the game. |
-| `install.ps1`, `install_ui.ps1`, `install_gui.ps1`, `install_share.json` | Installer. Finds VISE, asks the first-run questions, and copies the scripts. `install_gui.ps1` draws the installer window with Segoe UI, so Russian and Ukrainian names stay readable. `Install CineCam.cmd` starts that window through `install_launch.vbs`, so the PowerShell console stays hidden. After a successful install it shares the answers and shows the privacy disclaimer. It also starts the background report helper. `install_share.json` holds only the public share API URL. The installer asks that API for a one-time token, hashes the answers with the token, and sends the hash. It never receives a database key. |
-| `send_report.js` | Background bug-report sender. The installer copies it into `scripts\.data\cinecam_send` and starts it hidden. It posts a recording only after the player pressed Send report. |
-| `tests/` | Offline test harness and runner |
+1. Work in `src/scripts`. VISE loads `cinecam.luau` as the entry point. Keep modules in `lib/`.
+2. Run the relevant offline tests before loading a change into a running game.
+3. Use **Install CineCam.cmd** to install the working tree. Confirm the target VISE `scripts` folder.
+   For subsequent script-only edits, copy the changed modules and assets first, then update the entry script last to trigger a reload.
+4. Check `vise.log` for `cinecam: ready` and the expected version. Check F2 and F3 in a vehicle.
 
-## Running the tests
+### Offline tests
 
-The harness runs the real scripts against a stand-in for VISE and a small simulated world. No game needed.
+Use Python 3 and the Windows [Luau CLI](https://github.com/luau-lang/luau/releases).
+Place `luau.exe` in `.tools/` or pass its path as the first argument.
+The runner looks for the native map in the adjacent VISE bundle. To use another copy:
 
 ```powershell
-python tests/run.py                      # looks for .tools/luau.exe
-python tests/run.py C:\path\to\luau.exe
+$env:VISE_NATIVES = 'C:\path\to\VISE\profiles\natives.1.0.2.1.json'
 ```
 
-Get `luau.exe` from the [Luau releases](https://github.com/luau-lang/luau/releases) (`luau-windows.zip`).
+Run from the repository root:
 
-Before the tests run, every native the scripts name is checked against VISE's native map for the game build (`profiles\natives.1.0.2.1.json` in the VISE bundle, or `profiles\natives.1.0.2.1.json` beside an installed VISE 0.9.8). The runner finds the sibling bundle when it sits next to this repository. Otherwise set `VISE_NATIVES` to the file. A name the game doesn't have fails the run, because the mock would answer for it and the game never will. `VISE::` natives are skipped, since VISE adds those itself.
+```powershell
+python tests/run.py                         # list tests and sections
+python tests/run.py handoff/phone           # one scenario
+python tests/run.py look presets            # two sections
+python tests/run.py C:\path\to\luau.exe look
+python tests/run.py all                     # release check
+```
 
-A native that is in the map can still fault the game on a bad argument or while the world is loading. When a new one goes in, check `vise.log` in game. CineCam's scene checks log each native's name the first time they call it, so after a fault the culprit is the last CineCam line before VISE's "native trampoline faulted" error. `tests/vendor/menu_bridge.luau` is VISE's own menu bridge (MIT), included so the VISE Menu pages can be tested too. `tests/vendor/ui_kit_draw.luau` and `ui_kit_font.luau` are VISE 0.9.8's UI kit draw layer, included so the F2 menu can be tested when the overlay is skipped.
+`tests/world.luau` provides the simulated world and VISE calls. Each scenario runs the actual scripts.
+Add a regression under `tests/<section>/` with the smallest drive that reproduces the problem.
+The VISE menu bridge and UI kit in `tests/vendor` also cover rendering without the normal overlay.
 
-The harness also runs a model-pop oracle while CineCam is rendering. A tick fails if the camera sits inside the car, if the near plane plus a mesh margin reaches the body, if CineCam rewrites the car LOD, or if it steers streaming focus, the HD area, the streaming frustum, the LOD scale or far vehicle draw. `Camera.streaming()` stays false on every shot. While the phone has the view, the script camera is removed once the screen is handed back. Under a bridge or in a tunnel, Chopper chase holds its elevation and stand-off. Between buildings it zooms toward the car until the view is clear. Chopper chase leaves NPC traffic collision to the game. `tests/run.py` refuses `GET_CLOSEST_VEHICLE` and `GET_RANDOM_VEHICLE_IN_SPHERE`, which fault inside GTA VI 1.0.2.1. A wall pulls a chase shot in over a few frames. Catalog pose checks vary hull size inside each body, and look-up and look-down shots must keep the roof and belly in frame. The pop log records camera pose, distance to the body, near clip, LOD, focus, HD area, collision, preset and body. The same drive with CineCam off is the vanilla baseline, and that baseline must stay clear.
+The runner checks game native names against the map. VISE supplies its own `VISE::` calls.
+A valid name can still fault with the wrong arguments or during world load.
+Check `vise.log` for the first scene probe before a native fault.
+Keep `GET_CLOSEST_VEHICLE` and `GET_RANDOM_VEHICLE_IN_SPHERE` out of this build. Both fault on 1.0.2.1.
 
-## Settings file
+## Find the right module
 
-Settings save to `scripts\.data\cinecam.json` in the VISE scripts folder, one key per setting. Distances are stored in meters and colors as hex strings. Anything out of range or the wrong type falls back to its default when CineCam loads.
+The names below omit `src/scripts/lib/cinecam_` and `.luau`.
+
+### Camera and vehicle
+
+- `camera` owns the script camera, pose calculation and transitions. `collision` constrains the finished shot.
+- `vehicles` resolves the body and adapts the pose to its size. `scenarios` handles a manual body pin.
+- `follow` integrates heading in radians over elapsed time. `cinema` handles Cinematic chase. `flight` owns drone and chopper views.
+- `dynamics` supplies motion offsets. `fx` and `raster` draw the speed effects.
+- `incidents` detects driving events. `crash` manages the impact shot and slow motion.
+- `combat` decides when the game needs the camera. `scene` detects scripted sequences and fades.
+
+### Route and interface
+
+- `route` reads GPS points and identifies turns. `road` and `arrows` display them.
+  `props` pools objects and handles surface placement. A player waypoint takes priority over a mission route.
+- `config` validates values and key bindings. `presets` applies camera choices. `profile` manages saved startup settings.
+- `menu` drives F2. `vise_menu` exposes the VISE Menu pages. Keep shared actions consistent across both.
+- `hud` chooses the VISE overlay or the tick-based UI kit when the overlay is unavailable.
+  Keep menu art and generated text sheets in `src/scripts/cinecam_ui/`.
+- `diagnostics` gathers runtime state. `report` records a session on request.
+
+### Translations
+
+Keep text keys aligned across the seven languages. Use the `tools/i18n_*.txt` inputs and check the English dump.
+Regenerate language modules before word positions and textures:
+
+```powershell
+python tools/write_cinecam_langs.py
+python tools/make_cinecam_glyphs.py
+python tests/run.py ui
+```
+
+Commit the matching `cinecam_lang_*` modules, glyph and word maps, and generated PNGs together.
+Remove stale sheets only after checking the new maps. Test the longest labels in both menus.
+
+## Camera behavior
+
+### Cinematic chase
+
+Use the path of travel for small corrections. A quick change of nose heading can precede a change of direction.
+`Cinema.steer` tightens the follow when the path agrees with the turn.
+Apply lead to the boom and the lens together. Budget their combined pan so the spring cannot snap through accumulated lag.
+
+- Hold horizontal distance and FOV through ordinary acceleration, braking and traffic.
+  The speed response lowers the camera by up to 0.32 m where roof clearance allows.
+- Keep the bank on the horizon. A 25°/s turn at factory strength produces about 1.38° of bank.
+  Flying drone should stay level. Keep Dynamic drone’s separate speed response.
+- Preserve distinct nitro, impact and landing effects. Test normal driving without them first.
+- Keep the preset pitch on climbs. On descents, compensate for the lift needed to clear the road behind the car.
+
+```powershell
+python tests/run.py steering_comfort cinematic_pursuit street_chase_short_bridge
+```
+
+Compare both turn directions at 30, 60 and 120 FPS and alternating 12/28 ms intervals.
+Measure the **final** yaw and the projected position of the car. Check a target 25 m ahead too.
+Run linked bends with factory sway and rumble, then isolate the steering response with both off.
+Repeat traffic passes with and without an entity handle.
+
+### Clearance and flight
+
+- Keep the near plane and its mesh margin outside the body. Test overhead cover separately from a deck the vehicle climbs onto.
+- A receding wall or an open span must not pull chase forward. Preserve hard clearance on every side.
+  Ignore street furniture as overhead cover.
+- Under a low span, lower the drone only as far as necessary. In tunnels keep a view down the lane.
+  Chopper chase holds its elevation over bridges and adjusts for buildings. Leave nearby traffic collision to the game.
+- Flight owns height and distance. Skip car framing ratios, manual rear view and the reverse flip.
+  `chopper_beam`, `chopper_beam_delay` and `chopper_beam_sway` control the searchlight.
+- `Camera.streaming()` must stay false. Never force vehicle detail or change streaming focus to hide a framing problem.
+  The collision tests check those writes as well as the camera position.
+
+### Input and camera ownership
+
+Read the pad with `vise.input.pad_axis`. Keep steering independent of right-stick look.
+Use the hidden gameplay camera when it provides an independent angle. If it echoes the script camera, use the input deltas.
+In mouse mode, apply look on the current tick. Read the menu pointer before freezing look and restore controls on close.
+
+```powershell
+python tests/run.py cinematic_sticks driving_highlight focus_and_highlights phone phone_camera_apps
+```
+
+1. **Focus entry:** distinguish LS+RS from R3 alone. Check the ability and interactive Focus signals.
+   A chord at normal speed must time out until both clicks lift. Check elapsed game time over 150 ms windows when flags lag.
+2. **Game ownership:** log one `camera handoff (focus)`. Allow up to 250 ms for the game’s blend.
+   Keep the outgoing handle alive but stop writing poses. Skip the blend if the game already owns the screen.
+3. **Return:** wait for normal time and stick release. Start one glide from the visible angle.
+   Allow a longer arc near the rear. Reverse an F3 transition from the current pose, too.
+4. **Phone:** distinguish a first-person phone or camera app from a notification or connected call.
+   A call can keep `phone.is_open()` true for several seconds. Release the script handle after handing off.
+5. **Impacts:** require a confirmed driver and an explicit negative mission check for `ctx.crash_safe`.
+   Require normal time and a settled visible shot. Cancel on conflicting time control. Test Focus during an impact.
+
+## Settings and vehicle selection
+
+VISE stores settings in `scripts\.data\cinecam.json`. Close the game before editing.
+Distances use meters, angles use degrees and colors use hex strings. Invalid types and out-of-range values fall back to defaults.
+
+### Example settings
 
 ```json
 {
@@ -64,7 +148,19 @@ Settings save to `scripts\.data\cinecam.json` in the VISE scripts folder, one ke
   "mission_color": "#FF69B4",
   "camera_preset": "u:1",
   "camera_presets": [
-    { "id": 1, "name": "My chase cam", "values": { "cam_distance": 6, "cam_height": 2.5, "cam_pitch": -8, "cam_fov": 55, "cam_smoothing": 3, "cam_reverse_flip": true, "cam_look": true } }
+    {
+      "id": 1,
+      "name": "My chase cam",
+      "values": {
+        "cam_distance": 6,
+        "cam_height": 2.5,
+        "cam_pitch": -8,
+        "cam_fov": 55,
+        "cam_smoothing": 3,
+        "cam_reverse_flip": true,
+        "cam_look": true
+      }
+    }
   ],
   "ui_theme": "xmas",
   "cam_input": "controller",
@@ -75,4 +171,71 @@ Settings save to `scripts\.data\cinecam.json` in the VISE scripts folder, one ke
 }
 ```
 
-The named preset is global on cars. Motorcycles and off-road motorcycles come up on Rider far. Electric scooters come up on Scooter. Motorboats, speedboats and jet skis come up on Rider close. Every vehicle loads its class default when you get in. A pick on a bike, scooter or boat lasts for that ride. A pick on a car becomes the global preset. Entering another car never writes distance, height, pitch, FOV, smoothing, effects or the active preset. The camera applies `Vehicles.adapt_look` at pose time so that same preset fits the measured car. Distance and height scale from the box, the preset pose frames the body, and the Height slider then moves the camera up and down. Pitch stays on the Pitch slider. The roof and belly stay in frame. Rider close, Rider far and Street chase keep the preset distance, height, pitch and FOV on a motorcycle. On a motorboat, speedboat or jet ski they keep the Rider distance and only clear the stern. An electric scooter keeps the preset distance, height and pitch. If the box read fails, the body profile is the fallback. Body classification uses `cinecam_vehicles.luau` for the VISE list, then model-type natives, then `GET_VEHICLE_CLASS`, then size. The FAN-E and Boomazoom stay Electric scooter when the game lists them as bikes. Pin this vehicle reframes with the pinned body. Pinning a motorcycle body comes up on Rider far, the same as entering one. Old 2.0 `camera_scenarios` saves are ignored for the live camera. Built-ins are `b:coil_v15`, `b:street_chase`, `b:rider_close`, `b:rider_far`, `b:scooter`, `b:cinematic`, `b:fly_drone`, `b:fly_drone_dyn`, `b:chopper_chase` and `b:low_tight`. Flying drone, Dynamic drone and Chopper chase skip the sedan screen ratio. The flight solver owns live height and stand-off, and look-at keeps the car in frame. Chopper chase holds elevation and keeps height between 85 ft and 115 ft. Free look stays off on those views. Chopper chase leaves collision with nearby NPC cars to the game. Chopper chase can turn on a searchlight. `chopper_beam` is the toggle. `chopper_beam_delay` and `chopper_beam_sway` set the police-heli lag and hunt. Flying drone and Chopper chase keep following the car through a hard turn or drift. The drift lean and the 360 flank stay on the traditional chase shots. Motorcycles, scooters and bicycles follow the travel path, with a few degrees of yaw slack so lean and bar corrections stay on the vehicle. Chase collision ducks every preset under real bridges and overpasses. A short bridge the car drives onto is a climb, so the chase camera rises before the deck instead of dropping to the floor. Street signs, lamps, poles and traffic lights do not count as cover. Under a bridge or in a tunnel the drone keeps its own shot and only drops as far as the deck forces. Look-ahead and the gap between spans grow with driving speed. Chopper chase keeps its elevation and stand-off when an overpass sits between the lens and the car. In a tunnel, Flying drone drops just over the roof, tighten the lens by about 5 to 6 degrees, and keep the road ahead in the shot. Rider looks can sit below eye level, look up, and shift left or right with the Side slider. The FAN-E (`eboost`) and Boomazoom (`mobilityscooter`) use the Electric scooter body. Custom presets are `u:<id>`. Rename a custom preset in the F2 menu, or edit its `name` while the game is closed. `ui_theme` is `xmas` or `cinecam`. Christmas is the 2.0 default. Look around reads the right stick from `vise.input.pad_axis`, then mouse look from `GET_CONTROL_UNBOUND_NORMAL` and `GET_CONTROL_NORMAL`. Stick input keeps the 0.12 dead zone. Mouse look uses a much smaller dead zone. While CineCam renders with the menu closed, look stays enabled so the game keeps 1:1 mouse. Chase look copies the hidden camera when that camera moves. A still hidden camera does not rebuild look from the stick or the mouse. If the gameplay getters match the script camera, look uses the stick and mouse. Mouse look is applied on the same tick. Focus reads LS+RS, `PLAYER::IS_SPECIAL_ABILITY_ACTIVE`, and `PLAYER::_IS_PLAYER_INTERACTIVE_FOCUSING`. A chord-only hold with a normal clock is capped, then ignored until both clicks lift. `vise.input.pad_backend`, `pad_type`, and `pad_name` are the VISE 0.9.8 pad helpers. Debug shows the pad backend when the helper exists. F2 draws on the VISE overlay when `vise.ui.available()` is true. When VISE is in frame-gen safe mode, the same menu draws on the tick with VISE 0.9.8 `ui_kit_draw`. Closing F2 re-enables the controls the menu held. `cam_input` is `controller` or `mkb`, on **More > Input**. Controller keeps Console auto-center and the chase return after gas or reverse. MKB forces `cam_autocenter` to `off`, keeps the same chase distance, height, pitch and FOV, and looks around while right click is held. Left click is the controller right trigger. On MKB, right click does not start the aim handoff. The F2 menu reads the mouse before it freezes look. The pointer draws only when `cam_input` is `mkb`. Controller mode hides it. The pointer follows `INPUT_CURSOR_X` and `INPUT_CURSOR_Y` across the full viewport when those controls report a screen position, including 0-1, pixel and 0-255 values. Mouse buttons come from `vise.input`. If the cursor stays locked, look deltas move the pointer. vise-mnk mouse look on `RX` / `RY` moves the pointer the same way.
+### Resolution order
+
+1. An active Home override wins. It must leave all class assignments intact.
+2. A deliberate player choice updates `camera_class_presets` for the selected class.
+   Automatic loads must never write the class map.
+3. Without an assignment, use Rider far for motorcycles, Scooter for electric scooters and Rider close for motorboats and jet skis.
+   Cars use the global fallback. Ignore legacy `camera_scenarios` for live selection.
+4. Resolve `b:*` values through `camera_builtin_overrides` or factory values. Resolve `u:<id>` through `camera_presets`.
+   A new copy gets its own ID. Restoring a built-in should leave the custom copy alone.
+
+Built-in IDs:
+
+- Chase: `b:cinematic`, `b:street_chase`, `b:low_tight`, `b:coil_v15`
+- Rider: `b:rider_close`, `b:rider_far`, `b:scooter`
+- Flight: `b:fly_drone`, `b:fly_drone_dyn`, `b:chopper_chase`
+
+### Fit the shot without changing the save
+
+Resolve the catalog model first, then model-type natives, vehicle class and size.
+Keep `eboost` and `mobilityscooter` in the electric scooter body even when the game reports a bike.
+A pin changes the body used for framing.
+
+Apply `Vehicles.adapt_look` at pose time. Fall back to the body profile when dimensions are unavailable.
+Height and pitch are independent. Check the roof and belly at both look limits.
+Rider and Street chase views preserve bike preset geometry. On water, clear the stern without scaling the whole view.
+
+## Diagnostics and installer
+
+### Diagnosing jitter
+
+Pair each camera read with the vehicle sample from its own write. In one recorded drive all 1,694 distinguishable
+reads matched the previous write. This does not establish when the game draws the car.
+Avoid a blanket one-frame prediction. Only replace a repeated coordinate when an independent transform confirms motion.
+
+Compare the current-frame case against the post-tick control in the motion tests.
+The control produces a 3.12 m gap change at 30 m/s. The current-frame case should stay steady.
+For a visible jump, capture a short recording and note the time of the jump.
+
+### Recording and sending
+
+`install.ps1` and the installer UI locate VISE and copy the runtime. Installer answers are shared separately from debug reports.
+The installer copies `send_report.js` to `scripts\.data\cinecam_send` and registers the desktop helper.
+
+Keep capture, stop and send separate. Measure immutable entries during capture and omit `_bytes` from the output.
+Recounting the full session inside `Report.stop` previously exceeded the 120,000-step callback budget.
+After a long recording, stop and reopen F2. Confirm the camera still follows before requesting a send.
+
+## Release checklist
+
+- Match the entry point, menu, reports and version assertions. Update the player guides, listing copy and release notes.
+- Run `python tests/run.py all` with the target native map. Record offline results separately from live observations.
+- Compare a winding road and a bridge descent with F3 off and on. Repeat with Framing only and a close custom preset.
+  Check for mesh or texture changes the simulated world cannot show.
+- Try a side look during Focus, R3 alone, an in-car call and the phone camera. Verify one handoff per transition.
+- Try an unsupported vehicle with an override active. Return to a car and verify the saved camera.
+- Package the tested commit. Include the installer media and helper. Exclude local settings, recordings and tools.
+  Verify ZIP integrity and compare both camera modules with the approved build before publishing.
+
+## 2.2.0 design notes
+
+See the [player roadmap](../README.md#roadmap-for-220). These are future checks.
+
+- Share route prediction independently of the visible overlays. Test parallel roads, stacked junctions, loops and U-turns.
+  Treat the GPS path as a hint until the driver commits to the turn.
+- Keep Auto Drive global across both menus and independent of the active camera. Limit the first version to free-roam road cars with a waypoint.
+  Verify VISE support for immediate manual takeover, a clean destination stop and cancellation without automatic restart.
+- Keep hard-braking effects opt-in. Skip alternate shots without a safe window before the next maneuver.
+- Test picture adjustments with a before/after switch. Restore the previous picture on disable and unload.

@@ -5,6 +5,7 @@
 -- the driving camera eases back.
 --
 -- Signs of a scene (natives as named in the 1.0.2.1 native map):
+--   * a stunt jump is running (MISC::IS_STUNT_JUMP_IN_PROGRESS "->b")
 --   * a cutscene is playing (ANIMSCENE::_IS_CUTSCENE_PLAYING "->b")
 --   * the screen is faded out, or fading out or in (CAMERA::IS_SCREEN_FADED_OUT and friends)
 --   * CineCam's camera is settled on screen, yet CAMERA::IS_CAM_RENDERING says it is not
@@ -86,6 +87,25 @@ local function game_view_gone(clock: number): boolean
 	return view_trust and not call_bool("CAMERA::IS_CINEMATIC_CAM_RENDERING", "->b")
 end
 
+-- Checked before menus and controls. The stunt can start before its director
+-- takes the screen, or during a blend when the usual settled check is unsafe.
+function Scene.stunt_active(clock: number, own_cam: number?): boolean
+	local running = call_bool("MISC::IS_STUNT_JUMP_IN_PROGRESS", "->b")
+	if not running and not (active and reason == "stunt jump") then
+		return false
+	end
+	if running or call_bool("CAMERA::IS_CINEMATIC_CAM_RENDERING", "->b") or game_view_gone(clock) then
+		last_hot = clock
+	elseif clock - last_hot >= SETTLE then
+		active, other_cam, reason = false, false, ""
+		return false
+	end
+	active, reason = true, "stunt jump"
+	-- Never switch off all script cameras under the game's own stunt shot.
+	other_cam = own_cam ~= nil and not call_bool("CAMERA::IS_CAM_RENDERING", "i32->b", own_cam)
+	return true
+end
+
 local function detect(clock: number, own_cam: number?, own_rendering: boolean, own_settled: boolean, focusing: boolean): (boolean, string)
 	other_cam = false
 	if call_bool("ANIMSCENE::_IS_CUTSCENE_PLAYING", "->b") then
@@ -146,6 +166,35 @@ function Scene.screen_taken(own_cam: number?, own_settled: boolean): boolean
 	end
 	local ok, on = call("CAMERA::IS_CAM_RENDERING", "i32->b", own_cam)
 	return ok and on == false
+end
+
+-- A shop's or garage's own camera is on screen. Unlike the settled checks this also works
+-- mid-blend and right after a reload, so CineCam never switches that camera off.
+function Scene.shop_camera(own_cam: number?): boolean
+	if own_cam ~= nil then
+		local ok, on = call("CAMERA::IS_CAM_RENDERING", "i32->b", own_cam)
+		if not ok or type(on) ~= "boolean" then
+			return false
+		end
+		if on then
+			own_trust = true
+			return false
+		end
+	end
+	local ok_game, game = call("CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b")
+	if not ok_game or type(game) ~= "boolean" then
+		return false
+	end
+	if game or call_bool("CAMERA::_IS_VEHICLE_CAM_RENDERING", "->b") then
+		view_trust = true
+		return false
+	end
+	return not (call_bool("CAMERA::IS_AIM_CAM_ACTIVE", "->b") or call_bool("CAMERA::IS_CINEMATIC_CAM_RENDERING", "->b"))
+end
+
+-- Whether the camera checks have answered true at least once on this build.
+function Scene.trusted(): boolean
+	return own_trust or view_trust
 end
 
 function Scene.active(): boolean

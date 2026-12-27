@@ -123,7 +123,7 @@ Die Kamera folgt der Sicht des Spiels, Maus und Stick funktionieren also wie gew
 Automatisch zentrieren
 Die Kamera folgt der Sicht des Spiels. Das Zentrieren stellen Sie im Vehicle camera auto-center des Spiels ein. Steht es dort auf Off, zentriert sich die Sicht mit MKB nie von selbst. Ist es aktiv, wartet es, bis die Maus 1.5 s stillsteht.
 Automatischer Drohnenzoom
-Drohnen passen den Zoom an Straße und Tempo an. Aus behält das FOV des Presets.
+Beide Drohnen zoomen je nach Tempo. Die dynamische Drohne reagiert auch auf Kurven.
 Stärkster Drohnenzoom
 Der engste Bildausschnitt der Drohne. Ein kleineres FOV holt näher heran.
 Schwächster Drohnenzoom
@@ -461,3 +461,15 @@ fehlgeschlagen: %s
 Extensions & Custom Menus
 Veröffentlichung abgelehnt (Menü zu groß?)
 nicht geladen
+Klasse zuweisen
+Links und Rechts waehlen eine Fahrzeugklasse. Enter weist das aktuelle Preset dieser Klasse zu, auch wenn du nicht darin sitzt.
+Klassenzuweisung loeschen
+Vergisst das gemerkte Preset fuer die Klasse in der Zuweisungszeile. Die Klasse kehrt zu ihrem ueblichen Standard zurueck.
+Werkswerte wiederherstellen
+Setzt das aktuelle eingebaute Preset auf die Werte zurueck, mit denen CineCam ausgeliefert wurde.
+Nur Bildausschnitt
+Nutzt nur Abstand, Hoehe, Neigung und FOV. Blick, Gelaende und Uebergaenge bleiben beim Spiel.
+Werkswerte fuer %s wiederhergestellt
+%s der Klasse %s zugewiesen
+Zuweisung fuer %s geloescht
+%s zuweisen: %s

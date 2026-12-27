@@ -552,6 +552,35 @@ function httpPost(url, body) {
     return { status: xhr.Status, text: String(xhr.ResponseText || "") };
 }
 
+function asList(value) {
+    if (isArray(value)) {
+        return value;
+    }
+    if (value && typeof value === "object") {
+        var key;
+        for (key in value) {
+            if (Object.prototype.hasOwnProperty.call(value, key)) {
+                return value;
+            }
+        }
+        return [];
+    }
+    return [];
+}
+
+function normalizeReport(report) {
+    if (!report || typeof report !== "object") {
+        return report;
+    }
+    report.samples = asList(report.samples);
+    report.events = asList(report.events);
+    report.errors = asList(report.errors);
+    if (report.diagnostics) {
+        report.timeline = asList(report.timeline);
+    }
+    return report;
+}
+
 function errorCount(report) {
     if (!report || !isArray(report.errors)) {
         return 0;
@@ -613,7 +642,7 @@ function readQueued(target) {
     if (!store || store.bug_send !== true || !store.bug_report) {
         return null;
     }
-    return store.bug_report;
+    return normalizeReport(store.bug_report);
 }
 
 function sendQueued(target) {
@@ -680,10 +709,13 @@ function watchReports(target) {
             return;
         }
         writeUtf8(lockPath, "watching\n");
+        var sent = false;
+        var queued = false;
         try {
-            sendQueued(target);
+            queued = readQueued(target) !== null;
+            sent = sendQueued(target);
         } catch (err2) {}
-        WScript.Sleep(1000);
+        WScript.Sleep(queued && !sent ? 15000 : 1000);
     }
 }
 
@@ -752,9 +784,13 @@ function main() {
     say("Version: " + String(report.version || ""));
     say("Camera: " + String(report.preset_name || ""));
     say("Session: " + String(report.session_seconds || 0) + " seconds");
+    if (report.diagnostics) {
+        say("Frames observed: " + String(report.diagnostics.frames || 0));
+        say("Diagnostic frames saved: " + String(report.timeline.length));
+    }
     say("Errors logged: " + String(errorCount(report)));
     say("");
-    say("Sending the session settings, debug rows, and the recording.");
+    say("Sending settings and recorded diagnostics, including camera and vehicle visibility changes.");
 
     try {
         if (!sendQueued(target)) {

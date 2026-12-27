@@ -26,8 +26,8 @@ desc.forced_preset	Left and Right pick the preset the override loads. Built-in a
 row.save_as_new	Save as new preset
 desc.save_as_new	Type a name, then Enter. Leave the suggested name for Custom 1, Custom 2, and so on. Up to 10.
 row.save_to	Save to %s
-row.save_to_custom	Save to preset (custom only)
-desc.save_to	Overwrite the current custom preset with the live camera settings.
+row.save_to_custom	Save to preset
+desc.save_to	Save the live camera settings to the current preset. Built-in and custom presets both keep that look for every class that uses them.
 row.rename	Rename %s
 row.rename_custom	Rename preset (custom only)
 desc.rename	Type a new name for the current custom preset.
@@ -123,7 +123,7 @@ desc.look	The shot follows the gameplay camera. Mouse and stick look stay with t
 row.autocenter	Auto-center
 desc.autocenter	The shot follows the game camera. Set the game's Vehicle camera auto-center for the return. MKB stays Off. With that game row Off, MKB never recenters. A game return waits until the mouse has been still for more than 1.5 s.
 row.drone_zoom	Drone auto-zoom
-desc.drone_zoom	Flying drone and Dynamic drone zoom with the road and the car speed. Off holds the preset lens.
+desc.drone_zoom	Both drones zoom with speed. Dynamic drone also adjusts for turns.
 row.drone_in	Drone zoom in
 desc.drone_in	Tightest lens the drone may use. Lower FOV is more zoomed in.
 row.drone_out	Drone zoom out
@@ -353,7 +353,7 @@ toast.name_taken	A preset named %s already exists
 toast.saved_as	Saved as %s
 toast.type_name	Type a name first
 toast.renamed	Renamed to %s
-toast.readonly	Built-in presets are read-only. Use Save as new preset
+toast.readonly	That preset cannot be saved
 toast.saved	Saved %s
 toast.no_delete	Built-in presets cannot be deleted
 toast.deleted	Deleted %s
@@ -461,3 +461,15 @@ vise.failed	failed: %s
 vise.ok	Extensions & Custom Menus
 vise.refused	publish refused (menu too large?)
 vise.not_loaded	not loaded
+row.assign_class	Assign class
+desc.assign_class	Left and Right pick a vehicle class. Enter assigns the preset on screen to that class, even if you are not in it.
+row.clear_class	Clear class assignment
+desc.clear_class	Forget the remembered preset for the class on the Assign class row. That class goes back to its usual default.
+row.restore_factory	Restore factory values
+desc.restore_factory	Put the current built-in preset back to the values CineCam shipped with.
+row.framing_only	Framing only
+desc.framing_only	Use only distance, height, pitch and FOV. Look, terrain and camera transitions stay with the game.
+toast.factory	Restored factory values for %s
+toast.class_assigned	Assigned %s to %s
+toast.class_cleared	Cleared the assignment for %s
+vise.assign_row	Assign %s: %s

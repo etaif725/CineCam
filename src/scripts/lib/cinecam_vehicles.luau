@@ -861,6 +861,31 @@ function Vehicles.name_for_model(model: any): string?
 	return nil
 end
 
+-- Temporary camera exclusions. The preset bodies "aircraft" and "large" also
+-- contain helicopters, buses and emergency vehicles that still use CineCam.
+local vanilla_models = {
+	["216cstreamer"] = true, airmule = true, dodo = true, duster = true, duster2 = true,
+	jet = true, jet2 = true, mallard = true, mammatus = true, nimbus = true, shamal = true, lazer = true,
+	benson = true, biff = true, hauler = true, mb210 = true, mule = true, packer = true,
+	phantom3 = true, stockade = true,
+	bulldozer = true, crane = true, digger = true, dump = true, forklift = true,
+	rubble = true, telehandler = true, tiptruck = true,
+	furrowtc2350 = true, muckspreader = true, ripley = true, sprayer = true,
+	spreader = true, towtruck = true, tractor2 = true,
+}
+
+function Vehicles.vanilla_only(model: any, class: number?, plane: boolean, heli: boolean, big: boolean): boolean
+	local name = Vehicles.name_for_model(model)
+	if plane or (name ~= nil and vanilla_models[name]) then
+		return true
+	end
+	if heli or name ~= nil then
+		return false
+	end
+	-- Unknown/add-on vehicles: utility includes small carts, so require size there.
+	return class == 16 or class == 10 or class == 20 or (class == 11 and big)
+end
+
 -- Motorcycles, off-road motorcycles, petrol scooters and bicycles use Rider far as their default view.
 function Vehicles.rider_bike(body: string?): boolean
 	return body == "motorcycle" or body == "offroad_motorcycle" or body == "bicycle"

@@ -67,7 +67,9 @@ local s = {
 	drift_k = 0.0, -- 0..1 how much of a drift this is
 	drift = 0.0, -- radians the camera leans toward the travel direction (smoothed)
 	raw_yaw = nil :: number?,
+	yaw_span = 0.0,
 	yaw_rate = 0.0,
+	corner_rate = 0.0,
 	travel = 0.0, -- smoothed travel yaw
 	spin = 0.0, -- 0..1 how far the follow target has moved onto the travel direction
 	nitro = false,
@@ -80,6 +82,7 @@ local s = {
 
 Dynamics.out = {
 	fov = 0.0,
+	nos_fov = 0.0,
 	dist = 0.0,
 	lift = 0.0,
 	side = 0.0,
@@ -91,6 +94,7 @@ Dynamics.out = {
 	spin = 0.0, -- 0..1 follow the travel direction through a 360
 	travel_yaw = 0.0,
 	yaw_rate = 0.0, -- radians/s, positive when the nose is turning left
+	corner_rate = 0.0, -- short estimate for camera-car stiffness only
 	slip = 0.0,
 }
 
@@ -109,10 +113,11 @@ end
 
 local function clear_out()
 	local o = Dynamics.out
+	o.nos_fov = 0
 	o.fov, o.dist, o.lift, o.side, o.pitch, o.yaw, o.roll = 0, 0, 0, 0, 0, 0, 0
 	o.drift_yaw, o.smoothing = 0, 1
 	o.spin, o.travel_yaw = 0, 0
-	o.yaw_rate, o.slip = 0, 0
+	o.yaw_rate, o.corner_rate, o.slip = 0, 0, 0
 end
 
 function Dynamics.reset()
@@ -122,6 +127,7 @@ function Dynamics.reset()
 	s.hx, s.hy = 0, 1
 	s.drift_k, s.drift = 0, 0
 	s.raw_yaw, s.yaw_rate, s.travel, s.spin = nil, 0, 0, 0
+	s.yaw_span, s.corner_rate = 0, 0
 	s.nitro = false
 	s.boost, s.punch_raw, s.punch, s.speed_k = 0, 0, 0, 0
 	clear_out()
@@ -134,12 +140,8 @@ function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boo
 	local flen = math.sqrt(ctx.fx * ctx.fx + ctx.fy * ctx.fy)
 	local fx, fy = if flen > 1e-4 then ctx.fx / flen else 0, if flen > 1e-4 then ctx.fy / flen else 1
 	local raw_yaw = math.atan2(-fx, fy)
-	if s.raw_yaw ~= nil then
-		local rate = wrap_pi(raw_yaw - (s.raw_yaw :: number)) / math.max(dt, 1e-3)
-		s.yaw_rate = approach(s.yaw_rate, rate, 10.0, dt)
-	end
-	s.raw_yaw = raw_yaw
 	if s.last_x == nil then
+		s.raw_yaw = raw_yaw
 		s.last_x, s.last_y = ctx.px, ctx.py
 		s.since_move = 0
 		s.hx, s.hy = fx, fy
@@ -147,6 +149,21 @@ function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boo
 		s.since_move += dt
 		local dx, dy = ctx.px - s.last_x, ctx.py - (s.last_y :: number)
 		local moved = dx * dx + dy * dy
+		-- Duplicate poses are not zero-rate samples. Count their elapsed
+		-- time once when either translation or rotation resumes.
+		s.yaw_span += dt
+		local turn = wrap_pi(raw_yaw - s.raw_yaw)
+		if moved > SNAP_DISTANCE * SNAP_DISTANCE then
+			s.raw_yaw, s.yaw_rate, s.corner_rate, s.yaw_span = raw_yaw, 0, 0, 0
+		elseif moved > 1e-8 or math.abs(turn) > 1e-7 or s.since_move > STILL_TIME then
+			local span = s.yaw_span
+			local measured = turn / math.max(span, 1e-3)
+			s.yaw_rate = approach(s.yaw_rate, measured, 10, span)
+			-- Recognize tight turns before the boom accumulates a large error.
+			-- Keep the slower rate for drift, spin and shot selection.
+			s.corner_rate = approach(s.corner_rate, measured, 32, span)
+			s.raw_yaw, s.yaw_span = raw_yaw, 0
+		end
 		if moved > SNAP_DISTANCE * SNAP_DISTANCE then
 			s.vx, s.vy = 0, 0
 			s.hx, s.hy = fx, fy
@@ -193,6 +210,7 @@ function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boo
 	local k = cfg.fx_strength
 	local boost, punch, speed_k = s.boost, s.punch, s.speed_k
 	local nos_fov = cfg.nos_fov * math.min(1, k) * math.clamp(NOS_HOLD * boost + NOS_PUNCH * punch, 0, 1)
+	o.nos_fov = nos_fov
 	o.fov = math.min(MAX_FOV_ADD, k * cfg.speed_fov * speed_k + nos_fov)
 	if cfg.nos_kick then
 		o.dist = k * (KICK_BACK * punch + HOLD_BACK * boost)
@@ -265,6 +283,7 @@ function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boo
 	o.spin = s.spin
 	o.travel_yaw = s.travel
 	o.yaw_rate = s.yaw_rate
+	o.corner_rate = s.corner_rate
 	o.slip = s.slip
 	if s.spin > 0.001 then
 		o.smoothing *= 1 - 0.35 * s.spin

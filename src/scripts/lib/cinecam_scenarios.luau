@@ -1,9 +1,10 @@
 --!nonstrict
 -- Vehicle body tracking for framing, burnout family and the debug label.
--- Named presets stay global on cars. Motorcycles come up on Rider far.
--- Electric scooters come up on Scooter. Motorboats, speedboats and jet skis
--- come up on Rider close. Entering another car never swaps Cinematic chase,
--- Street chase, Low and tight, or any other chosen look.
+-- A player pick is remembered for the current class. With no remembered pick,
+-- motorcycles come up on Rider far, electric scooters on Scooter, and
+-- motorboats, speedboats and jet skis on Rider close. Cars keep the global look.
+-- Entering another car never swaps Cinematic chase, Street chase, Low and tight,
+-- or any other chosen look unless that class already remembers one.
 --
 -- Pin this vehicle can correct a wrong body. It does not change the preset.
 -- Old 2.0 camera_scenarios saves are left unused for the live camera.
@@ -128,12 +129,21 @@ function Scenarios.preset_label(): string
 	return Presets.label()
 end
 
+function Scenarios.class_preset_label(id: string?): string
+	local key = Presets.class_key(id or Scenarios.current())
+	local p = Presets.find(key)
+	if p == nil then
+		return require("cinecam_i18n").t("preset.fallback")
+	end
+	return p.name
+end
+
 function Scenarios.cycle_preset(dir: number): string
 	return Presets.cycle(dir)
 end
 
-function Scenarios.assign_preset(_id: string, key: string): boolean
-	return Presets.apply(key)
+function Scenarios.assign_preset(id: string, key: string): boolean
+	return Presets.assign_class(id, key)
 end
 
 function Scenarios.use_preset_here(key: string?): boolean

@@ -123,7 +123,7 @@ A câmera segue a visão do jogo, então mouse e analógico funcionam como sempr
 Centralização automática
 A câmera segue a visão do jogo. A centralização é definida no Vehicle camera auto-center do jogo. Se lá estiver Off, com MKB a visão nunca se centraliza sozinha. Se estiver ligada, espera o mouse ficar parado por 1.5 s.
 Zoom automático do drone
-Os drones ajustam o zoom conforme a estrada e a velocidade. Desativado usa o FOV da predefinição.
+Os dois drones ajustam o zoom à velocidade. O dinâmico também reage às curvas.
 Zoom máximo do drone
 O plano mais fechado que o drone pode usar. FOV menor aproxima mais.
 Zoom mínimo do drone
@@ -461,3 +461,15 @@ falhou: %s
 Extensions & Custom Menus
 publicação recusada (menu grande demais?)
 não carregado
+Atribuir classe
+Esquerda e Direita escolhem uma classe de veiculo. Enter atribui o preset na tela a essa classe, mesmo se voce nao estiver nela.
+Limpar atribuicao da classe
+Esquece o preset lembrado para a classe da linha Atribuir classe. Essa classe volta ao padrao habitual.
+Restaurar valores de fabrica
+Devolve o preset integrado atual aos valores com que o CineCam saiu.
+So enquadramento
+Usa so distancia, altura, inclinacao e FOV. O olhar, o terreno e as transicoes ficam com o jogo.
+Valores de fabrica restaurados para %s
+Atribuido %s a %s
+Atribuicao limpa para %s
+Atribuir %s: %s

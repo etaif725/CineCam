@@ -10,7 +10,7 @@
 -- Camera natives run in on_tick. The overlay HUD draws arrows, streaks and the menu.
 -- When VISE skipped the overlay, the same tick draws the menu with the VISE UI kit.
 
-local VERSION = "2.1.1"
+local VERSION = "2.1.2"
 local Config = require("cinecam_config")
 local Camera = require("cinecam_camera")
 local Collision = require("cinecam_collision")
@@ -31,6 +31,9 @@ local Profile = require("cinecam_profile")
 local Scene = require("cinecam_scene")
 local Crash = require("cinecam_crash")
 local Report = require("cinecam_report")
+local Diagnostics = require("cinecam_diagnostics")
+local TRACE_DRIVE = false
+if TRACE_DRIVE then Diagnostics.start_drive() end
 local I18n = require("cinecam_i18n")
 local IN_VEHICLE_TRUST_SECONDS = 3.0
 
@@ -39,12 +42,15 @@ Config.load()
 local clock = 0.0
 local was_in_vehicle = false
 local pending_restore = false
+-- A shop or garage that stood CineCam down keeps it down until the car is out of the interior.
+local held_inside = false
 
 local hot = vise.hot.take()
 if type(hot) == "table" then
 	Camera.adopt(hot.camera)
 	Props.adopt(hot.props)
 	was_in_vehicle = hot.was_in_vehicle == true
+	held_inside = hot.held_inside == true
 	Presets.load() -- a script edit: keep the look on screen, unsaved changes included
 	Scenarios.load()
 	Report.begin(VERSION, hot.report)
@@ -53,7 +59,7 @@ else
 	Report.begin(VERSION)
 end
 vise.hot.keep(function()
-	return { camera = Camera.export(), was_in_vehicle = was_in_vehicle, props = Props.export(), report = Report.export() }
+	return { camera = Camera.export(), was_in_vehicle = was_in_vehicle, held_inside = held_inside, props = Props.export(), report = Report.export() }
 end)
 
 local ctx = {
@@ -68,13 +74,15 @@ local ctx = {
 	fy = 1.0,
 	fz = 0.0, -- vehicle nose up or down, so the camera can follow a hill
 	clock = 0.0,
+	stunt = false, -- the game owns the entire stunt jump, including inputs and HUD
 	boat = false, -- boats and jet skis: no reverse flip (they bob and drift backwards)
 	phone = false, -- the phone is out: the game's own first-person phone view takes over
-	focus = false, -- LS + RS, or a highlight: the shot stays and only the player moves it
-	focus_taken = false, -- the game put its own camera on screen for this Focus
+	focus = false, -- LS + RS or a highlight: the gameplay camera owns the view
+	focus_taken = false, -- the game had already taken the screen before we yielded
 	rear_source = "none", -- which input asked for look-behind, for the log
 	rear_was = false, -- rear_button on the last tick
 	rear_button = false, -- look-behind after Focus, Quick Navigation and the Focus chord have had the press
+	rear_hold = false, -- look-behind is down, including the short wait before the rear shot
 	nitro = false, -- nitro is firing on the vehicle
 	menu = false, -- the CineCam menu is open: the right stick navigates it instead of looking around
 	nav = false, -- Quick Navigation or the cinematic camera has the view
@@ -172,18 +180,47 @@ local function loadout_active(dt: number, menu_open: boolean): boolean
 	return loadout_held >= LOADOUT_HOLD
 end
 
--- Phone out (signatures verified on 1.0.2.1): the VISE phone bridge reports the phone screen,
--- and the two ped natives cover calls and the phone animation.
-local function phone_out(ped: string): boolean
+-- A banner and a connected call can both report an open phone. A single
+-- false handoff here would force an entire exit glide and camera rebuild.
+local PHONE_VIEW_CONFIRM = 0.075
+local phone_since = nil :: number?
+local phone_vehicle = nil :: string?
+
+local function reset_phone()
+	phone_vehicle, phone_since = nil, nil
+end
+
+local function phone_view(ped: string): boolean
+	if phone_vehicle ~= ctx.veh then
+		reset_phone()
+		phone_vehicle = ctx.veh
+	end
 	local gameui = vise.gameui
+	local visible = false
 	if gameui ~= nil and gameui.phone ~= nil then
 		local ok, open = pcall(gameui.phone.is_open)
-		if ok and open == true then
-			return true
-		end
+		visible = ok and open == true
 	end
-	return native_true("MOBILE::_IS_PED_MOBILE_PHONE_ACTIVE", "h->b", ped)
-		or native_true("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, false)
+	local active = native_true("MOBILE::_IS_PED_MOBILE_PHONE_ACTIVE", "h->b", ped)
+	local task = native_true("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, false)
+	-- In-car apps can enter first person without an open UI flag. The
+	-- phone task stays up even when ACTIVE drops while browsing contacts.
+	local using_phone = visible or active or task
+	local cell = using_phone and native_true("MOBILE::_IS_CELL_CAM_ACTIVE_FOR_PED", "h->b", ped)
+	local first = using_phone and native_true("CAMERA::IS_FIRST_PERSON_CAMERA_ACTIVE", "->b")
+	ctx.phone_ui, ctx.phone_active, ctx.phone_task = visible, active, task
+	ctx.phone_first, ctx.phone_camera = first, cell
+	if not first then
+		phone_since = nil
+	elseif phone_since == nil then
+		phone_since = clock
+		-- Release any crash slow motion immediately, independently of the lens.
+		Crash.release()
+	end
+	-- In its first-person phone view the game hides the driver's head and body. From a chase
+	-- shot that is an empty car with an arm holding a phone, so the game has to get the screen.
+	-- CineCam owns the screen here, so never wait for another camera to show up first.
+	return cell or (phone_since ~= nil and clock - phone_since >= PHONE_VIEW_CONFIRM)
 end
 
 -- The phone camera and streaming apps put their own camera on screen, and the phone checks
@@ -203,7 +240,8 @@ local function game_view_on(): boolean
 end
 
 local function read_phone(ped: string): boolean
-	if phone_out(ped) then
+	if phone_view(ped) then
+		Crash.release()
 		phone_held = true
 	elseif phone_held and game_view_on() then
 		phone_held = false
@@ -211,22 +249,24 @@ local function read_phone(ped: string): boolean
 	return phone_held
 end
 
--- Focus belongs to the game, and the shot stays as it is. LS+RS only starts it. After the
--- sticks come up, driving Focus can keep going with the ability flag off, so a slowed clock
--- or a draining Focus meter also counts. A short delay covers a flicker.
-local FOCUS_RELEASE_DELAY = 0.75
-local FOCUS_TIME_SCALE = 0.92
+-- Release the script camera on the first Focus frame. Driving highlights
+-- can outlast both stick clicks without ever setting the ability flags.
+local FOCUS_RELEASE_DELAY = 0.30
+local HIGHLIGHT_TIME_RATIO = 0.92
 local FOCUS_METER_DROP = 0.002
--- Frame time is a weak signal. It is compared with a baseline frozen during Focus, and the
--- frame rate climbs when the Focus effects end, so it could hold the handoff for many seconds.
--- It only carries the hold this long past the chord, the ability flags, the script time
--- scale or a draining meter.
-local FOCUS_SLOW_GRACE = 1.0
+local HIGHLIGHT_WINDOW = 0.15
+local HIGHLIGHT_SETTLE = 0.55
+local HIGHLIGHT_LIMIT = 30
+local highlight_start = nil :: number?
+local highlight_game, highlight_real = 0, 0
+local highlight_ratio = nil :: number?
 -- A GameInput DualSense report can keep LS and RS down after the player let go.
 -- Chord-only Focus with a normal clock cannot last past this, then the clicks
 -- stay ignored until both go up.
 local FOCUS_CHORD_CAP = 1.0
 local focus_vehicle = nil
+local focus_clock = 0
+local focus_real = nil :: number?
 local focus_until = -math.huge
 local focus_strong_at = -math.huge
 local focus_why = ""
@@ -236,12 +276,9 @@ local consumed_rs = false
 local RS_CHORD_WAIT = 0.04
 local rs_t = 0.0
 local focus_meter = nil :: number?
-local frame_base = nil :: number?
 local chord_held = 0.0
 local chord_stuck = false
 local focus_on = false
-local FOCUS_TAKEN_TIME = 0.05 -- the game's camera has to be up this long to count
-local focus_lost_t = 0.0
 local scene_yielded = false
 
 local function pad_down(name: string): boolean
@@ -297,26 +334,42 @@ local function read_meter(): number?
 	return nil
 end
 
--- Slowed time only extends a Focus that already started. A mission slow-mo on its own
--- must not steal the driving camera. Frame time is compared with a live baseline so
--- 90 or 120 fps does not look like Focus.
--- Returns the script time scale check, then the frame-time guess.
-local function clock_slowed(holding: boolean): (boolean, boolean)
-	local scale = read_scale()
-	local by_scale = scale ~= nil and scale < FOCUS_TIME_SCALE
+-- Compare game time with elapsed host ticks over a window. A frame-rate
+-- change shortens both. A highlight can slow only the game by as little
+-- as 20%. A normal window must not disarm the next one during a dropout.
+local function driving_highlight(dt: number, new_chord: boolean): boolean
+	if new_chord then
+		highlight_start = focus_clock
+		highlight_game, highlight_real, highlight_ratio = 0, 0, nil
+	end
+	if not highlight_start then
+		return false
+	end
+	if focus_clock - highlight_start >= HIGHLIGHT_LIMIT then
+		highlight_start = nil
+		return false
+	end
 	local frame = read_frame()
-	if frame == nil then
-		return by_scale, false
+	if frame then
+		highlight_real += dt
+		highlight_game += frame
+		if highlight_real >= HIGHLIGHT_WINDOW then
+			highlight_ratio = highlight_game / highlight_real
+			highlight_game, highlight_real = 0, 0
+			return highlight_ratio < HIGHLIGHT_TIME_RATIO
+		end
 	end
-	if frame_base == nil then
-		frame_base = frame
-		return by_scale, false
-	end
-	if not holding then
-		frame_base += (frame - frame_base) * 0.08
-		return by_scale, false
-	end
-	return by_scale, frame < frame_base * FOCUS_TIME_SCALE
+	return false
+end
+
+-- Do not start a return glide over a player still panning the game camera.
+-- Only an existing stick chord arms this, never a normal chase look.
+local function highlight_look(): boolean
+	if not highlight_start or chord_stuck then return false end
+	local ok_x, x = pcall(vise.input.pad_axis, "RX")
+	local ok_y, y = pcall(vise.input.pad_axis, "RY")
+	return (ok_x and type(x) == "number" and math.abs(x) > 0.20)
+		or (ok_y and type(y) == "number" and math.abs(y) > 0.20)
 end
 
 local function meter_draining(): boolean
@@ -332,22 +385,40 @@ end
 local function read_focus(dt: number)
 	if focus_vehicle ~= ctx.veh then
 		focus_vehicle = ctx.veh
+		focus_real = nil
+		ctx.focus_aim_cam, ctx.focus_free_aim = false, false
+		ctx.aim_cam, ctx.free_aim = false, false
 		focus_until = -math.huge
 		focus_strong_at = -math.huge
 		consumed_rs = false
 		focus_meter = nil
-		frame_base = nil
+		highlight_start, highlight_ratio = nil, nil
 		chord_held = 0
 		chord_stuck = false
 		focus_on = false
 		ctx.focus_taken = false
 	end
 
-	local was_held = clock < focus_until
+	-- Keep the host tick used by the driving traces independent of the
+	-- optional clock used for release deadlines.
+	local host_dt = dt
+	if vise.time ~= nil and vise.time.clock ~= nil then
+		local ok, now = pcall(vise.time.clock)
+		if ok and type(now) == "number" and now == now then
+			if focus_real ~= nil and now > focus_real then
+				dt = math.min(0.1, now - focus_real)
+			end
+			focus_real = now
+		end
+	end
+	focus_clock += dt
+	local was_held = focus_clock < focus_until
 	local was_on = focus_on
 	local ls = pad_down("LS")
 	local rs = pad_down("RS")
-	local chord_now = ls and rs
+	ctx.rs_down = rs
+	local chord_now = ls and rs and not ctx.menu
+	local new_chord = chord_now and chord_held == 0
 	if not chord_now then
 		chord_held = 0
 		chord_stuck = false
@@ -357,11 +428,10 @@ local function read_focus(dt: number)
 
 	local ability = native_true("PLAYER::IS_SPECIAL_ABILITY_ACTIVE", "h,i32->b", ctx.ped, 0)
 	local interactive = ctx.player ~= nil and native_true("PLAYER::_IS_PLAYER_INTERACTIVE_FOCUSING", "i32->b", ctx.player)
-	local scaled, frame_slow = clock_slowed(was_held or chord_now or ability or interactive)
-	local slowed = scaled or frame_slow
+	local slowed = driving_highlight(host_dt, new_chord)
 	local draining = meter_draining()
-	local focus_live = ability or interactive or scaled or draining
-	-- A chord that never lifts, with no Focus effect and a normal clock, is a stuck click.
+	local focus_live = ability or interactive or draining
+	-- A stuck click and unrelated slow motion must not keep each other alive.
 	if chord_now and not chord_stuck and not focus_live and chord_held >= FOCUS_CHORD_CAP then
 		local fresh = pad_just("LS") or pad_just("RS")
 		if not fresh then
@@ -370,25 +440,35 @@ local function read_focus(dt: number)
 	end
 	local chord = chord_now and not chord_stuck
 	local started = chord or ability or interactive
-	if started or (was_held and (draining or scaled)) then
-		focus_strong_at = clock
-		focus_until = clock + FOCUS_RELEASE_DELAY
-		focus_why = if chord then "chord" elseif ability then "ability" elseif interactive then "interactive" elseif draining then "meter" else "time scale"
-	elseif was_held and frame_slow and clock - focus_strong_at < FOCUS_SLOW_GRACE then
-		focus_until = clock + FOCUS_RELEASE_DELAY
-		focus_why = "frame time"
+	if started or (was_held and draining) then
+		focus_strong_at = focus_clock
+		focus_until = focus_clock + (if highlight_start then HIGHLIGHT_SETTLE else FOCUS_RELEASE_DELAY)
+		focus_why = if chord then "chord" elseif ability then "ability" elseif interactive then "interactive" else "meter"
+	elseif was_held and slowed then
+		focus_until = focus_clock + HIGHLIGHT_SETTLE
+		focus_why = "driving highlight"
+	elseif was_held and highlight_look() then
+		focus_until = focus_clock + HIGHLIGHT_SETTLE
+		focus_why = "stick look"
 	end
-	ctx.focus = clock < focus_until
+	ctx.focus = focus_clock < focus_until
 	focus_on = ctx.focus
+	-- Focus can raise both flags for several seconds after the highlight.
+	-- Ignore only the still-high signal, not a new aim press or a drive-by.
+	local aim_cam = native_true("CAMERA::IS_AIM_CAM_ACTIVE", "->b")
+	local free_aim = ctx.player ~= nil and native_true("PLAYER::IS_PLAYER_FREE_AIMING", "i32->b", ctx.player)
+	-- An aim already active before Focus keeps ownership. Once a flag drops,
+	-- its next rising edge belongs to the player again.
+	ctx.focus_aim_cam = aim_cam and (ctx.focus_aim_cam or (ctx.focus and not ctx.aim_cam))
+	ctx.focus_free_aim = free_aim and (ctx.focus_free_aim or (ctx.focus and not ctx.free_aim))
+	ctx.aim_cam = aim_cam and not ctx.focus_aim_cam
+	ctx.free_aim = free_aim and not ctx.focus_free_aim
 	if not ctx.focus then
 		ctx.focus_taken = false
-		focus_lost_t = 0
-	elseif not ctx.focus_taken then
-		focus_lost_t = if Scene.screen_taken(Camera.handle(), (Camera.settled_pose())) then focus_lost_t + dt else 0
-		if focus_lost_t >= FOCUS_TAKEN_TIME then
-			ctx.focus_taken = true
-			vise.log("cinecam: the game put its own camera on screen for Focus")
-		end
+		highlight_start = nil
+	elseif not was_on then
+		ctx.focus_taken = Scene.screen_taken(Camera.handle(), (Camera.settled_pose()))
+		Crash.release()
 	end
 	if ctx.focus and not was_on then
 		vise.log(string.format(
@@ -406,7 +486,8 @@ local function read_focus(dt: number)
 			tostring(rs)
 		))
 	elseif was_on and not ctx.focus then
-		vise.log(string.format("cinecam: Focus released, last held by %s %.1fs before", focus_why, clock - focus_strong_at))
+		vise.log(string.format("cinecam: Focus released, last signal %s, %.1fs since input, game/host=%.2f, residual aim=%s free=%s",
+			focus_why, focus_clock - focus_strong_at, highlight_ratio or -1, tostring(ctx.focus_aim_cam), tostring(ctx.focus_free_aim)))
 	end
 
 	-- The game's own look-behind control also covers a keyboard key. Releasing LS first, or
@@ -416,7 +497,8 @@ local function read_focus(dt: number)
 	consumed_rs = rear and (consumed_rs or chord or ctx.focus or ctx.nav or ctx.loadout or ctx.menu == true)
 	rs_t = if rs then rs_t + dt else 0
 	local waiting = rs and rs_t < RS_CHORD_WAIT and not ctx.rear_was
-	ctx.rear_button = rear and not consumed_rs and not waiting
+	ctx.rear_hold = rear and not consumed_rs
+	ctx.rear_button = ctx.rear_hold and not waiting
 	ctx.rear_was = ctx.rear_button
 	if rear then
 		ctx.rear_source = if rs and by_control then "R3 and game control" elseif rs then "R3" else "game control"
@@ -456,38 +538,39 @@ local function player_in_seat(ped, veh, seat): boolean
 	return ok and vise.native.handle_valid(seat_ped) and seat_ped == ped
 end
 
-local function is_driver(ped, veh): boolean
+-- Keep the camera's permissive fallback, but never change game time on a guessed seat.
+local function is_driver(ped, veh): (boolean, boolean)
 	local driver_seat = driver_seat_index(veh)
 	if player_in_seat(ped, veh, driver_seat) or (driver_seat ~= -1 and player_in_seat(ped, veh, -1)) then
 		driver_trust = true
-		return true
+		return true, true
 	end
 	local ok_seat, seat = native("PED::GET_SEAT_PED_IS_USING", "h->i32", ped)
 	if ok_seat and type(seat) == "number" then
 		if seat == driver_seat or seat == -1 then
 			driver_trust = true
-			return true
+			return true, true
 		end
 		if seat >= 0 then
 			log_passenger(native_true("VEHICLE::IS_TURRET_SEAT", "h,i32->b", veh, seat))
-			return false
+			return false, false
 		end
 	end
 	-- Seat index unread: fall back to whoever sits in the driver seat.
 	local ok, seat_ped = native("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", veh, driver_seat)
 	if not ok then
-		return true
+		return true, false
 	end
 	local valid = vise.native.handle_valid(seat_ped)
 	if valid and seat_ped == ped then
 		driver_trust = true
-		return true
+		return true, true
 	end
 	local passenger = valid or driver_trust
 	if passenger then
 		log_passenger(false)
 	end
-	return not passenger
+	return not passenger, false
 end
 
 -- Story missions: shooting, aiming or a drive-by marks a scripted firefight. CineCam stays
@@ -495,17 +578,17 @@ end
 local MISSION_CALM = 5.0
 local mission_hot_until = -math.huge
 
-local function mission_active(): boolean
+local function mission_active(): boolean?
 	local story = vise.story
 	if story == nil or story.is_mission_active == nil then
-		return false
+		return nil
 	end
-	local ok, on = pcall(story.is_mission_active)
-	return ok and on == true
+	local ok, on, err = pcall(story.is_mission_active)
+	return if ok and err == nil and type(on) == "boolean" then on else nil
 end
 
 local function mission_combat(): boolean
-	if not ctx.in_vehicle or ctx.ped == nil or not mission_active() then
+	if not ctx.in_vehicle or ctx.ped == nil or not ctx.mission then
 		mission_hot_until = -math.huge
 		return false
 	end
@@ -513,21 +596,179 @@ local function mission_combat(): boolean
 	-- it would keep the game camera long after Focus ended.
 	if native_true("PED::IS_PED_SHOOTING", "h->b", ctx.ped)
 		or native_true("PED::IS_PED_DOING_DRIVEBY", "h->b", ctx.ped)
-		or (not ctx.focus and native_true("CAMERA::IS_AIM_CAM_ACTIVE", "->b"))
+		or (not ctx.focus and ctx.aim_cam)
 	then
 		mission_hot_until = clock + MISSION_CALM
 	end
 	return clock < mission_hot_until
 end
 
+-- A repeated coordinate alone is not permission to predict. Check the vehicle's
+-- actual transform once on the first repeat after motion. Accept it only if the
+-- root moved by a plausible game step. Never advance a stationary or frozen car.
+local function refresh_position()
+	local veh = ctx.veh
+	local ok, x, y, z = native("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", "h,v3->v3", veh, 0, 0, 0)
+	if not ok or type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number" then return end
+	local dx, dy, dz = x - ctx.px, y - ctx.py, z - ctx.pz
+	local dist2 = dx * dx + dy * dy + dz * dz
+	if not (dist2 > 0.0001 and dist2 < 30 * 30) then return end
+	local live, frozen = native("ENTITY::_IS_ENTITY_FROZEN", "h->b", veh)
+	if not live or frozen ~= false then return end
+	local timed, step = native("MISC::GET_FRAME_TIME", "->f32")
+	if not timed or type(step) ~= "number" or not (step > 0 and step <= 0.25) then return end
+	local moving, vx, vy, vz = native("ENTITY::GET_ENTITY_VELOCITY", "h,i32->v3", veh, -1)
+	if not moving or type(vx) ~= "number" or type(vy) ~= "number" or type(vz) ~= "number" then return end
+	local ex, ey, ez = dx - vx * step, dy - vy * step, dz - vz * step
+	if ex * ex + ey * ey + ez * ez < dist2 * 0.04 then
+		ctx.px, ctx.py, ctx.pz = x, y, z
+		ctx.refreshed = true
+	end
+end
+
+-- The script can read the car one frame late while the game has already moved it. The
+-- camera then sat a full step behind for a frame or more, and the car popped forward in
+-- the shot. An open phone brings that about once a second. The game's own clock and the
+-- car's speed say how far it went, so the missing step is carried until the coordinates
+-- catch up. Nothing is carried when the car stops, crashes, teleports or is frozen.
+local LATE_START = 0.45 -- share of one step the coordinates must miss before this acts
+local LATE_TRACK = 0.06 -- while a step is carried, smaller differences count too
+local LATE_MAX = 1.7 -- never carry more than this many steps
+local LATE_FIT = 12 -- ordinary frames that must match the clock first
+local LATE_FADE = 1.2 -- per second: a delay that stays eases out
+local LATE_TURN = 4.0 -- radians per second: a faster spin is never carried
+local late = { veh = nil :: any, x = 0.0, y = 0.0, z = 0.0, vx = 0.0, vy = 0.0, vz = 0.0,
+	ox = 0.0, oy = 0.0, oz = 0.0, frame = nil :: number?, fit = 0,
+	fx = 0.0, fy = 0.0, fz = 0.0, turn = 0.0, rise = 0.0, held = 0.0, beat = false }
+
+local function wrap_angle(a: number): number
+	return (a + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- The car's heading is read with its position, so a late position comes with a late heading.
+-- In a turn the camera then paused for a frame and swung twice as far on the next.
+local function steady_heading(known: boolean, passed: number, step: number)
+	local fx, fy, fz = ctx.fx, ctx.fy, ctx.fz
+	local same = fx == late.fx and fy == late.fy and fz == late.fz
+	local yaw = math.atan2(-fx, fy)
+	local was = math.atan2(-late.fx, late.fy)
+	local was_z = late.fz
+	late.fx, late.fy, late.fz = fx, fy, fz
+	if not known or passed < 0 or passed > 1 or step <= 0 or step > 0.25 then
+		late.turn, late.rise, late.held = 0, 0, 0
+		return
+	end
+	if passed == 1 then
+		local speed = math.sqrt(late.vx * late.vx + late.vy * late.vy + late.vz * late.vz)
+		local behind = ctx.late > speed * step * LATE_START
+		if same and behind and (late.turn ~= 0 or late.rise ~= 0) then
+			late.held += step
+		else
+			local span = step + late.held
+			local turn = wrap_angle(yaw - was) / span
+			local rise = (fz - was_z) / span
+			if math.abs(turn) > LATE_TURN or math.abs(rise) > LATE_TURN then
+				turn, rise = 0, 0
+			end
+			late.turn, late.rise, late.held = turn, rise, 0
+		end
+	end
+	if late.held > 0 and late.held <= 0.1 then
+		local a = late.turn * late.held
+		local c, s = math.cos(a), math.sin(a)
+		-- RAGE yaw turns counter-clockwise, the same way as an ordinary rotation.
+		ctx.fx, ctx.fy = fx * c - fy * s, fx * s + fy * c
+		ctx.fz = math.clamp(fz + late.rise * late.held, -1, 1)
+	end
+end
+
+local function steady_position()
+	local veh, x, y, z = ctx.veh, ctx.px, ctx.py, ctx.pz
+	ctx.sx, ctx.sy, ctx.sz = x, y, z -- as the game reported it, for the recorders
+	local ok_t, step = native("MISC::GET_FRAME_TIME", "->f32")
+	local ok_f, frame = native("MISC::GET_FRAME_COUNT", "->i32")
+	local ok_v, vx, vy, vz = native("ENTITY::GET_ENTITY_VELOCITY", "h,i32->v3", veh, -1)
+	if not (ok_t and ok_f and ok_v) or type(step) ~= "number" or type(frame) ~= "number"
+		or type(vx) ~= "number" or type(vy) ~= "number" or type(vz) ~= "number" then
+		late.veh = nil
+		return
+	end
+	local mx, my, mz = x - late.x, y - late.y, z - late.z
+	local known = late.veh == veh and late.frame ~= nil
+	local passed = if known then frame - (late.frame :: number) else 0
+	local jx, jy, jz = vx - late.vx, vy - late.vy, vz - late.vz
+	late.veh, late.frame = veh, frame
+	late.x, late.y, late.z = x, y, z
+	late.vx, late.vy, late.vz = vx, vy, vz
+	if not known or passed < 0 or passed > 1 or step <= 0 or step > 0.25 then
+		late.ox, late.oy, late.oz = 0, 0, 0
+		late.beat = false
+		late.fit = if known then late.fit else 0
+		steady_heading(false, passed, step)
+		return
+	end
+	if passed == 1 then
+		ctx.game_step = step
+		ctx.late_beat = late.beat
+		late.beat = false
+		local speed = math.sqrt(vx * vx + vy * vy + vz * vz)
+		local travel = speed * step
+		-- How much of this frame's travel the coordinates are missing.
+		local rx, ry, rz = vx * step - mx, vy * step - my, vz * step - mz
+		local miss = math.sqrt(rx * rx + ry * ry + rz * rz)
+		local carried = late.ox ~= 0 or late.oy ~= 0 or late.oz ~= 0
+		local hit = math.sqrt(jx * jx + jy * jy + jz * jz) > 1.5 + speed * 0.12
+		if speed < 3 or hit or miss > travel * LATE_MAX then
+			late.ox, late.oy, late.oz, late.fit = 0, 0, 0, 0
+		elseif miss > travel * (if carried then LATE_TRACK else LATE_START) then
+			local along = (rx * vx + ry * vy + rz * vz) / speed
+			local nx, ny, nz = late.ox + rx, late.oy + ry, late.oz + rz
+			local live, frozen = native("ENTITY::_IS_ENTITY_FROZEN", "h->b", veh)
+			if late.fit >= LATE_FIT and math.abs(along) > miss * 0.9 and live and frozen == false
+				and math.sqrt(nx * nx + ny * ny + nz * nz) <= travel * LATE_MAX then
+				late.ox, late.oy, late.oz = nx, ny, nz
+				ctx.late_beat, late.beat = true, true
+			else
+				late.ox, late.oy, late.oz, late.fit = 0, 0, 0, 0
+			end
+		else
+			late.fit = math.min(late.fit + 1, 60)
+			local keep = math.exp(-LATE_FADE * step)
+			late.ox, late.oy, late.oz = late.ox * keep, late.oy * keep, late.oz * keep
+		end
+		if late.ox * late.ox + late.oy * late.oy + late.oz * late.oz < 1e-6 then
+			late.ox, late.oy, late.oz = 0, 0, 0
+		end
+	end
+	ctx.late = math.sqrt(late.ox * late.ox + late.oy * late.oy + late.oz * late.oz)
+	ctx.px, ctx.py, ctx.pz = x + late.ox, y + late.oy, z + late.oz
+	steady_heading(true, passed, step)
+end
+
+-- A late read comes with an early tick, and the tick after it comes late. The game's own
+-- frames stay even through both. The camera runs on the game's clock for those frames, or
+-- its follow and its measure of the car's speed stutter. Slow motion keeps the real clock.
+local function camera_step(dt: number): number
+	local game = ctx.game_step
+	if game == nil or not ctx.late_beat or game < dt * 0.4 or game > dt * 2.5 then
+		return dt
+	end
+	return math.clamp(game, 0.0005, 0.1)
+end
+
 local function read_context(dt: number)
+	local last_vehicle, was_moving = ctx.veh, ctx.was_moving
+	ctx.refreshed, ctx.check_position, ctx.was_moving = false, false, false
 	ctx.clock = clock
+	ctx.stand_reason = nil
+	ctx.stunt = false
 	ctx.in_vehicle = false
 	ctx.driver = true
 	ctx.veh = nil
 	ctx.phone = false
 	ctx.focus = false
 	ctx.rear_button = false
+	ctx.rear_hold = false
 	ctx.boat = false
 	ctx.nitro = false
 	ctx.fz = 0
@@ -578,12 +819,23 @@ local function read_context(dt: number)
 	if not ok_pos or not ok_fwd or type(x) ~= "number" or type(fx) ~= "number" then
 		return
 	end
+	if last_vehicle == veh then
+		ctx.was_moving = x ~= ctx.raw_x or y ~= ctx.raw_y or z ~= ctx.raw_z
+		ctx.check_position = was_moving and not ctx.was_moving
+	end
 	ctx.veh = veh
 	ctx.px, ctx.py, ctx.pz = x, y, z
+	ctx.raw_x, ctx.raw_y, ctx.raw_z, ctx.late = x, y, z, 0
+	ctx.game_step, ctx.late_beat = nil, false
+	ctx.sx, ctx.sy, ctx.sz = x, y, z
 	ctx.fx, ctx.fy = fx, fy
 	ctx.fz = if type(fz) == "number" and fz - fz == 0 then fz else 0
 	ctx.in_vehicle = true
-	ctx.driver = is_driver(ped, veh)
+	ctx.stunt = Scene.stunt_active(clock, Camera.handle())
+	if ctx.stunt then
+		return
+	end
+	ctx.driver, ctx.driver_confirmed = is_driver(ped, veh)
 	ctx.boat = native_true("PED::IS_PED_IN_ANY_BOAT", "h->b", ped) -- verified "h->b" on 1.0.2.1
 	ctx.phone = read_phone(ped)
 	ctx.nitro = native_true("VEHICLE::IS_NITROUS_ACTIVE", "h->b", veh)
@@ -701,6 +953,12 @@ local function garage_condition(): boolean
 	return garage_on or speed < GARAGE_SPEED
 end
 
+-- Previews unlock the doors and move the car, and the interior can drop out for a moment.
+local outside_for = 0.0
+local from_inside = held_inside
+local exit_wait = 0.0
+local EXIT_WAIT_MAX = 15.0
+
 local function read_shop(dt: number)
 	if shop_condition() then
 		shop_held += dt
@@ -723,6 +981,20 @@ local function read_shop(dt: number)
 	end
 	garage_on = garage_held >= GARAGE_HOLD and garage_gone < GARAGE_RELEASE
 	ctx.garage = garage_on
+	if ctx.in_vehicle and garage_room ~= 0 then
+		outside_for = 0
+		if (ctx.shop and shop_gone == 0) or (garage_on and garage_gone == 0) then
+			held_inside = true
+		end
+	elseif held_inside then
+		outside_for += dt
+		if outside_for >= GARAGE_RELEASE then
+			held_inside, outside_for = false, 0
+		end
+	end
+	if held_inside and ctx.in_vehicle and not ctx.shop then
+		ctx.garage = true
+	end
 end
 
 -- The override preset loads on every vehicle class while it is on.
@@ -831,7 +1103,19 @@ Menu.toast(I18n.t("toast.binds", Config.bind_label(Config.values.menu_key), Conf
 local last_tick_error = ""
 local last_hud_error = ""
 
+local function yield_view(foreign: boolean)
+	Camera.yield_to_scene(foreign)
+	Combat.reset()
+	Arrows.reset()
+	Road.reset()
+	Props.park_all()
+	Fx.reset()
+	Raster.clear()
+end
+
 local function tick(dt: number)
+	local raw_dt = dt
+	ctx.trace = nil
 	if not vise.native.available() then
 		return
 	end
@@ -845,9 +1129,11 @@ local function tick(dt: number)
 		return
 	end
 
+	local was_stunt = ctx.stunt
 	read_context(dt)
 	if not ctx.in_vehicle then
 		phone_held = false
+		reset_phone()
 	end
 	if ctx.in_vehicle and not was_in_vehicle then
 		Camera.set_desired(cfg.cam_enabled and cfg.cam_mode == "auto")
@@ -860,7 +1146,23 @@ local function tick(dt: number)
 	end
 	was_in_vehicle = ctx.in_vehicle
 
-	Report.tick(dt)
+	-- The stunt minigame owns all inputs, even on the first tick. Bypass
+	-- menu capture and hotkeys as well as navigation, Focus and combat.
+	if ctx.stunt then
+		if not was_stunt then
+			if Menu.is_open() then
+				Menu.close(true)
+			end
+			ctx.menu, ctx.rear_was = false, false
+			nav_held, loadout_held, rs_t = 0, 0, 0
+			phone_held, focus_vehicle = false, nil
+			reset_phone()
+			yield_view(Scene.foreign_camera())
+			vise.log("cinecam: scene yield (stunt jump)")
+		end
+		return
+	end
+
 	ViseMenu.tick(dt)
 	local menu_used = Menu.tick(dt)
 	if Config.bind_pressed(cfg.menu_key) then
@@ -893,11 +1195,13 @@ local function tick(dt: number)
 
 	-- Garages, shops, passenger and gunner seats, and mission firefights: CineCam stands down completely.
 	-- The game camera, the shop menus and scripted sequences run as vanilla.
-	-- CineCam as passenger keeps the driving camera on in those seats, including
-	-- chopper, plane and boat passenger and gunner seats.
+	-- Vehicle exclusions take priority over passenger mode and preset overrides.
 	local stand_why = nil
 	if ctx.in_vehicle then
-		if not ctx.driver and not cfg.passenger_cam then
+		ctx.mission = mission_active()
+		if Camera.vanilla_only(ctx) then
+			stand_why = "unsupported vehicle"
+		elseif not ctx.driver and not cfg.passenger_cam then
 			stand_why = "passenger seat"
 		elseif mission_combat() then
 			stand_why = "mission combat"
@@ -905,20 +1209,43 @@ local function tick(dt: number)
 			stand_why = "shop"
 		elseif cfg.garage_off and ctx.garage then
 			stand_why = "garage"
+		elseif cfg.garage_off and (shop_held > 0 or garage_held > 0) then
+			-- Getting in or reloading inside a shop. Starting the camera now and dropping it a
+			-- moment later would switch the shop's own camera off.
+			if not Camera.rendering() or (Scene.trusted() and Scene.shop_camera(Camera.handle())) then
+				stand_why = "garage"
+			end
 		end
+		if stand_why == "shop" or stand_why == "garage" then
+			exit_wait = 0
+			from_inside = true
+		elseif stand_why == nil and from_inside and cfg.garage_off then
+			-- The shop's exit shot can outlast the interior. Let it finish.
+			if exit_wait < EXIT_WAIT_MAX and Scene.shop_camera(nil) and Scene.trusted() then
+				exit_wait += dt
+				stand_why = "garage"
+			else
+				from_inside = false
+			end
+		else
+			from_inside = false
+		end
+	else
+		from_inside = false
 	end
 	if stand_why ~= nil then
+		ctx.stand_reason = stand_why
 		if not stood_down then
 			stood_down = true
 			Report.note("stand", stand_why)
 			vise.log("cinecam: standing down (" .. stand_why .. ")")
-			Camera.yield_to_scene(false)
-			Combat.reset()
-			Arrows.reset()
-			Road.reset()
-			Props.park_all()
-			Fx.reset()
-			Raster.clear()
+			local own = Camera.handle()
+			local inside = stand_why == "shop" or stand_why == "garage"
+			yield_view(Scene.screen_taken(own, (Camera.settled_pose()))
+				or (inside and own ~= nil and Scene.trusted() and Scene.shop_camera(own)))
+		end
+		if from_inside and not Scene.trusted() then
+			Scene.shop_camera(nil)
 		end
 		Props.tick(dt, ctx)
 		Config.flush(dt)
@@ -929,8 +1256,8 @@ local function tick(dt: number)
 	end
 
 	-- A cutscene or scripted scene: everything CineCam draws or renders stands down at once,
-	-- like the phone, whatever the combat settings say. Markers and the loadout take the
-	-- game camera, and Focus can, so those stay with the combat handoff.
+	-- like the phone, whatever the combat settings say. Focus, markers and the
+	-- loadout use the handoff state machine below.
 	local in_scene, scene_started = Scene.tick(ctx, Camera.handle(), Camera.rendering(), (Camera.settled_pose()), ctx.focus == true)
 	if not ctx.in_vehicle then
 		focus_vehicle = nil
@@ -939,19 +1266,13 @@ local function tick(dt: number)
 	local game_handoff = ctx.focus or ctx.nav or ctx.loadout or ctx.phone
 	local scene_why = Scene.reason()
 	local hard_scene = in_scene and (scene_why == "cutscene" or scene_why == "screen fade")
-	if in_scene and (hard_scene or not game_handoff) then
-		if scene_started then
+	if in_scene and (hard_scene or Scene.foreign_camera() or not game_handoff) then
+		if scene_started or not scene_yielded then
 			if not scene_yielded then
 				scene_yielded = true
 				vise.log("cinecam: scene yield (" .. tostring(scene_why) .. ")")
 			end
-			Camera.yield_to_scene(Scene.foreign_camera())
-			Combat.reset()
-			Arrows.reset()
-			Road.reset()
-			Props.park_all()
-			Fx.reset()
-			Raster.clear()
+			yield_view(Scene.foreign_camera())
 		end
 		nav_held = 0
 		loadout_held = 0
@@ -962,21 +1283,44 @@ local function tick(dt: number)
 	if not in_scene then
 		scene_yielded = false
 	end
+	if Diagnostics.drive and ctx.in_vehicle and Camera.rendering() then
+		Diagnostics.drive_step(ctx, nil, raw_dt)
+	end
+	if ctx.check_position and Camera.rendering() then
+		refresh_position()
+		ctx.was_moving = ctx.refreshed
+	end
+	if ctx.in_vehicle and Camera.rendering() then
+		steady_position()
+	else
+		late.veh = nil
+	end
 	local suspended, ease_ms, arrow_factor, view_factor = Combat.tick(dt, ctx, cfg)
-	Camera.tick(dt, ctx, cfg, suspended, ease_ms, Combat.clean_screen())
+	if suspended and ease_ms ~= nil then
+		local _, reason = Combat.report_state()
+		vise.log(string.format("cinecam: camera handoff (%s), Focus=%s, requested blend=%.0f ms, already taken=%s",
+			tostring(reason), tostring(ctx.focus), ease_ms, tostring(ctx.focus_taken)))
+	end
+	-- Only a positive free-roam reading permits Cinematic crash time. Include
+	-- pending shop/garage entries before the normal camera handoff timers fire.
+	ctx.crash_safe = ctx.in_vehicle and ctx.driver_confirmed and ctx.mission == false
+		and not (suspended or in_scene or game_handoff or ctx.menu or ctx.phone_ui or ctx.phone_active or ctx.phone_task)
+		and not (ctx.shop or ctx.garage or shop_held > 0 or garage_held > 0)
+	Camera.tick(if ctx.in_vehicle then camera_step(dt) else dt, ctx, cfg, suspended, ease_ms, Combat.clean_screen())
 	Route.tick(dt, ctx, cfg)
 
 	Raster.begin_frame()
 	local settled = false
 	if ctx.in_vehicle then
 		Raster.calibrate(ctx.px, ctx.py, ctx.pz + 1.0, clock)
+		if ctx.trace then Diagnostics.drive_step(ctx, Raster, raw_dt) end
 		local ok_pose, x, y, z, pitch, yaw, fov, roll = Camera.settled_pose()
 		settled = ok_pose
 		if settled then
 			Raster.override_pose(x, y, z, pitch, yaw, fov, roll)
 		end
 	end
-	Fx.build(dt, ctx, cfg, if settled then view_factor else 0)
+	Fx.build(dt, ctx, cfg, if settled and not cfg.cam_framing_only then view_factor else 0)
 	Raster.end_frame(dt)
 
 	-- Arrows and the road band are game objects: they never touch the raster.
@@ -1000,7 +1344,7 @@ local function hud_draw(name: string, fn, w: number, h: number)
 end
 
 local function draw_game_menu(dt: number)
-	if not vise.native.available() or Hud.overlay() then
+	if ctx.stunt or not vise.native.available() or Hud.overlay() then
 		return
 	end
 	Hud.begin(dt)
@@ -1014,6 +1358,14 @@ end
 vise.on_tick(function(dt: number)
 	Hud.step(dt)
 	local ok, err = pcall(tick, dt)
+	-- Observe the completed frame, including early returns for scenes and
+	-- stunts. Keep real frame time before the solver's 100 ms clamp.
+	if Report.recording() and vise.native.available() then
+		local sampled, problem = pcall(Report.tick, dt, if ok then ctx else nil)
+		if not sampled then
+			Report.error("diagnostics " .. tostring(problem))
+		end
+	end
 	if not ok then
 		local text = tostring(err)
 		if text ~= last_tick_error then
@@ -1042,7 +1394,7 @@ end)
 
 vise.ui.on_hud(function()
 	Hud.note_overlay()
-	if not Hud.overlay() then
+	if ctx.stunt or not Hud.overlay() then
 		return
 	end
 	local w, h = Hud.viewport()

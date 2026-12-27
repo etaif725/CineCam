@@ -41,6 +41,8 @@ function Profile.save(): (boolean, string)
 			version = VERSION,
 			saved_at = stamp(),
 			preset = Presets.persist_key(),
+			class_presets = Presets.class_map(),
+			builtin_overrides = Presets.builtin_overrides(),
 			values = (function()
 				local snap = Config.snapshot()
 				if Presets.ride_auto() then
@@ -74,6 +76,13 @@ function Profile.load(): (boolean, string)
 		return false, require("cinecam_i18n").t("toast.no_saved")
 	end
 	local n = Config.apply_snapshot(snap.values)
+	-- A newer class map in storage wins over an older snapshot that never stored one.
+	if type(snap.class_presets) == "table" then
+		Presets.load_class_map(snap.class_presets)
+	end
+	if type(snap.builtin_overrides) == "table" then
+		Presets.load_builtin_overrides(snap.builtin_overrides)
+	end
 	Presets.set_active(snap.preset)
 	return n > 0, if n > 0 then require("cinecam_i18n").t("toast.loaded") else require("cinecam_i18n").t("toast.load_fail")
 end

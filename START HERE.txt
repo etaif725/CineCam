@@ -1,4 +1,4 @@
-CineCam 2.1.1
+CineCam 2.1.2
 A driving camera for GTA VI story mode.
 
 You do not need to know mods. Follow the steps in order.
@@ -19,7 +19,6 @@ STEP 1. INSTALL VISE
      Skip the other files. Those are for Linux or for people who write mods.
   3. Right-click the zip and choose Extract All. Open the extracted folder.
   4. Double-click Install-VISE.cmd.
-     If Windows asks, choose More info, then Run anyway.
   5. Answer the questions on screen.
      If it asks which menu to install, pick VISE Menu.
      If it asks for a folder, follow the prompt on screen.
@@ -29,19 +28,14 @@ STEP 2. INSTALL CINECAM
   1. Extract the CineCam zip anywhere, such as Downloads.
   2. Open the extracted folder.
   3. Double-click Install CineCam.cmd.
-     If Windows asks, choose More info, then Run anyway.
   4. Pick a language. The installer looks for VISE on this PC.
      Pick the folder you play with. If that folder is wrong,
      choose another folder, or drag the VISE scripts folder into the window.
   5. Answer the setup questions. Controller is the default.
      Mouse and keyboard support is incomplete.
   6. Wait until the window says CineCam is installed.
-     Setup shares the installer answers and the choices you made.
-     CineCam collects no telemetry, hardware info, or IDs.
-     Those shares are for analytics and for understanding the community, usage, and player feedback.
-     The data is anonymous and goes only to HungryBamba, the official developer.
-     A bug report is separate. In Debug, press Record session, then
-     Stop recording, then Send report. CineCam sends it while you stay in the game.
+     Setup shares anonymous installer answers automatically.
+     A bug report is separate. Only Send report shares a recorded session.
      The steps are at https://etaif725.github.io/cinecam-site/report.html
      Then close the installer window.
 
@@ -88,5 +82,4 @@ REMOVE CINECAM
     CineCam report helper.vbs in the Windows Startup folder
 
 The longer guide is README.md.
-CineCam is a fan-made mod for single-player use. It is not made by Rockstar
-Games or Take-Two Interactive.
+CineCam is a fan project for single-player use only.

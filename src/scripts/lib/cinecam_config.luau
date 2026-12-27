@@ -63,6 +63,8 @@ local SCHEMA = {
 	{ key = "cam_smoothing", kind = "number", default = 2.5, min = 1.0, max = 12.0, was = { 4.0 } },
 	{ key = "cam_reverse_flip", kind = "bool", default = true },
 	{ key = "cam_look", kind = "bool", default = true },
+	-- Framing only: distance, height, pitch and FOV. Native look and terrain stay with the game.
+	{ key = "cam_framing_only", kind = "bool", default = false },
 	-- Controller keeps vanilla chase look. MKB keeps the mouse look while you drive.
 	{ key = "cam_input", kind = "enum", default = "controller", options = { "controller", "mkb" } },
 	-- Console is vanilla. Off keeps the look. 1.5 s waits like the PC hold.
