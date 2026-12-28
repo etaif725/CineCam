@@ -99,6 +99,12 @@ public static class CineCamArt {
     }
 
     public static Bitmap Mask(string path, Color tint) {
+        // Release packages store the final opacity in one grayscale channel.
+        // A source checkout still uses the original full-colour artwork.
+        string maskPath = System.IO.Path.ChangeExtension(path, "mask.png");
+        bool baked = System.IO.File.Exists(maskPath);
+        if (baked) path = maskPath;
+        else if (!System.IO.File.Exists(path)) return null;
         using (Bitmap src = To32(path)) {
             Bitmap dst = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
             Rectangle rect = new Rectangle(0, 0, src.Width, src.Height);
@@ -112,7 +118,9 @@ public static class CineCamArt {
                 int b = sp[i], gch = sp[i + 1], r = sp[i + 2], a = sp[i + 3];
                 int bright = (r * 3 + gch * 6 + b) / 10;
                 int alpha = 0;
-                if (a > 12 && bright > 16) {
+                if (baked) {
+                    alpha = r;
+                } else if (a > 12 && bright > 16) {
                     alpha = Math.Min(255, (bright - 16) * 255 / 170);
                     if (alpha > a) alpha = a;
                 }
@@ -650,9 +658,9 @@ function Build-GuiArt {
     $palm = Join-Path $media "palm.png"
     $sky = Join-Path $media "skyline.png"
     $lamp = Join-Path $media "lamp.png"
-    if (Test-Path -LiteralPath $palm) { $script:GuiPalm = [CineCamArt]::Mask($palm, $sil) }
-    if (Test-Path -LiteralPath $sky) { $script:GuiSky = [CineCamArt]::Mask($sky, $sil) }
-    if (Test-Path -LiteralPath $lamp) { $script:GuiLamp = [CineCamArt]::Mask($lamp, $sil) }
+    $script:GuiPalm = [CineCamArt]::Mask($palm, $sil)
+    $script:GuiSky = [CineCamArt]::Mask($sky, $sil)
+    $script:GuiLamp = [CineCamArt]::Mask($lamp, $sil)
     $logoPath = Join-Path $script:GuiRoot ("src\scripts\cinecam_ui\" + (Get-GuiTheme).logo)
     if (Test-Path -LiteralPath $logoPath) {
         $script:GuiLogoBmp = [CineCamArt]::Punch($logoPath, 18)
