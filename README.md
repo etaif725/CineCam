@@ -1,5 +1,7 @@
 <img src="docs/screenshots/readme/00-Cover.png" alt="CineCam chase view on a wet boulevard at sunset" width="100%">
 
+gta6repo-claim-f8b1c7588f45cf
+
 # CineCam 2.1.2
 
 **[Download CineCam-2.1.2.zip](https://github.com/etaif725/CineCam/releases/download/v2.1.2/CineCam-2.1.2.zip)** · Windows · GTA VI 1.0.2.1 story mode · [VISE 0.9.8](https://github.com/letilav0/VISE/releases/tag/v0.9.8)
