@@ -176,14 +176,17 @@ Fixes and performance
 2.1.2 (https://github.com/etaif725/CineCam/releases/tag/v2.1.2) · 27 December 2026
 ==================================================================================
 
-This update focused on camera animation polish and bug fixes. Cinematic chase
-settled sooner after turns, and mid-transition camera switches felt smoother.
-Fixes covered stick drift, phone views and a freeze after long diagnostic
-recordings. Free-look changes laid the groundwork for better mouse and keyboard
-support.
+A smaller update. Bug fixes and performance work for the driving camera, plus
+groundwork for the V3 mods suite and ecosystem.
 
-Full original 2.1.2 notes
-(https://github.com/etaif725/CineCam/blob/v2.1.2/CHANGELOG.md)
+- Bug fixes. Stick drift no longer turns steering into a camera orbit. Phone and
+  selfie views stay with the driver. Stopping a long diagnostic recording no
+  longer freezes F2 and the camera.
+- Performance. Cinematic chase settles sooner after turns and gear changes.
+  Camera switches reverse from the view on screen. Uneven frame updates are less
+  likely to hitch a bend.
+- V3 groundwork. Look-around, class presets, Framing only, and the report helper
+  set up the later Studio, Picture, HUD and Auto Drive work.
 
 Earlier releases
 ================
