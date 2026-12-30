@@ -1,5 +1,6 @@
 -- Street chase: short bridge
 start_driving()
+world.hold_chase = true -- measures the steady shot between cutaways
 
 ;(function()
 	print("-- street chase: short bridge")
@@ -113,7 +114,7 @@ end)()
 	end
 
 	print("-- preset framing matches 2.0.0 on a hill")
-	for _, key in { "b:coil_v15", "b:cinematic", "b:low_tight", "b:rider_close", "b:rider_far" } do
+	for _, key in { "b:coil_v15", "b:cinematic", "b:rider_close", "b:rider_far" } do
 		start(key)
 		local _, _, flat = rel()
 		road = function(y) return math.max(0, y - 10) * 0.08 end
@@ -168,15 +169,22 @@ end)()
 	check(math.abs(cruise - rest_back) < 0.35, string.format("a steady cruise returns to the preset distance (%.2f m, preset %.2f)", cruise, rest_back))
 	local near, brake_roll = cruise, 0
 	last_back = cruise
+	Config.set("brake_fov", true)
+	world.brake = true
+	local lens_error = 0
 	while v > 0 do
 		v = math.max(0, v - 12 / 60)
 		go(v)
+		lens_error = math.max(lens_error, math.abs(world.cam.fov - rest_fov))
 		local back = rel()
 		near = math.min(near, back)
 		jump = math.max(jump, math.abs(back - last_back))
 		last_back = back
 		brake_roll = math.max(brake_roll, math.abs(world.cam.roll or 0))
 	end
+	world.brake = false
+	Config.reset("brake_fov")
+	check(lens_error < 0.01, "Cinematic chase keeps its focal length even with braking FOV enabled")
 	check(math.abs(near - rest_back) < 0.03, string.format("hard braking holds distance (%.2f m)", near))
 	check(brake_roll < 0.4, string.format("and braking never sets off the crash shake (%.2f deg)", brake_roll))
 	check(jump < 0.06, string.format("the dolly glides (largest step %.3f m)", jump))
@@ -325,7 +333,7 @@ end)()
 	check(calm_far < rest_back + 0.05 and calm_roll < 0.02, string.format("Effects at zero turns the motion off (%.2f m back, %.2f deg)", calm_far, calm_roll))
 
 	-- Other presets never pick the motion up.
-	start("b:low_tight")
+	start("b:street_chase")
 	local tight_back = rel()
 	local tight_far = tight_back
 	v = 0
@@ -334,7 +342,7 @@ end)()
 		go(v)
 		tight_far = math.max(tight_far, (rel()))
 	end
-	check(tight_far < tight_back + 0.05, string.format("Low and tight keeps its own distance on a launch (%.2f -> %.2f m)", tight_back, tight_far))
+	check(tight_far < tight_back + 0.05, string.format("Street chase keeps its own distance on a launch (%.2f -> %.2f m)", tight_back, tight_far))
 
 	natives["MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD"] = ground_native
 	Config.set("drunk_enabled", drunk)

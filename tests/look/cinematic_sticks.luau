@@ -1,4 +1,5 @@
 start_driving()
+world.hold_chase = true -- measures the steady shot between cutaways
 Presets.apply("b:cinematic")
 Config.set("cam_input", "controller")
 Config.set("drunk_enabled", false)

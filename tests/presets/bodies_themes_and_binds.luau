@@ -83,7 +83,7 @@ check(math.abs(Config.get("cam_height") - hold_height) < 0.01 and math.abs(Confi
 check(math.abs(Config.get("cam_pitch") - hold_pitch) < 0.01, "and the chosen pitch")
 
 world.storage["camera_scenarios"] = {
-	["vehicle.car"] = { preset = "b:low_tight", values = { cam_distance = 4.5, cam_height = 1.5, cam_pitch = -4, cam_fov = 75 } },
+	["vehicle.car"] = { preset = "b:street_chase", values = { cam_distance = 4.5, cam_height = 1.5, cam_pitch = -4, cam_fov = 75 } },
 	["vehicle.suv"] = { preset = "b:coil_v15", values = { cam_distance = 9.0, cam_height = 2.8 } },
 }
 Scenarios.load()
@@ -104,16 +104,23 @@ tick(10)
 check(world.cam.rendering, "reserved foot slots do not change the driving camera")
 
 press(0x71)
-press(0x28) -- Pin (Body is a label)
-press(0x28) -- Preset
+press(0x28) -- Override preset
+if Menu.drive_available() then press(0x28) end -- Auto Drive
+press(0x28) -- Camera
 press(0x28) -- Distance
 local dist_before = Config.get("cam_distance")
 press(0x27)
-check(Config.get("cam_distance") ~= dist_before, "Camera tab sliders change live values")
+check(Config.get("cam_distance") ~= dist_before, "Home sliders change live values")
+press(0x26)
+if Menu.drive_available() then press(0x26) end
+press(0x26) -- Override preset
 press(0x26) -- back to Preset
 local preset_before = Presets.label()
 press(0x27)
-check(Presets.label() ~= preset_before, "cycling the Camera preset changes the global look")
+check(Presets.label() == preset_before, "browsing leaves the modified camera alone")
+press(0x0D)
+local _, applied = Menu.view()
+check(not applied.confirm and Presets.label() ~= preset_before, "Apply replaces modified live settings in one press")
 press(0x1B)
 
 Config.set("burnout_zoom_mid", "far")

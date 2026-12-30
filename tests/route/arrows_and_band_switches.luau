@@ -23,11 +23,21 @@ for _, f in shown() do
 		highlight_again += 1
 	end
 end
-check(highlight_again == 0 and glowing("road", 3, 2, 1) and glowing("arrow", 3, 2, 1), string.format("a steady piece keeps its highlight without a new submission (%d resubmits)", highlight_again))
+check(highlight_again > 0 and glowing("road", 3, 2, 1) and glowing("arrow", 3, 2, 1), string.format("a steady piece keeps its highlight by submitting it again (%d resubmits)", highlight_again))
 Config.set("arrows_enabled", false)
 Config.set("road_enabled", false)
 tick(30)
-check(#shown() == 0 and Route.current().source == nil, "both off: nothing shown and the route is not read")
+world.native_counts = {}
+tick(30)
+local drew = false
+for name in world.native_counts do
+	if string.find(name, "GRAPHICS::DRAW_", 1, true) then
+		drew = true
+	end
+end
+check(#shown() == 0 and not drew and #world.lights == 0, "both off: neither overlay submits drawings or lights")
+check(Route.current().source == nil or Route.preview() ~= nil, "only a preview consumer can keep the hidden route alive")
+world.native_counts = nil
 Config.set("arrows_enabled", true)
 Config.set("road_enabled", true)
 world.car.x, world.car.y = 0, 40

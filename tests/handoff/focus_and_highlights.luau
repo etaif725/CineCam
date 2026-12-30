@@ -1,6 +1,7 @@
 -- Focus and highlights: the game has exclusive control until release.
 local Presets_ = require("cinecam_presets")
 start_driving()
+world.hold_chase = true -- measures the steady shot between cutaways
 
 ;(function()
 	local function turned(base: number): number

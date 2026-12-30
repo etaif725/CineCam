@@ -1,5 +1,6 @@
 -- Hotfix: downhill follow, look release, ownership and final lens
 start_driving()
+world.hold_chase = true -- measures the steady shot between cutaways
 
 local camera = require("cinecam_camera")
 world.vmodel, world.vtype, world.vclass = "stanier", "car", 1
@@ -23,7 +24,7 @@ for _, fps in { 30, 60, 120 } do
 		Config.set("cam_framing_only", framing)
 		local label = string.format("%d FPS framing=%s", fps, tostring(framing))
 		reset_pop()
-		for _, key in { "b:cinematic", "b:street_chase", "b:low_tight", "b:coil_v15", custom } do
+		for _, key in { "b:cinematic", "b:street_chase", "b:coil_v15", custom } do
 			Presets.apply(key)
 			world.speed = 22
 			local function descend(angle: number, heading: number)
@@ -46,7 +47,10 @@ for _, fps in { 30, 60, 120 } do
 				local z = world.cam.z - world.car.z
 				if i == fps * 2 then
 					local rise = z - flat
-					if key == "b:low_tight" or key == "b:street_chase" then
+					if framing then
+						check(math.abs(rise) < .001 and math.abs(world.cam.pitch-world.gp_pitch) < .001,
+							label.." "..key.." follows native height and pitch with no downhill lift")
+					elseif key == "b:street_chase" then
 						check(rise > 0.25 and rise < 0.8 and world.cam.pitch < flat_pitch - 2,
 							string.format("%s %s exit ramp gains %.2f m of sightline with %.1f deg tilt", label, key, rise, flat_pitch - world.cam.pitch))
 					elseif key == "b:coil_v15" then
@@ -68,10 +72,12 @@ for _, fps in { 30, 60, 120 } do
 					descend(math.rad(10), 0)
 					peak = math.max(peak, world.cam.z - c.z)
 				end
-				check(held > 0.1 and peak < flat + 0.9 and require("cinecam_collision").bridge_lag() < 0.02,
+				check((if framing then held == 0 else held > 0.1) and peak < flat + 0.9 and require("cinecam_collision").bridge_lag() < 0.02,
 					string.format("%s bridge exit follows the descent (hold %.2f, peak %.2f, flat %.2f)", label, held, peak, flat))
 			end
 		end
+		-- Keep the native 2 m height even on the bus. The short 1.2 m
+		-- framing distance must clear the body without raising the lens.
 		for _, collision in { true, false } do
 			Config.set("cam_collision", collision)
 			world.vmodel = "bus2"

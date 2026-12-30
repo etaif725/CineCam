@@ -20,16 +20,11 @@ check(not controller_cursor, "Controller menu hides the pointer")
 press(0x78)
 tick()
 Config.set("cam_input", "mkb")
-local function menu_metrics()
-	local s = 1
-	local menu_w = 460
-	local x = 32
-	local y = math.floor(0.036 * 1080)
-	local header_h = math.floor(math.clamp(0.11 * 1080, 84, 124 * s))
-	local tab_h = math.floor(math.clamp(0.034 * 1080, 26, 38 * s))
-	local row_h = math.floor(math.clamp(0.035 * 1080, 27, 40 * s))
-	local list_y = y + header_h + tab_h
-	return x, list_y, row_h, menu_w, tab_h, y, header_h
+local function row(id)
+	for _, target in Menu.view().rows do
+		if target.id == id then return target end
+	end
+	error("missing visible control " .. id)
 end
 local function point_cursor(px: number, py: number)
 	local gain = 720
@@ -59,30 +54,29 @@ check(world.disabled[0xA987235F] == true, "the open menu keeps mouse look from t
 local _, _, cursor_on = Menu.cursor()
 check(cursor_on, "the open menu shows a pointer")
 check(draws.lines >= 3, "the open menu draws the pointer")
-local mx, list_y, row_h = menu_metrics()
 Menu.open("navigation")
 tick()
+local arrows = row("arrows_enabled")
+local mx, list_y, row_h = arrows.x, arrows.y, arrows.h
 local arrows_before = Config.get("arrows_enabled")
 point_cursor(mx + 80, list_y + row_h * 0.5)
 press(0x01)
 check(Config.get("arrows_enabled") ~= arrows_before, "clicking Turn arrows toggles it")
 press(0x01)
 check(Config.get("arrows_enabled") == arrows_before, "a second click puts Turn arrows back")
-Menu.open("camera")
+Menu.open("framing")
 tick()
 local dist_before = Config.get("cam_distance")
-local dist_y = list_y + 4 * row_h + row_h * 0.5
-local right = mx + 460 - 14
-local label = Config.format("cam_distance")
-local bar_w = 92
-local bar_x0 = right - #label * 7 - 12 - bar_w
-point_cursor(bar_x0, dist_y)
+local distance = row("cam_distance")
+point_cursor(distance.bar_x0, distance.y + distance.h/2)
 press(0x01)
 check(math.abs(Config.get("cam_distance") - 1.2) < 0.05, string.format("clicking the Distance bar sets the low end (%.2f m)", Config.get("cam_distance")))
 Config.set("cam_distance", dist_before)
 -- Save preset asks for a name. Type one, then Enter.
-local save_y = list_y + 11 * row_h + row_h * 0.5
-point_cursor(mx + 80, save_y)
+Menu.open("presets")
+tick()
+local save = row("new")
+point_cursor(save.x + 80, save.y + save.h/2)
 press(0x01)
 press(0x4E) -- n, replaces the suggested Custom name
 press(0x49)
@@ -94,16 +88,17 @@ press(0x52)
 press(0x55)
 press(0x4E)
 press(0x0D)
-check(Presets.label() == "night run", "typed preset name is saved: " .. Presets.label())
+check(Presets.find("u:1").name == "night run" and Presets.active_key() ~= "u:1", "typed preset name is saved without activation")
+Presets.apply("u:1")
 local ok_rename = Presets.rename_active("Night chase")
 check(ok_rename and Presets.label() == "Night chase", "rename_active changes the custom name")
 Presets.delete_active()
 Presets.reset_to_default()
--- Hex typing on Navigation > Custom colors
-Menu.open("colors")
+-- Hex typing on Navigation > Colors > Mission color
+Menu.open("mission")
 tick()
-local hex_y = list_y + 4 * row_h + row_h * 0.5 -- Mission hex is the 5th colors row
-point_cursor(mx + 80, hex_y)
+local hex = row("mission_color_hex")
+point_cursor(hex.x + 80, hex.y + hex.h/2)
 press(0x01)
 press(0x31)
 press(0x32)
@@ -151,6 +146,28 @@ world.look_lr, world.look_ud = 0, 0
 world.cursor_x, world.cursor_y = 0.5, 0.5
 tick()
 check(not Menu.is_open(), "Esc still closes the menu after mouse use")
+for _, layout in Config.schema("ui_layout").options do
+	Config.set("ui_layout", layout)
+	Menu.open()
+	tick(2)
+	local height = row("cam_height")
+	world.cursor_x = (height.bar_x0 + height.bar_w*.75)/1920
+	world.cursor_y = (height.bar_y or height.y+height.h/2)/1080
+	tick(2)
+	press(0x01)
+	local schema = Config.schema("cam_height")
+	local expected = schema.min + .75*(schema.max-schema.min)
+	check(math.abs(Config.get("cam_height")-expected) < .1, layout .. " resolves mouse slider against its rendered bounds")
+	local settings
+	for _, b in Menu.view().tabs do if b.id == "settings" then settings = b end end
+	if settings then
+		world.cursor_x, world.cursor_y = (settings.x+settings.w/2)/1920, (settings.y+settings.h/2)/1080
+		tick()
+		press(0x01)
+		check(select(2, Menu.view()).page == "settings", layout .. " opens the clicked tab")
+	end
+	Menu.close()
+end
 Config.set("cam_input", "controller")
 world.gp_yaw, world.gp_pitch = gp_yaw_before, gp_pitch_before
 tick(10)

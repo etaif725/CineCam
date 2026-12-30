@@ -1,5 +1,6 @@
 -- Elevation: hills, with height left to the road
 start_driving()
+world.hold_chase = true -- measures the steady shot between cutaways
 
 world.gp_pitch = Config.get("cam_pitch")
 world.gp_yaw = car_yaw_deg()
@@ -48,9 +49,9 @@ for _ = 1, 180 do
 	world.car.y += 12 / 60
 	tick()
 end
--- Low and tight sits close to the car. A bridge climb used to sink the camera onto the
+-- Street chase sits close to the car. A bridge climb used to sink the camera onto the
 -- roof. It should dip for a moment, then rise so the crest stays in view.
-Presets.apply("b:low_tight")
+Presets.apply("b:street_chase")
 world.fwd.x, world.fwd.y, world.fwd.z = 0, 1, 0
 tick(80)
 local tight_flat = world.cam.z - world.car.z
@@ -72,7 +73,7 @@ for _ = 1, 120 do
 end
 local tight_climb = world.cam.z - world.car.z
 check(tight_climb > world.bbox[6] + 0.05, string.format("a continuous climb stays above the roof (%.2f m over the car)", tight_climb))
-check(math.abs(tight_climb - tight_flat) < 0.45, string.format("and Low and tight keeps close to its usual height (%.2f -> %.2f)", tight_flat, tight_climb))
+check(math.abs(tight_climb - tight_flat) < 0.45, string.format("and Street chase keeps close to its usual height (%.2f -> %.2f)", tight_flat, tight_climb))
 world.fwd.x, world.fwd.y, world.fwd.z = 0, 1, 0
 Presets.reset_to_default()
 tick(120)

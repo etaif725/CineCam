@@ -73,7 +73,7 @@ do
 	local smooth_was, drunk_was = Config.get("cam_smoothing"), Config.get("drunk_enabled")
 	Config.set("cam_smoothing", 3)
 	Config.set("drunk_enabled", true)
-	for _, key in { "b:cinematic", "b:street_chase", "b:rider_close", "b:low_tight" } do
+	for _, key in { "b:cinematic", "b:street_chase", "b:rider_close" } do
 		for _, echo in { false, true } do
 			Presets.apply(key)
 			settle(true)

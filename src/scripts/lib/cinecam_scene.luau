@@ -34,6 +34,7 @@ local last_hot = -math.huge
 local last_own = -math.huge -- when CineCam last had its camera on screen
 local other_cam = false -- another script's camera took CineCam's place on screen
 local own_trust = false -- IS_CAM_RENDERING has reported CineCam's settled camera on screen
+local gameplay_instead = false
 local view_trust = false -- the gameplay or vehicle camera has reported itself on screen
 local probed: { [string]: boolean } = {}
 
@@ -65,11 +66,11 @@ local function own_cam_lost(own_cam: number?, own_settled: boolean): boolean
 		return false
 	end
 	-- Focus, Dead Eye and a drive-by take the game camera. That is not a mission script cam.
-	if
-		call_bool("CAMERA::IS_AIM_CAM_ACTIVE", "->b")
-		or call_bool("CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b")
+	if call_bool("CAMERA::IS_AIM_CAM_ACTIVE", "->b") then return false end
+	if call_bool("CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b")
 		or call_bool("CAMERA::_IS_VEHICLE_CAM_RENDERING", "->b")
 	then
+		gameplay_instead = not call_bool("CAMERA::IS_CINEMATIC_CAM_RENDERING", "->b")
 		return false
 	end
 	return own_trust
@@ -135,6 +136,7 @@ end
 -- easing it in. own_settled: on screen with no ease running.
 -- Returns whether a scene has the screen, and whether it took it this tick.
 function Scene.tick(ctx, own_cam: number?, own_rendering: boolean, own_settled: boolean, game_view: boolean?): (boolean, boolean)
+	gameplay_instead = false
 	if ctx.ped == nil or not ctx.in_vehicle then
 		active = false
 		other_cam = false
@@ -158,6 +160,10 @@ function Scene.tick(ctx, own_cam: number?, own_rendering: boolean, own_settled: 
 	return active, false
 end
 
+function Scene.gameplay_instead(): boolean
+	return gameplay_instead and not active
+end
+
 -- CineCam's settled camera is up, yet the game shows something else. Only counts once the
 -- native has answered true on this build.
 function Scene.screen_taken(own_cam: number?, own_settled: boolean): boolean
@@ -168,33 +174,19 @@ function Scene.screen_taken(own_cam: number?, own_settled: boolean): boolean
 	return ok and on == false
 end
 
--- A shop's or garage's own camera is on screen. Unlike the settled checks this also works
--- mid-blend and right after a reload, so CineCam never switches that camera off.
-function Scene.shop_camera(own_cam: number?): boolean
-	if own_cam ~= nil then
-		local ok, on = call("CAMERA::IS_CAM_RENDERING", "i32->b", own_cam)
-		if not ok or type(on) ~= "boolean" then
-			return false
-		end
-		if on then
-			own_trust = true
-			return false
-		end
-	end
-	local ok_game, game = call("CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b")
-	if not ok_game or type(game) ~= "boolean" then
+-- A reload inside a shop loses the earlier on-screen samples. Require a
+-- positive stock view on exit, even if no camera has yet reported true.
+function Scene.shop_exit_ready(): boolean
+	if not (call_bool("CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b")
+		or call_bool("CAMERA::_IS_VEHICLE_CAM_RENDERING", "->b")) then
 		return false
 	end
-	if game or call_bool("CAMERA::_IS_VEHICLE_CAM_RENDERING", "->b") then
-		view_trust = true
-		return false
-	end
-	return not (call_bool("CAMERA::IS_AIM_CAM_ACTIVE", "->b") or call_bool("CAMERA::IS_CINEMATIC_CAM_RENDERING", "->b"))
-end
-
--- Whether the camera checks have answered true at least once on this build.
-function Scene.trusted(): boolean
-	return own_trust or view_trust
+	view_trust = true
+	return not (call_bool("CAMERA::IS_SCREEN_FADED_OUT", "->b")
+		or call_bool("CAMERA::IS_SCREEN_FADING_OUT", "->b")
+		or call_bool("CAMERA::IS_SCREEN_FADING_IN", "->b")
+		or call_bool("CAMERA::IS_CINEMATIC_CAM_RENDERING", "->b")
+		or call_bool("CAMERA::IS_AIM_CAM_ACTIVE", "->b"))
 end
 
 function Scene.active(): boolean

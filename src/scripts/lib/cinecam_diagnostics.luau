@@ -3,6 +3,7 @@ local Camera = require("cinecam_camera")
 local Combat = require("cinecam_combat")
 local Scene = require("cinecam_scene")
 local Presets = require("cinecam_presets")
+local Features = require("cinecam_features")
 
 local Diagnostics = {}
 -- Opt-in at build time only. No player setting, report state or hot export.
@@ -154,7 +155,7 @@ local function measure(ctx)
 		row.view = if ctx.stunt then "stunt jump" else ctx.stand_reason or Scene.reason()
 		return nil
 	end
-	row.preset = Presets.active_key()
+	row.preset = Features.preset(Presets.active_key())
 	row.phase, row.reason = Combat.report_state()
 	row.focus, row.focus_taken = ctx.focus, ctx.focus_taken
 	row.phone = ctx.phone

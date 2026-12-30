@@ -1,5 +1,6 @@
 -- Real motorcycle box: the bike is 0.65 m tall, the rider sits above it
 start_driving()
+world.hold_chase = true -- measures the steady shot between cutaways
 world.entity_types["TRAFFIC_BODY_001"] = 2 -- the car close behind is a vehicle
 world.entity_types["POLE_HANDLE_0001"] = 3
 
@@ -54,7 +55,7 @@ do
 			world.car.y += world.fwd.y * speed / 60
 		end
 	end
-	for _, key in { "b:rider_far", "b:rider_close", "b:scooter", "b:street_chase", "b:cinematic", "b:low_tight", "b:coil_v15" } do
+	for _, key in { "b:rider_far", "b:rider_close", "b:scooter", "b:street_chase", "b:cinematic", "b:coil_v15" } do
 		world.boxes = {}
 		world.lean = 0
 		world.fwd.x, world.fwd.y, world.fwd.z = 0, 1, 0

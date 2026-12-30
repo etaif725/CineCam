@@ -86,7 +86,7 @@ do
 	check(no_sign() and #shown("road") == 0, "turn arrows alone add no endpoint sign")
 	Config.set("arrows_enabled", false)
 	tick()
-	check(Route.current().source == nil, "both GPS switches off clear guidance immediately")
+	check(no_sign() and #shown() == 0, "both GPS switches off clear visible guidance immediately")
 	Config.set("road_enabled", true)
 	tick(20)
 	check(no_sign() and #shown("road") > 0, "road band alone keeps the final chevrons")
@@ -149,3 +149,12 @@ end
 world.routes[0] = waypoint
 tick(30)
 check(Route.current().source == "waypoint", "back to the waypoint")
+
+world.routes[0] = { { 0, 0, 30 }, { 0, 100, 30 } }
+world.car.y, world.car.z = 100, 36
+tick(30)
+check(Route.current().source == "waypoint" and Route.current().remaining == math.huge,
+	"passing directly over the destination never triggers arrival")
+world.car.z = 30
+tick(2)
+check(Route.current().source == nil and Route.current().ignored == "arrived", "arrival requires the destination road level")

@@ -22,7 +22,7 @@ tick(80)
 	world.skip_hud = true
 	world.fwd.x, world.fwd.y, world.fwd.z = 0, 1, 0
 	world.speed, world.gas, world.gp_hold, world.look = 30, true, false, 0
-	Presets.apply("b:low_tight")
+	Presets.apply("b:street_chase")
 	Config.set("speed_fov", 0)
 	Config.set("speed_rumble", false)
 	Config.set("drunk_enabled", false)
@@ -114,6 +114,23 @@ tick(80)
 	world.pads.RS = nil
 	for _ = 1, 90 do move(16) end
 	local gap = move(16)
+	-- An alternating tick cadence should change neither the current camera
+	-- anchor nor the travel estimate used for the upcoming bend.
+	local Motion = require("cinecam_motion")
+	local update, error_peak, gap_peak = Motion.update, 0, 0
+	Motion.update = function(dt, ctx)
+		local motion = update(dt, ctx)
+		assert(motion.confident)
+		error_peak = math.max(error_peak, math.abs(motion.speed - world.speed))
+		return motion
+	end
+	for i = 1, 120 do
+		local current = move(if i % 2 == 0 then 12 else 28, i % 7 == 0)
+		gap_peak = math.max(gap_peak, math.abs(current - gap))
+	end
+	Motion.update = update
+	check(error_peak < 0.5 and gap_peak < 0.01,
+		string.format("12/28 ms with repeated reads: %.2f m/s speed error, %.3f m gap change", error_peak, gap_peak))
 	bad = true
 	check(math.abs(move(22, true) - gap) < 0.05, "an unrelated transform is ignored and the game clock covers the late read")
 	bad = false
@@ -150,7 +167,7 @@ tick(80)
 	Presets.apply("b:fly_drone_dyn")
 	for _ = 1, 240 do move(19) end
 	local drone = move(19)
-	Presets.apply("b:low_tight")
+	Presets.apply("b:street_chase")
 	Config.set("blend_seconds", 0.6)
 	local last, peak = drone, 0
 	for i = 1, 120 do
@@ -158,7 +175,7 @@ tick(80)
 		peak = math.max(peak, math.abs(next_gap - last))
 		last = next_gap
 	end
-	check(drone > last + 2 and peak < 0.6, string.format("153 km/h Dynamic drone to Low and tight: peak %.3f m", peak))
+	check(drone > last + 2 and peak < 0.6, string.format("153 km/h Dynamic drone to Street chase: peak %.3f m", peak))
 
 	report.start()
 	world.frame_time = 0.008

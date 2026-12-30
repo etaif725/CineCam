@@ -7,7 +7,7 @@ Navegación
 Preajustes
 Más
 Controles
-Extras de cámara
+Controles de cámara
 Efectos
 Colores
 Combate
@@ -16,7 +16,7 @@ Ajustes guardados
 Créditos
 Depuración
 Idioma
-Idioma del menú. Inglés, español, ruso, ucraniano, francés, alemán y portugués.
+Idioma del menú. Inglés, español, ruso, ucraniano, francés, alemán, portugués, hebreo, árabe, persa, urdu, japonés, coreano y chino tradicional.
 Preajuste con nombre
 Izquierda y Derecha cambian de preajuste. Los coches conservan esa vista. Las motos empiezan en Moto lejana. Las lanchas y motos de agua empiezan en Moto cercana.
 Forzar preajuste
@@ -43,9 +43,9 @@ Izquierda y Derecha eligen la carrocería de este vehículo si la detección fal
 Preajuste
 Izquierda y Derecha cargan un preajuste. Los coches conservan esa vista. Las motos empiezan en Moto lejana, los scooters eléctricos en Scooter y las lanchas y motos de agua en Moto cercana.
 Distancia
-Distancia entre la cámara y el coche. Las vistas de moto y scooter pueden acercarse a menos de 10 ft.
+Distancia entre la cámara y el coche. Las vistas de moto y scooter pueden acercarse a menos de %s.
 Altura
-Altura de la cámara sobre el coche. Las vistas de moto pueden bajar hasta el manillar. Persecución en helicóptero se queda entre 85 ft y 115 ft.
+Altura de la cámara sobre el coche. Las vistas de moto pueden bajar hasta el manillar. Persecución en helicóptero se queda entre %s y %s.
 Lado
 Mueve la cámara a la izquierda o a la derecha. Sirve para un ángulo de manillar o de cabina.
 Inclinación
@@ -77,27 +77,27 @@ Fuerza de la luz de neón a lo largo de los chevrones. 0 la apaga.
 Opacidad de la línea
 Opacidad de la línea de ruta. Por debajo del 100% el juego la dibuja con puntos.
 Aparecen a
-Las flechas empiezan a aparecer cuando el giro está a esta distancia.
+Las flechas aparecen enteras cuando el giro está a esta distancia.
 Distancia de fundido
-Suavidad con la que se desvanecen las flechas al acercarte.
+Las flechas se quedan en color y brillo completos hasta que se ocultan. Esta distancia se guarda por los ajustes antiguos.
 Se ocultan a
-Las flechas se ven enteras hasta que estás cerca. Luego se desvanecen y desaparecen a esta distancia.
+Las flechas se quedan en color y brillo completos hasta esta distancia, y luego desaparecen.
 Colores propios
 Controles de rojo, verde y azul para los colores de misión y destino.
 Tema del menú
-Navidad es el tema por defecto desde la 2.0. Año Nuevo 2027 es dorado y nocturno. CineCam usa los colores de siempre.
-Unidades
-Unidad de todas las distancias del menú.
-Extras de cámara
-Modo, garajes y tiendas, marcha atrás, colisión, mirar alrededor, zoom del dron, centrado automático y zoom de burnout.
+Cambia el tema sin cambiar el diseño.
+Sistema de medidas
+En Auto, el inglés usa ft, mi y mph. Los demás idiomas usan m, km y km/h. Elige un sistema para mantenerlo al cambiar de idioma.
+Controles
+Elige cuándo se activa CineCam. Configura la vista y el zoom del dron.
 Controles
 Mando o teclado y ratón. La vista la controla siempre el juego. Con MKB aparece el puntero en el menú.
 Efectos
-Velocidad, nitro y derrape: apertura de lente, vibración, estelas y cámara de derrape.
+Ajusta la cámara lenta en choques para todos los preajustes y los efectos de velocidad, derrape y nitro.
 Combate
 Qué hace CineCam cuando apuntas o disparas desde un vehículo.
 Teclas
-Reasigna las teclas del menú y de la cámara.
+Reasigna las teclas del menú, la cámara, el preajuste forzado y la imagen.
 Ajustes guardados
 Guarda la vista actual, los zooms, el centrado automático y el tema.
 Créditos
@@ -157,9 +157,9 @@ La cámara se queda atrás y baja un poco, como si el coche se le escapara.
 Vibración
 Una vibración fuerte y rápida mientras usas el nitro.
 Estelas en los bordes
-Líneas blancas de velocidad junto a los bordes de la pantalla.
+Elige líneas blancas, trazos ámbar dobles o brillo de neón.
 Estelas de viento 3D
-Estelas blancas tenues de viento en el mundo, pasando junto al coche.
+Elige el aspecto de las estelas 3D que pasan junto al coche.
 Cámara de derrape
 Al derrapar, la cámara sigue la dirección real del coche y te deja ver su lateral.
 Libertad al derrapar
@@ -197,9 +197,9 @@ Pulsa Enter y luego la tecla o botón nuevo.
 Activar CineCam
 Pulsa Enter y luego la tecla o botón nuevo.
 Tecla de forzar preajuste
-Activa y desactiva el preajuste forzado. Solo teclado. Elige cuál se fuerza en la pestaña Preajustes.
+Activa y desactiva el preajuste forzado. Solo teclado. Elige cuál se fuerza en la pestaña Cámara.
 Restablecer atajos
-F2 para el menú, F3 para la cámara, Inicio para forzar el preajuste.
+F2 para el menú, F3 para la cámara, Inicio para forzar el preajuste, Fin para los controles de imagen.
 También en VISE Menu
 Guardar ajustes
 Guarda todos los ajustes de CineCam, la vista actual, el preajuste activo, los zooms, el centrado automático y el tema.
@@ -244,10 +244,11 @@ Pulsa Grabar sesión primero. No se recoge nada hasta que lo hagas.
 Pulsa Detener grabación primero.
 Enviando el informe. Puedes seguir jugando.
 Navidad
-Año Nuevo 2027
-CineCam
-Imperial (ft)
-Métrico (m)
+Año Nuevo
+Clásico
+Auto (según idioma)
+Imperial (ft / mi)
+Métrico (m / km)
 Mando
 MKB
 Atajo
@@ -268,7 +269,6 @@ Persecución cinematográfica
 Dron volador
 Dron dinámico
 Persecución en helicóptero
-Baja y cercana
 Propio %d
 Vista sin guardar
 %s (modificado)
@@ -306,13 +306,18 @@ Rojo
 Morado
 Dorado
 Propio
-Cámara de conducción para GTA VI.
+Cámaras de seguimiento para el modo historia de GTA VI.
 HECHO POR
-GRACIAS
+Soy ingeniero de software y programo con agentes de IA. También soy esposo, gamer y friki. Toco la guitarra y la batería.
+Si te gusta CineCam, ayúdame a convencer a mi esposa de que esas decenas de horas valieron la pena. Dejémoslo en "decenas", ¿vale?
+¡Me encantaría saber qué opinas! ¿Encontraste un error? Envía primero un informe de depuración. Luego comenta en la página de descarga o abre una incidencia en GitHub.
+¿Te encanta CineCam? Compártelo con tus amigos y dale 5 estrellas donde lo descargaste, una en GitHub o las dos cosas ;)
+Controles, créditos y aviso
+CRÉDITOS
 AVISO
 VISE, de letilav0 y colaboradores
-ViceCam fue creado por PEVsufferer. CineCam es un mod aparte.
-CineCam es una cámara de conducción de consola, pensada primero para el mando. El teclado y el ratón siguen simulados de cualquier forma. El soporte de MKB puede faltar por ahora. Un mejor soporte de MKB está previsto para el futuro.
+PEVsufferer creó ViceCam, un mod aparte.
+CineCam funciona mejor con mando. El teclado y el ratón se simulan. Tengo previsto mejorar su compatibilidad.
 Hecho por fans para un jugador. Sin relación con Rockstar Games, Take-Two Interactive ni ningún fabricante de vehículos.
 Pulsa una tecla o botón   Esc cancela
 Escribe un color hex   Enter acepta   Esc cancela
@@ -402,7 +407,7 @@ Un balanceo al estilo de GTA IV para coches y motos.
 Intensidad de la cámara borracha
 Velocidad del balanceo
 CineCam: Efectos
-Efectos de velocidad, nitro y derrape.
+Cámara lenta en choques y efectos de conducción.
 Los efectos de abajo se activan mientras usas el nitro.
 Cuánto llega a abrirse el FOV con el nitro, en cualquier preajuste.
 La cámara se queda atrás y baja un poco cuando el coche acelera.
@@ -413,11 +418,11 @@ Chevrones de giro de neón y la banda de ruta en tu GPS.
 Chevrones de neón sobre el carril en el siguiente giro.
 Recorre los colores. Los colores RGB propios se ajustan en el menú F2.
 Opacidad de la línea de ruta.
-Las flechas se ven enteras hasta que estás cerca. Luego se desvanecen y desaparecen a esta distancia, antes del giro.
+Las flechas se quedan en color y brillo completos hasta esta distancia, y luego desaparecen, antes del giro.
 Fuerza de la luz de neón a lo largo de los chevrones.
-Unidades de cada distancia de CineCam.
-Unidades: %s   ( > )
-Navidad es el tema por defecto desde la 2.0. Año Nuevo 2027 es dorado y nocturno. CineCam usa los colores de siempre.
+En Auto, el inglés usa ft, mi y mph. Los demás idiomas usan m, km y km/h. Elige un sistema para mantenerlo al cambiar de idioma.
+Sistema de medidas: %s   ( > )
+Cambia el tema sin cambiar el diseño.
 Tema del menú: %s   ( > )
 CineCam: Controles
 Mando o ratón y teclado.
@@ -428,7 +433,7 @@ Paso de disparo y atajos.
 Pasa con suavidad a la cámara de disparo del juego mientras apuntas o disparas.
 Oculta las flechas mientras apuntas o disparas.
 Abre la página Teclas del menú F2.
-Cambiar teclas (menú %s, cámara %s, apuntar %s, preajuste %s)
+Cambiar teclas (menú %s, cámara %s, apuntar %s, preajuste %s, imagen %s)
 Devuelve todos los ajustes de CineCam a Persecución cinematográfica.
 Restablecer todo a Persecución cinematográfica
 CineCam: Ajustes guardados
@@ -468,8 +473,336 @@ Olvida el preset recordado para la clase de la fila Asignar clase. Esa clase vue
 Restaurar valores de fabrica
 Devuelve el preset integrado actual a los valores con los que salio CineCam.
 Solo encuadre
-Usa solo distancia, altura, inclinacion y FOV. La mirada, el terreno y las transiciones siguen en el juego.
+Solo cambian la distancia y el campo de visión. El juego controla la altura y el movimiento. Se desactivan los efectos de CineCam.
 Valores de fabrica restaurados para %s
 Asignado %s a %s
 Asignacion borrada para %s
 Asignar %s: %s
+Anticipación en curvas
+Cuánto se adelanta la mirada de la cámara en las curvas con este preset. Ponlo a cero para desactivarlo.
+FOV de frenado
+Reduce el campo de visión extra por velocidad al frenar con fuerza.
+Conducción automática
+Marca un destino en modo libre. Gira el volante o usa los pedales para retomar el control.
+Iniciar viaje
+Detener viaje
+Perfil de velocidad
+Elige el ritmo del viaje. Perezoso es el más lento y Mad Max el más rápido.
+Parar en el destino
+Sí: el coche se detiene en el destino. No: recuperas el control al acercarte.
+Perezoso
+Relajado
+Estándar
+Con prisa
+Mad Max
+Conducción automática activada
+Conducción automática desactivada
+Has llegado a tu destino
+Conducción automática no disponible
+Conducción automática interrumpida. Toma el control.
+Vuelves a tener el control
+Te acercas al destino. Toma el control.
+Buscar aparcamiento
+Aparcar marcha atrás
+Aparcar de frente
+Salir marcha atrás
+Pasa despacio junto a coches aparcados. Para junto a una flecha blanca para aparcar en el espacio más cercano.
+Retrocede un poco si hay espacio. Durante el viaje, espera a que el bloqueo se prolongue.
+No hay espacio libre cerca
+Paso bloqueado. Toma el control.
+Coche aparcado
+Tráfico bloqueado. Elige Salir marcha atrás.
+Original cercana
+Original normal
+Original lejana
+Cámara del juego
+Encuadre de CineCam
+Encuadre medido
+Imagen
+Imagen
+Color, exposición y contraste de la imagen del juego. Sin archivos extra.
+Controles de imagen
+Activa o desactiva los ajustes de imagen de CineCam. Apagado muestra la imagen original. Fin en el teclado los cambia mientras juegas.
+Preajuste
+Izquierda y Derecha cargan un aspecto de imagen. (modificado) significa que los controles ya no coinciden con ese preajuste y aún no se guardaron en él. Los cambios de los controles sí se escriben en el archivo de ajustes.
+Original
+Vanilla Enhanced
+Modo cineasta
+Puesta de sol
+Conducción nocturna
+Guarda los controles de imagen actuales en este preajuste.
+Guardar como imagen nueva
+Guarda esta imagen como un preajuste propio. Hasta 10.
+Devuelve este preajuste de imagen de fábrica a sus valores originales.
+Cambia el nombre de este preajuste de imagen propio.
+Borra este preajuste de imagen propio y vuelve a Original.
+Temperatura de color
+Color de lámpara en Kelvin. 6500 K es Natural. Los números más bajos calientan la imagen y los más altos la enfrían. Natural deja la imagen del juego.
+Saturación
+Qué tan fuertes son los colores. 100% deja el color del juego.
+Exposición
+Más clara o más oscura que el juego. Súbela para sacar detalle en calles oscuras.
+Contraste
+Contraste más fuerte o más suave que la imagen del juego.
+Mostrar original
+Activado: la imagen original, con tus ajustes guardados. Apagado: vuelve tu imagen.
+Restablecer imagen
+Devuelve la imagen original de un solo paso.
+Imagen
+Neutro
+%d K
+%d K Cálido
+%d K Natural
+%d K Frío
+Controles de imagen no disponibles
+CineCam: Imagen
+Preajustes de imagen, temperatura de color, saturación, exposición y contraste. Fin en el teclado cambia los controles de imagen.
+Tecla de imagen
+Activa y desactiva los controles de imagen. Solo teclado.
+Los controles de imagen usan una tecla del teclado
+Imagen activada
+Imagen desactivada
+Controles del vehículo
+Intermitentes, luces de emergencia y el interruptor del HUD del vehículo.
+Indicadores del HUD
+La velocidad siempre se muestra. Elige los demás indicadores de los vehículos compatibles.
+Tacómetro
+Combustible
+Nitro
+Tamaño del HUD
+Cambia el tamaño del panel de instrumentos.
+Altura del HUD
+Normal deja un hueco debajo de los indicadores. Baja los pone en la esquina inferior.
+Intermitentes automáticos
+Activa el intermitente antes de cada giro de tu ruta GPS. En los cambios de sentido señala a la izquierda.
+Luces de emergencia al llegar
+Enciende las luces de emergencia en tu destino GPS. Siguen encendidas cuando te bajas y se apagan cuando vuelves a conducir.
+HUD del vehículo
+Muestra la velocidad y los intermitentes al conducir. El diseño cambia según la clase del vehículo.
+Inicio
+Imagen
+Ajustes
+Panel lateral
+Ápice
+Compacta
+Hoja de contactos
+Plano
+Pequeño
+Normal
+Grande
+Normal
+Baja
+PS5
+Xbox
+PC
+Distribución
+Cambia la posición de las pestañas y los controles del menú.
+Tamaño del texto
+Con el texto grande caben menos filas en pantalla.
+Reducir movimiento
+Abre y cierra el menú al instante. Omite las transiciones entre páginas.
+Iconos de botones
+En Auto se muestra el último dispositivo que usaste. Los iconos no cambian los controles.
+Pantalla
+Personaliza el aspecto y las animaciones del menú.
+Restablecer pantalla
+Restablece solo los ajustes de pantalla del menú.
+Ayuda
+Consulta la información de CineCam, los diagnósticos y los informes de sesión.
+Gestionar preajustes
+Abre la biblioteca de este ajuste.
+Modo cineasta
+Desactiva el desenfoque de movimiento y los efectos de lente cuando sea posible.
+Vehículos
+Ajusta cómo sigue la cámara a los distintos vehículos.
+Aparcamiento
+Busca una plaza o sal marcha atrás si el camino está libre.
+Zoom de burnout
+Elige el plano de burnout de cada grupo de vehículos.
+Zoom del dron
+Configura el zoom automático y sus límites para ambos drones.
+Cámara borracha
+Ajusta la intensidad y la velocidad del balanceo de la cámara.
+Grupo de preajustes
+Alterna entre los preajustes incluidos y los tuyos.
+Biblioteca
+Explora los preajustes de cámara o imagen.
+Editar preajuste
+Trabaja en una copia. El preajuste solo cambia cuando guardas.
+Aplicar preajuste
+Usa estos ajustes ahora. El preajuste guardado se conserva.
+Vista previa
+Prueba este preajuste en el juego sin aplicarlo.
+Crear preajuste
+Guarda una copia independiente en Mis preajustes.
+Forzar preajuste
+Usa este preajuste de cámara en todas las clases de vehículos.
+Descartar cambios
+Elimina el borrador y conserva el preajuste guardado.
+Activo
+Modificado
+Sí
+No
+Seleccionar
+Atrás
+Vista previa
+Restablecer
+Aplicar
+Cerrar
+Volver
+Guardar
+Editar
+Crear
+Eliminar
+Renombrar
+Restaurar
+Cancelar
+Confirmar
+Espacio
+Mayús.
+Borrar
+Gestionar
+Incluidos
+Mis preajustes
+%d / 10
+Guardado
+Actual
+¿Descartar los cambios sin guardar?
+¿Reemplazar los ajustes actuales modificados?
+También cambia el valor predeterminado de otros coches.
+El cambio afecta a todas las clases que usan este preajuste.
+Referencias que se borrarán
+El vehículo o el preajuste ha cambiado. Vuelve a intentarlo.
+No disponible aquí
+Preajuste forzado
+Predeterminado del vehículo
+Asignación por clase
+Cámara del juego
+Sube a un vehículo para probar o aplicar una cámara.
+Pestañas
+Comparar
+Acciones
+Ajustar
+Explorar
+Seleccionado
+Preajuste de cámara
+Estilo de imagen
+Campo de visión
+Se aplica a
+Los cambios se guardan para conducir. El preajuste se mantiene intacto.
+Encuadre
+Coloca la cámara y ajusta el objetivo y la velocidad de seguimiento.
+Color y luz
+Ajusta el color y la exposición. Compara con el original en Imagen.
+Estilo de ruta
+Ajusta la cantidad de flechas, el resplandor y el brillo de las flechas y líneas.
+Distancias de giro
+Elige a qué distancia del giro aparecen y desaparecen las flechas.
+Idioma y unidades
+Elige el idioma del menú y las unidades de distancia y velocidad.
+Sección
+Cambia de herramienta sin perder cambios. Guardar incluye todas las secciones.
+Más acciones para el preajuste seleccionado.
+Estelas de derrape
+Deja estelas de color tras las ruedas traseras al derrapar, incluso sin la cámara de derrape.
+Humo de ruedas
+Añade humo a las ruedas que patinan al derrapar o quemar rueda.
+Colores del humo
+Da color al humo de las ruedas izquierdas y derechas. El humo de ruedas debe estar activado.
+Mezcla de color
+Cuánto de tu color lleva el humo. El resto es blanco.
+Humo izquierdo
+Humo de las ruedas del lado izquierdo.
+Humo derecho
+Humo de las ruedas del lado derecho.
+Color predefinido
+Rojo
+Verde
+Azul
+Color hex
+Escribe un color hex, por ejemplo 5AC8FA.
+Restablecer humo
+Blanco en ambos lados y mezcla al 60%.
+Clásico
+Pulso
+Neón
+Brasa
+Bruma
+Denso
+Cámara lenta en choques
+Ralentiza el tiempo en choques fuertes y vuelcos en modo libre. Se aplica a todos los preajustes de cámara.
+Intensidad
+Al 95%, el juego va al 5% de la velocidad normal.
+Tiempo máximo
+Máximo de segundos reales por choque, incluida la vuelta a la velocidad normal.
+Efectos de velocidad
+Ajusta la intensidad de los efectos, el campo de visión y la vibración.
+Estudio de HUD
+Preajuste de HUD
+Elige un HUD y aplícalo a esta clase.
+Guardar como HUD nuevo
+Edita capas, mueve indicadores y asigna un HUD a cada clase.
+Guarda este HUD. Las asignaciones de clase no cambian.
+Explora con izquierda y derecha. Aplicar da este HUD a la clase que conduces.
+Empieza con otro juego completo de indicadores. Tus cambios se mantienen donde encajan.
+Cambia los números y las marcas impresas.
+Elige un indicador o cambia todos a la vez.
+Muestra u oculta este indicador.
+Mueve este indicador o cambia su tamaño. La vista previa sigue cada paso.
+Cada indicador es una pila de capas. Elige la que quieras cambiar.
+Muestra u oculta esta capa.
+Toma esta capa de otro juego.
+Recorre los colores o pulsa Seleccionar para escribir tu código hex.
+Bájala y se verá la capa de abajo.
+Borra este HUD y quita sus asignaciones de clase.
+HUD
+Kit
+Indicador
+Capa
+Kit base
+Juego de escala
+Editar indicador
+Mostrar indicador
+Horizontal
+Vertical
+Tamaño
+Capa
+Mostrar capa
+Pieza
+Color
+Opacidad
+Todos los indicadores
+Velocidad
+RPM
+Combustible
+NOS
+Luces
+Fondo
+Esfera
+Bisel
+Marcas
+Números
+Unidad
+Zona roja
+Aguja
+Buje
+Dígitos
+Luces
+Cubierta
+Manchas
+Desgaste
+Aviación
+Moto analógica
+Moto OLED
+Fórmula carbono
+Marino
+Scooter LCD
+Sedán ABS
+Street tuner
+Nogal clásico
+Forzar HUD
+Activado: el HUD forzado se usa en todos los coches. Barcos, aviones, motos y scooters conservan el HUD de su clase.
+HUD forzado
+Izquierda y Derecha eligen el HUD que se fuerza. Sirven los de fábrica y los tuyos.
+Elige el HUD que se fuerza en todos los coches.
+HUD forzado: %s   ( > )

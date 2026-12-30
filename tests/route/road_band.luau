@@ -75,8 +75,13 @@ for _ = 1, 10 do
 end
 local still = near_h ~= nil and obj(near_h) ~= nil and obj(near_h).visible
 local fade_mid = if still then obj(near_h).alpha else 0
-check(fade_from >= 200 and still and fade_mid < fade_from - 40,
-	string.format("the piece in front fades out instead of popping (alpha %d -> %d, still there %s)", fade_from, fade_mid, tostring(still)))
+check(fade_from >= 250 and (not still or fade_mid >= 250),
+	string.format("the piece in front stays solid until it is gone (alpha %d -> %d, still there %s)", fade_from, fade_mid, tostring(still)))
 world.car.y = saved_y
 tick(5)
 check(#shown("road") >= 18, string.format("and new ones are laid at the far end (%d)", #shown("road")))
+local far_solid = true
+for _, f in shown("road") do
+	far_solid = far_solid and f.o.alpha >= 250
+end
+check(far_solid, "new pieces stay solid at any distance")

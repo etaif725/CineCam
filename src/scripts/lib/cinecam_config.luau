@@ -11,6 +11,7 @@ export type Bind = { kind: string, code: number?, name: string? }
 local VK_RBUTTON = 0x02
 local VK_PRIOR = 0x21
 local VK_NEXT = 0x22
+local VK_END = 0x23
 local VK_HOME = 0x24
 local VK_F2 = 0x71
 local VK_F3 = 0x72
@@ -43,27 +44,28 @@ local SCHEMA = {
 	-- On: CineCam stands down completely in garages, mod shops and car shops.
 	{ key = "garage_off", kind = "bool", default = true },
 	-- On: CineCam also runs in passenger, truck-bed, turret and gunner seats.
-	{ key = "passenger_cam", kind = "bool", default = false },
+	{ key = "passenger_cam", kind = "bool", default = true, was = { false } },
 	-- Override preset: while on, this one preset loads on every vehicle class.
 	{ key = "override_enabled", kind = "bool", default = false },
-	{ key = "override_preset", kind = "text", default = "" },
-	{ key = "cam_distance", kind = "number", default = 7.5, min = 1.2, max = 20.0, was = { 9.0 } },
+	{ key = "override_preset", kind = "text", default = "b:fly_drone_dyn", was = { "" } },
+	{ key = "cam_distance", kind = "number", default = 17 / FT_PER_M, min = 1.2, max = 20.0, was = { 9.0, 4 } },
 	-- Chase shots stay at 30 ft at most, so the camera stays under bridges.
 	-- Chopper chase uses 85 to 115 ft, default 100. Storage accepts that band.
 	-- The floor sits near the bars so a motorcycle look can sit below eye level.
-	{ key = "cam_height", kind = "number", default = 1.9, min = 0.40, max = 115 / 3.28084, was = { 5.5 } },
+	{ key = "cam_height", kind = "number", default = 6 / FT_PER_M, min = 0.40, max = 115 / 3.28084, was = { 5.5 } },
 	-- Side offset, metres. Positive sits the camera to the right of the ride.
 	{ key = "cam_side", kind = "number", default = 0.0, min = -2.0, max = 2.0 },
-	{ key = "cam_pitch", kind = "number", default = -6.0, min = -45.0, max = 18.0, was = { -18.0 } },
-	{ key = "cam_fov", kind = "number", default = 50.0, min = 40.0, max = 90.0, was = { 62.0 } },
+	{ key = "cam_pitch", kind = "number", default = -12.0, min = -45.0, max = 18.0, was = { -18.0, -13.0 } },
+	{ key = "cam_fov", kind = "number", default = 50.0, min = 40.0, max = 90.0, was = { 62.0, 80.0 } },
 	-- Drone shots: auto-zoom stays inside these lens limits. Lower FOV is more zoomed in.
 	{ key = "drone_autozoom", kind = "bool", default = true },
-	{ key = "drone_fov_min", kind = "number", default = 48.0, min = 40.0, max = 90.0 },
-	{ key = "drone_fov_max", kind = "number", default = 82.0, min = 40.0, max = 90.0 },
-	{ key = "cam_smoothing", kind = "number", default = 2.5, min = 1.0, max = 12.0, was = { 4.0 } },
+	{ key = "drone_fov_min", kind = "number", default = 55, min = 40.0, max = 90.0, was = { 48.0 } },
+	{ key = "drone_fov_max", kind = "number", default = 70, min = 40.0, max = 90.0, was = { 82.0 } },
+	{ key = "cam_smoothing", kind = "number", default = 6.0, min = 1.0, max = 12.0, was = { 4 } },
+	{ key = "corner_strength", kind = "number", default = 0.0, min = 0.0, max = 1.0 },
 	{ key = "cam_reverse_flip", kind = "bool", default = true },
 	{ key = "cam_look", kind = "bool", default = true },
-	-- Framing only: distance, height, pitch and FOV. Native look and terrain stay with the game.
+	-- Framing only: distance and FOV. The gameplay camera supplies the rest.
 	{ key = "cam_framing_only", kind = "bool", default = false },
 	-- Controller keeps vanilla chase look. MKB keeps the mouse look while you drive.
 	{ key = "cam_input", kind = "enum", default = "controller", options = { "controller", "mkb" } },
@@ -77,53 +79,83 @@ local SCHEMA = {
 	{ key = "burnout_zoom_far", kind = "enum", default = "far", options = { "close", "mid", "far" } },
 	{ key = "cam_collision", kind = "bool", default = true },
 	-- Debug: on, the collision probes also see foliage. Off, trees and leaves stay out of the shot.
-	{ key = "cam_probe_foliage", kind = "bool", default = false, was = { true } },
+	{ key = "cam_probe_foliage", kind = "bool", default = true, was = { false } },
 	-- Drunk cam (global, not part of camera presets): cars, motorbikes, quads and bicycles only.
 	{ key = "drunk_enabled", kind = "bool", default = true, was = { false } },
 	-- `was`: earlier defaults. A saved value that still equals one of them was never chosen by
 	-- the player, so it moves to the current default.
-	{ key = "drunk_intensity", kind = "number", default = 0.5, min = 0.1, max = 2.0, was = { 1.0 } },
-	{ key = "drunk_speed", kind = "number", default = 0.5, min = 0.3, max = 2.0, was = { 1.0 } },
+	{ key = "drunk_intensity", kind = "number", default = 0.6, min = 0.1, max = 2.0, was = { 1.0, 0.5 } },
+	{ key = "drunk_speed", kind = "number", default = 1, min = 0.3, max = 2.0, was = { 0.5 } },
+	-- Global across camera presets. Strength is the fraction of normal speed removed.
+	{ key = "crash_slowmo", kind = "bool", default = true },
+	{ key = "crash_strength", kind = "number", default = 0.65, min = 0.05, max = 0.95 },
+	{ key = "crash_seconds", kind = "number", default = 1, min = 1, max = 5, integer = true, was = { 4 } },
 	-- Speed, nitro and drift effects. fx_strength and drift_freedom are part of camera presets.
-	{ key = "fx_strength", kind = "number", default = 1.5, min = 0.0, max = 2.0, was = { 0.7 } },
-	{ key = "speed_fov", kind = "number", default = 6.0, min = 0.0, max = 15.0 },
-	{ key = "speed_rumble", kind = "bool", default = true },
+	{ key = "fx_strength", kind = "number", default = 0.0, min = 0.0, max = 2.0, was = { 0.7, 1 } },
+	{ key = "speed_fov", kind = "number", default = 3, min = 0.0, max = 15.0, was = { 6.0 } },
+	{ key = "brake_fov", kind = "bool", default = true, was = { false } },
+	{ key = "speed_rumble", kind = "bool", default = false, was = { true } },
 	{ key = "nos_enabled", kind = "bool", default = true },
 	-- The most degrees nitro ever adds, at the peak of the punch, on any preset.
-	{ key = "nos_fov", kind = "number", default = 3.0, min = 0.0, max = 25.0, was = { 14.0 } },
+	{ key = "nos_fov", kind = "number", default = 2, min = 0.0, max = 25.0, was = { 14.0, 3.0 } },
 	{ key = "nos_kick", kind = "bool", default = true },
 	{ key = "nos_rumble", kind = "bool", default = true },
 	{ key = "nos_streaks", kind = "bool", default = true },
+	{ key = "nos_streak_style", kind = "enum", enabled_by = "nos_streaks", default = "pulse", options = { "classic", "pulse", "neon" }, was = { "classic" } },
 	{ key = "nos_wind", kind = "bool", default = true },
+	{ key = "nos_wind_style", kind = "enum", enabled_by = "nos_wind", default = "pulse", options = { "classic", "pulse", "neon" }, was = { "classic" } },
 	{ key = "nos_tint", kind = "bool", default = true },
 	{ key = "nos_palette", kind = "enum", default = "street", options = { "street", "ice" } },
 	{ key = "drift_enabled", kind = "bool", default = true },
-	{ key = "drift_freedom", kind = "number", default = 0.85, min = 0.0, max = 1.0, was = { 0.5, 0.35 } },
+	{ key = "spin_roof", kind = "bool", default = false },
+	{ key = "drift_trails", kind = "enum", default = "off", options = { "off", "neon", "ember" } },
+	{ key = "tire_smoke", kind = "enum", default = "off", options = { "off", "mist", "dense" }, was = { "dense" } },
+	-- White on both sides is plain smoke. smoke_mix is the player's share, the rest is white.
+	{ key = "smoke_left_color", kind = "color", default = "#3E6AE1", was = { "#FFFFFF" } },
+	{ key = "smoke_right_color", kind = "color", default = "#A4FF3C", was = { "#FFFFFF" } },
+	{ key = "smoke_mix", kind = "number", default = 0, min = 0.0, max = 1.0, was = { 0.6, 0.65 } },
+	{ key = "drift_freedom", kind = "number", default = 0.0, min = 0.0, max = 1.0, was = { 0.5, 0.35, 0.6 } },
 
-	{ key = "arrows_enabled", kind = "bool", default = false, was = { true } },
+	-- Only preferences are saved. Starting a trip always requires a menu action.
+	{ key = "drive_profile", kind = "enum", default = "hurry", options = { "sloth", "chill", "standard", "hurry", "mad_max" }, was = { "sloth" } },
+	{ key = "drive_arrival", kind = "bool", default = true },
+	{ key = "arrows_enabled", kind = "bool", default = true, was = { false } },
 	{ key = "mission_color", kind = "color", default = "#FF69B4" },
 	{ key = "waypoint_color", kind = "color", default = "#5AC8FA" },
 	-- Arrows in the row, two chevrons each. `from`: an older key a save may still hold instead.
-	{ key = "arrow_count", kind = "number", default = 2, min = 1, max = 4, integer = true,
+	{ key = "arrow_count", kind = "number", default = 1, min = 1, max = 4, integer = true,
 		from = { key = "chevron_count", map = function(n: number): number
 			return math.ceil(n / 2)
-		end } },
+		end }, was = { 2 } },
 	-- No longer used (replaced by arrow_count): kept so saved files still load.
 	{ key = "chevron_count", kind = "number", default = 4, min = 2, max = 6, integer = true },
 	-- No longer used (game objects have one size): kept so saved files still load.
 	{ key = "chevron_size", kind = "number", default = 1.0, min = 0.5, max = 2.0 },
-	{ key = "arrow_opacity", kind = "number", default = 0.72, min = 0.2, max = 1.0 },
-	{ key = "show_distance", kind = "number", default = 180, min = 30, max = 500 },
-	{ key = "fade_distance", kind = "number", default = 30, min = 3, max = 120 },
-	{ key = "hide_distance", kind = "number", default = 15, min = 0, max = 60 },
-	{ key = "glow", kind = "number", default = 1.0, min = 0.0, max = 2.0 },
+	{ key = "arrow_opacity", kind = "number", default = 1, min = 0.2, max = 1.0, was = { 0.72 } },
+	{ key = "show_distance", kind = "number", default = 201.168, min = 30, max = 500, was = { 180 } },
+	{ key = "fade_distance", kind = "number", default = 3.048, min = 3, max = 120, was = { 30 } },
+	{ key = "hide_distance", kind = "number", default = 9.144, min = 0, max = 60, was = { 15 } },
+	{ key = "glow", kind = "number", default = 1.5, min = 0.0, max = 2.0, was = { 1.0 } },
 	-- No longer used (the arrows are game objects now, and the game hides them): kept so
 	-- saved files still load.
 	{ key = "occlusion", kind = "bool", default = true },
 	-- The GPS route laid on the road. Below 100% the game draws it dithered.
 	{ key = "road_enabled", kind = "bool", default = true },
-	{ key = "road_opacity", kind = "number", default = 1.0, min = 0.3, max = 1.0, was = { 0.6 } },
-	{ key = "units", kind = "enum", default = "imperial", options = { "imperial", "metric" } },
+	-- Turn signals ahead of GPS turns.
+	{ key = "signals_enabled", kind = "bool", default = true },
+	{ key = "hazards_enabled", kind = "bool", default = true },
+	{ key = "drive_hud_enabled", kind = "bool", default = true, was = { false } },
+	{ key = "drive_hud_size", kind = "enum", default = "normal", options = { "small", "normal", "large" } },
+	{ key = "drive_hud_height", kind = "enum", default = "low", options = { "regular", "low" }, was = { "regular" } },
+	-- While on, every car uses this HUD. Boats, planes, bikes and scooters keep their class HUD.
+	{ key = "hud_override_enabled", kind = "bool", default = false },
+	{ key = "hud_override_preset", kind = "text", default = "b:Sedan-ABS", was = { "" } },
+	-- Speed is the primary instrument and follows the master switch.
+	{ key = "hud_rpm", kind = "bool", default = true },
+	{ key = "hud_fuel", kind = "bool", default = true },
+	{ key = "hud_nos", kind = "bool", default = true },
+	{ key = "road_opacity", kind = "number", default = 0.75, min = 0.3, max = 1.0, was = { 0.6, 1.0 } },
+	{ key = "units", kind = "enum", default = "auto", options = { "auto", "metric", "imperial" } },
 
 	{ key = "combat_handoff", kind = "bool", default = true },
 	{ key = "combat_hide_arrows", kind = "bool", default = true },
@@ -138,17 +170,39 @@ local SCHEMA = {
 		was = { { kind = "key", code = VK_NEXT } } },
 	-- Turns the override preset on and off. Keyboard Home only.
 	{ key = "override_key", kind = "bind", default = { kind = "key", code = VK_HOME } },
+	-- Turns picture controls on and off. Keyboard End only.
+	{ key = "picture_key", kind = "bind", default = { kind = "key", code = VK_END } },
 
 	-- Saved settings: whether the saved snapshot is loaded every time CineCam starts.
 	{ key = "profile_autoload", kind = "bool", default = true },
-	-- Overlay look. Christmas is the 2.0 default. New Year 2027 and CineCam are the other themes.
-	{ key = "ui_theme", kind = "enum", default = "xmas", options = { "xmas", "newyear", "cinecam" } },
+	-- Studio preferences are independent. An explicit Christmas choice survives upgrades.
+	-- Apex and Contact Sheet stay in Studio as backup layouts. Production cycles the three below.
+	{ key = "ui_layout", kind = "enum", default = "sidepanel", options = { "sidepanel", "compact", "blueprint" } },
+	{ key = "ui_theme", kind = "enum", default = "newyear", options = { "cinecam", "xmas", "newyear" }, was = { "cinecam" } },
+	{ key = "ui_text_size", kind = "enum", default = "small", options = { "small", "normal", "large" }, was = { "normal" } },
+	{ key = "ui_reduce_motion", kind = "bool", default = false },
+	-- Theme picture under the light menu panel. Off restores the plain white area.
+	{ key = "ui_welcome", kind = "bool", default = true },
+	{ key = "ui_button_style", kind = "enum", default = "auto", options = { "auto", "ps5", "xbox", "pc" } },
 	-- F2 and VISE Menu language. Default English. Not part of a camera preset snapshot.
-	{ key = "ui_lang", kind = "enum", default = "en", options = { "en", "es", "ru", "uk", "fr", "de", "pt" } },
+	{ key = "ui_lang", kind = "enum", default = "en", options = { "en", "es", "ru", "uk", "fr", "de", "pt", "he", "ar", "fa", "ur", "ja", "ko", "zh" } },
+
+	-- Picture controls. Off keeps the game's own color. 6500 K and the 100% sliders hold nothing.
+	{ key = "picture_enabled", kind = "bool", default = false, was = { true } },
+	{ key = "picture_temp", kind = "number", default = 6500, min = 2700, max = 10000, integer = true, was = { 5500 } },
+	{ key = "picture_sat", kind = "number", default = 1.0, min = 0.0, max = 3.0, was = { 1.25 } },
+	{ key = "picture_exposure", kind = "number", default = 0.0, min = -3.5, max = 3.0, was = { -0.3 } },
+	{ key = "picture_contrast", kind = "number", default = 1.0, min = 0.2, max = 2.5, was = { 1.1 } },
+	{ key = "picture_tint", kind = "number", default = 0, min = -1, max = 1 },
+	{ key = "picture_shadows", kind = "number", default = 0, min = -1, max = 1 },
+	{ key = "picture_highlights", kind = "number", default = 0, min = -1, max = 1 },
+	{ key = "picture_hdr", kind = "number", default = 0, min = 0, max = 1 },
+	{ key = "picture_filmmaker", kind = "bool", default = false },
+	{ key = "picture_compare", kind = "bool", default = false },
 }
 
 -- Settings that are about the saved snapshot itself, so they are never part of it.
-local NOT_IN_SNAPSHOT = { profile_autoload = true, ui_lang = true }
+local NOT_IN_SNAPSHOT = { profile_autoload = true, ui_lang = true, picture_compare = true }
 
 local by_key = {}
 for _, entry in SCHEMA do
@@ -245,6 +299,15 @@ local function sanitize(entry, v: any, storage: boolean?): any
 	elseif kind == "number" then
 		local n = tonumber(v)
 		if n ~= nil and n - n == 0 then
+			-- Older picture saves stored temperature as a -1..1 tint. Map that
+			-- onto lamp Kelvin before the new range clamps it.
+			if entry.key == "picture_temp" and n >= -1 and n <= 1 then
+				if n >= 0 then
+					n = 6500 - n * (6500 - 2700)
+				else
+					n = 6500 + (-n) * (10000 - 6500)
+				end
+			end
 			local lo, hi = entry.min, entry.max
 			if entry.key == "cam_height" then
 				lo, hi = height_limits(storage ~= true)
@@ -260,6 +323,10 @@ local function sanitize(entry, v: any, storage: boolean?): any
 		if entry.key == "ui_theme" and v == "vicecam" then
 			return "cinecam"
 		end
+		-- Apex and Contact Sheet stay in the tree for later updates.
+		if entry.key == "ui_layout" and (v == "apex" or v == "contact_sheet") then
+			return "sidepanel"
+		end
 		if type(v) == "string" and table.find(entry.options, v) ~= nil then
 			return v
 		end
@@ -270,7 +337,7 @@ local function sanitize(entry, v: any, storage: boolean?): any
 		end
 	elseif kind == "bind" then
 		if valid_bind(v) then
-			if entry.key == "override_key" and v.kind ~= "key" then
+			if (entry.key == "override_key" or entry.key == "picture_key") and v.kind ~= "key" then
 				return nil
 			end
 			return copy_bind(v)
@@ -290,25 +357,50 @@ local function default_of(entry): any
 	return entry.default
 end
 
--- A saved value, moved to the current default when it is an earlier default.
-local function from_save(entry, v: any): any
+local function same(a, b)
+	if type(a) == "table" and type(b) == "table" then
+		return a.kind == b.kind and a.code == b.code and a.name == b.name
+	end
+	if type(a) == "number" and type(b) == "number" then return math.abs(a-b) < 1e-4 end
+	return a == b
+end
+
+local function earlier_default(entry, value)
+	if value == nil or not entry.was then return false end
+	for _, old in entry.was do
+		if same(value, old) then return true end
+	end
+	return false
+end
+
+-- Migrate untouched legacy defaults, but respect explicit Studio choices that
+-- happen to equal one (including Hotkey, arrows On and 62 degrees).
+local function from_save(entry, v: any, explicit: any): any
 	local clean = sanitize(entry, v, true)
-	if clean ~= nil and entry.was ~= nil then
-		for _, old in entry.was do
-			if type(clean) == "number" and type(old) == "number" then
-				if math.abs(clean - old) < 1e-4 then
-					return default_of(entry)
-				end
-			elseif entry.kind == "bind" and type(old) == "table" then
-				if clean.kind == old.kind and clean.code == old.code and clean.name == old.name then
-					return default_of(entry)
-				end
-			elseif clean == old then
-				return default_of(entry)
-			end
+	if earlier_default(entry, clean) and not same(clean, explicit) then return default_of(entry) end
+	return clean
+end
+
+local function choices()
+	local ok, data = pcall(vise.storage.get, "studio_choices")
+	if not ok then return nil end
+	return if type(data) == "table" then data else {}
+end
+
+function Config.stage_choices(writes)
+	local saved, updated
+	for key, value in writes do
+		local entry = by_key[key]
+		if not entry or not earlier_default(entry, value) then continue end
+		saved = saved or choices()
+		if not saved then return false end
+		if not same(saved[key], value) then
+			updated = updated or table.clone(saved)
+			updated[key] = value
 		end
 	end
-	return clean
+	if updated then writes.studio_choices = updated end
+	return true
 end
 
 -- The value carried over from the older key a setting replaced (entry.from), or nil.
@@ -377,6 +469,24 @@ function Config.get(key: string): any
 	return values[key]
 end
 
+-- A switch and its style share one selector. Keep the old saved keys so
+-- existing profiles and camera drafts retain both the switch and last style.
+function Config.enum_value(key, read)
+	local switch = by_key[key].enabled_by
+	return if switch and not read(switch) then "off" else read(key)
+end
+
+function Config.cycle_enum(key, dir, read, write)
+	local entry = by_key[key]
+	local options, switch = entry.options, entry.enabled_by
+	local index = table.find(options, Config.enum_value(key, read)) or 0
+	-- A linked switch adds Off at index zero. Ordinary enums start at one.
+	local first = if switch then 0 else 1
+	local nextIndex = (index - first + dir) % (#options + 1 - first) + first
+	if switch then write(switch, nextIndex ~= 0) end
+	if nextIndex ~= 0 then write(key, options[nextIndex]) end
+end
+
 local function mark_dirty(key: string)
 	if not dirty[key] then
 		dirty[key] = true
@@ -419,7 +529,7 @@ function Config.set(key: string, v: any): boolean
 		return false
 	end
 	values[key] = clean
-	mark_dirty(key)
+	if key ~= "picture_compare" then mark_dirty(key) end
 	if key == "cam_input" then
 		sync_input_mode(true)
 	elseif key == "cam_autocenter" then
@@ -432,11 +542,12 @@ end
 Config.values = values
 
 function Config.load()
+	local explicit = choices() or {}
 	for _, entry in SCHEMA do
 		local stored = nil
 		local ok, v = pcall(vise.storage.get, entry.key)
 		if ok then
-			stored = from_save(entry, v)
+			stored = from_save(entry, v, explicit[entry.key])
 		end
 		if stored == nil then
 			stored = from_older(entry, function(key)
@@ -444,7 +555,7 @@ function Config.load()
 				return if got then old else nil
 			end)
 		end
-		values[entry.key] = if stored ~= nil then stored else default_of(entry)
+		values[entry.key] = if stored ~= nil and entry.key ~= "picture_compare" then stored else default_of(entry)
 	end
 	-- An older save that forced one burnout shot keeps that shot on every family.
 	local ok_zoom, old_zoom = pcall(vise.storage.get, "burnout_zoom")
@@ -493,35 +604,45 @@ function Config.snapshot(): { [string]: any }
 	return out
 end
 
--- Applies a snapshot. Unknown keys and bad values are skipped, missing ones keep their value.
--- Returns how many settings were applied.
-function Config.apply_snapshot(snap: any): number
+-- Resolve before publishing either library. Older profiles can omit fields.
+function Config.resolve_snapshot(snap: any, studio: boolean?)
+	local result = {}
 	if type(snap) ~= "table" then
-		return 0
+		return result
 	end
-	local n = 0
 	for _, entry in SCHEMA do
 		if not NOT_IN_SNAPSHOT[entry.key] then
 			local clean = nil
 			if snap[entry.key] ~= nil then
-				clean = from_save(entry, snap[entry.key])
+				clean = if studio then sanitize(entry, snap[entry.key], true) else from_save(entry, snap[entry.key], nil)
 			else
 				clean = from_older(entry, function(key)
 					return snap[key]
 				end)
 			end
 			if clean ~= nil then
-				Config.set(entry.key, clean)
-				n += 1
+				result[entry.key] = clean
 			end
 		end
 	end
 	local old_zoom = snap.burnout_zoom
 	if (old_zoom == "close" or old_zoom == "mid" or old_zoom == "far")
 		and snap.burnout_zoom_close == nil and snap.burnout_zoom_mid == nil and snap.burnout_zoom_far == nil then
-		Config.set("burnout_zoom_close", old_zoom)
-		Config.set("burnout_zoom_mid", old_zoom)
-		Config.set("burnout_zoom_far", old_zoom)
+		result.burnout_zoom_close = old_zoom
+		result.burnout_zoom_mid = old_zoom
+		result.burnout_zoom_far = old_zoom
+	end
+	return result
+end
+
+function Config.apply_snapshot(snap: any, studio: boolean?): number
+	local result = Config.resolve_snapshot(snap, studio)
+	local n = 0
+	for _, entry in SCHEMA do
+		if result[entry.key] ~= nil then
+			Config.set(entry.key, result[entry.key])
+			n += 1
+		end
 	end
 	sync_input_mode(false)
 	return n
@@ -537,11 +658,21 @@ function Config.flush(dt: number, force: boolean?)
 	if not force and quiet < SAVE_DELAY then
 		return
 	end
-	for key in dirty do
-		pcall(vise.storage.set, key, values[key])
+	quiet = 0
+	local pending = {}
+	for key in dirty do pending[key] = values[key] end
+	if not Config.stage_choices(pending) then return end
+	if pending.studio_choices then
+		local ok, result = pcall(vise.storage.set, "studio_choices", pending.studio_choices)
+		if not ok or result == false then return end
 	end
-	table.clear(dirty)
-	dirty_count = 0
+	for key in dirty do
+		local ok, result = pcall(vise.storage.set, key, values[key])
+		if ok and result ~= false then
+			dirty[key] = nil
+			dirty_count -= 1
+		end
+	end
 end
 
 -- Number formatting and stepping (shared by the overlay menu and the VISE Menu pages) ------
@@ -560,6 +691,7 @@ local STEPS = {
 	drone_fov_min = { step = 1, fmt = "%.0f deg" },
 	drone_fov_max = { step = 1, fmt = "%.0f deg" },
 	cam_smoothing = { step = 0.5, fmt = "%.1f" },
+	corner_strength = { step = 0.05, percent = true, zero_off = true },
 	arrow_count = { step = 1, fmt = "%d" },
 	chevron_count = { step = 1, fmt = "%d" },
 	chevron_size = { step = 0.05, fmt = "%.2fx" },
@@ -570,14 +702,35 @@ local STEPS = {
 	return_delay = { step = 0.1, fmt = "%.1f s" },
 	drunk_intensity = { step = 0.1, fmt = "%.1fx" },
 	drunk_speed = { step = 0.1, fmt = "%.1fx" },
+	crash_strength = { step = 0.05, percent = true },
+	crash_seconds = { step = 1, fmt = "%d s" },
 	fx_strength = { step = 0.1, fmt = "%.1fx" },
 	speed_fov = { step = 1, fmt = "+%.0f deg", zero_off = true },
 	nos_fov = { step = 1, fmt = "+%.0f deg", zero_off = true },
 	drift_freedom = { step = 0.05, percent = true },
+	smoke_mix = { step = 0.05, percent = true },
+	picture_temp = { step = 100, kelvin = true },
+	picture_sat = { step = 0.05, percent = true },
+	picture_exposure = { step = 0.1, fmt = "%+.1f EV" },
+	picture_contrast = { step = 0.05, percent = true },
+	picture_tint = { step = 0.05, percent = true },
+	picture_shadows = { step = 0.05, percent = true },
+	picture_highlights = { step = 0.05, percent = true },
+	picture_hdr = { step = 0.05, percent = true },
 }
 
-local function imperial(): boolean
-	return values.units ~= "metric"
+-- Persist the choice, not its result. Changing language must never rewrite
+-- camera settings or turn an automatic choice into a manual override.
+function Config.measurement_system(): string
+	if values.units == "metric" or values.units == "imperial" then return values.units end
+	return if (values.ui_lang or "en") == "en" then "imperial" else "metric"
+end
+
+function Config.format_speed(mps: number): string
+	if Config.measurement_system() == "imperial" then
+		return string.format("%.0f mph", mps * 3600 / 1609.344)
+	end
+	return string.format("%.0f km/h", mps * 3.6)
 end
 
 -- Up to two decimals, without trailing zeros: 3, 3.5, 3.25.
@@ -592,13 +745,19 @@ local function fine_number(v: number): string
 end
 
 function Config.format_distance(m: number, fmt_m: string?, fine: boolean?): string
+	local imperial = Config.measurement_system() == "imperial"
+	if imperial and math.abs(m) >= 1609.344 then
+		return fine_number(m / 1609.344) .. " mi"
+	elseif not imperial and math.abs(m) >= 1000 then
+		return fine_number(m / 1000) .. " km"
+	end
 	if fine then
-		if imperial() then
+		if imperial then
 			return fine_number(m * FT_PER_M) .. " ft"
 		end
 		return fine_number(m) .. " m"
 	end
-	if imperial() then
+	if imperial then
 		return string.format("%d ft", math.floor(m * FT_PER_M + 0.5))
 	end
 	if fmt_m ~= nil then
@@ -608,8 +767,8 @@ function Config.format_distance(m: number, fmt_m: string?, fine: boolean?): stri
 end
 
 -- Display text for a number setting.
-function Config.format(key: string): string
-	local v = values[key]
+function Config.format(key: string, override: number?): string
+	local v = if override ~= nil then override else values[key]
 	local step = STEPS[key]
 	if type(v) ~= "number" or step == nil then
 		return tostring(v)
@@ -630,34 +789,52 @@ function Config.format(key: string): string
 		end
 		return Config.format_distance(v, step.fmt_m, step.fine)
 	end
+	if step.zero_off and v <= 0 then
+		return require("cinecam_i18n").t("value.off")
+	end
 	if step.percent then
 		return string.format("%d%%", math.floor(v * 100 + 0.5))
 	end
-	if step.zero_off and v <= 0 then
-		return require("cinecam_i18n").t("value.off")
+	if step.kelvin then
+		local k = math.floor(v + 0.5)
+		local I18n = require("cinecam_i18n")
+		if k <= 3500 then
+			return I18n.t("value.kelvin_warm", k)
+		end
+		if k == 6500 then
+			return I18n.t("value.kelvin_natural", k)
+		end
+		if k >= 8000 then
+			return I18n.t("value.kelvin_cold", k)
+		end
+		return I18n.t("value.kelvin", k)
 	end
 	return string.format(step.fmt, v :: number)
 end
 
 -- Moves a number setting one step up (dir = 1) or down (dir = -1), snapped to the step grid
 -- of the units it is shown in.
-function Config.step(key: string, dir: number): boolean
-	local v = values[key]
+function Config.stepped(key: string, v: number, dir: number): number?
 	local step = STEPS[key]
 	if type(v) ~= "number" or step == nil then
-		return false
+		return nil
 	end
 	if step.distance then
-		if imperial() then
+		if Config.measurement_system() == "imperial" then
 			local ft = v * FT_PER_M
 			ft = math.floor(ft / step.imperial + 0.5) * step.imperial + dir * step.imperial
-			return Config.set(key, ft / FT_PER_M)
+			return ft / FT_PER_M
 		end
 		v = math.floor(v / step.metric + 0.5) * step.metric + dir * step.metric
-		return Config.set(key, v)
+		return v
 	end
 	v = math.floor(v / step.step + 0.5) * step.step + dir * step.step
-	return Config.set(key, v)
+	return v
+end
+
+function Config.step(key: string, dir: number): boolean
+	local v = Config.stepped(key, values[key], dir)
+	return v ~= nil and Config.set(key, v)
 end
 
 -- Key bindings ------------------------------------------------------------------------------

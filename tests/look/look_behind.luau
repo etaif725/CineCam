@@ -1,7 +1,8 @@
 -- Look behind
 start_driving()
+world.hold_chase = true -- measures the steady shot between cutaways
 
-for _, key in { "b:coil_v15", "b:street_chase", "b:rider_close", "b:rider_far", "b:scooter", "b:cinematic", "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase", "b:low_tight" } do
+for _, key in { "b:coil_v15", "b:street_chase", "b:rider_close", "b:rider_far", "b:scooter", "b:cinematic", "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase" } do
 	Presets.apply(key)
 	tick(80)
 	local base = world.cam.yaw
@@ -16,7 +17,7 @@ local function shot_vals()
 	local dx, dy = world.cam.x - world.car.x, world.cam.y - world.car.y
 	return math.sqrt(dx * dx + dy * dy), world.cam.z - world.car.z, world.cam.pitch, world.cam.fov
 end
-for _, key in { "b:cinematic", "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase", "b:low_tight" } do
+for _, key in { "b:cinematic", "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase" } do
 	Presets.apply(key)
 	tick(90)
 	local d0, h0, p0, f0 = shot_vals()
@@ -31,6 +32,8 @@ for _, key in { "b:cinematic", "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chas
 	tick(1)
 end
 Presets.apply("b:cinematic")
+-- The previous shot can still be turning back. Wait until Cinematic chase is behind the car.
+tick(90)
 for _ = 1, 40 do
 	world.car.y += 14 / 60
 	tick()

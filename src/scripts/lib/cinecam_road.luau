@@ -23,8 +23,7 @@ local SEARCH_BACK, SEARCH_AHEAD = 10.0, 20.0 -- route stretch searched around th
 local LIFT = 0.03 -- metres between the road and a piece's underside
 local WATER_LIFT = 0.08 -- metres between calm water and a piece's underside
 local RELAYOUT_MOVE = 1.0 -- metres the car moves before the band is laid out again
-local FADE_RATE = 6.0
-local FADE_GONE = 0.04 -- still easing out: keep the piece, the last few percent are invisible
+local FADE_GONE = 0.04 -- a piece below this is treated as gone
 
 local pieces: { any } = {}
 local last_version = -1
@@ -74,7 +73,7 @@ local function new_piece(s: number)
 		tx = tx, ty = ty, tz = tz,
 		nx = nx, ny = ny, nz = nz,
 		s = s,
-		fade = 0.0,
+		fade = 1.0,
 		h = nil :: string?,
 		posed = nil :: string?,
 	}
@@ -90,8 +89,8 @@ local function layout(s0: number, cfg, lead: number)
 	local kept = {}
 	for _, p in pieces do
 		local s, off = Route.project(p.x, p.y, p.ground, s0 - SEARCH_BACK, last + SEARCH_AHEAD)
-		-- A piece the car has reached stays until it fades out. Dropping it here is what made
-		-- the near end vanish in one frame, and at speed the band is laid out every frame.
+		-- A piece the car has reached stays until the next pass drops it.
+		-- Dropping it here is what made the near end vanish in one frame.
 		local easing_out = p.fade > FADE_GONE and s < first and s >= s0 - 40
 		if off <= KEEP_OFF and s <= last + STEP * 0.5 and (s >= first - 0.05 or easing_out) then
 			p.s = s
@@ -105,12 +104,12 @@ local function layout(s0: number, cfg, lead: number)
 	end)
 
 	local out = {}
-	-- Anchor the last chevron one metre before the GPS endpoint. A fading piece behind
+	-- Anchor the last chevron one metre before the GPS endpoint. A piece behind
 	-- the lead must not consume the only remaining slot.
 	local final = first <= last and last - first < STEP
 	local cursor = if final then last else first
 	local i = 1
-	-- Even with no space for a new piece, keep the last ones until their fade finishes.
+	-- Even with no space for a new piece, keep the last ones until the car passes them.
 	while (cursor <= last or (kept[i] and kept[i].s < first)) and #out < MAX_PIECES do
 		local k = kept[i]
 		if k ~= nil and k.s < cursor + STEP * 0.5 then
@@ -119,7 +118,7 @@ local function layout(s0: number, cfg, lead: number)
 				table.insert(out, k)
 				cursor = k.s + STEP
 			elseif k.fade > FADE_GONE and k.s < first then
-				table.insert(out, k) -- fading out in front of the car
+				table.insert(out, k) -- still in front of the car
 			else
 				release(k) -- too close behind the piece before it
 			end
@@ -146,7 +145,7 @@ function Road.reset()
 end
 
 -- ctx: in_vehicle, px, py, pz, clock. route: Route.current(). combat_factor: 0..1.
-function Road.build(dt: number, ctx, cfg, route, combat_factor: number)
+function Road.build(_dt: number, ctx, cfg, route, combat_factor: number)
 	if not ctx.in_vehicle or not cfg.road_enabled or route.source == nil or Route.length() < STEP then
 		if #pieces > 0 then
 			Road.reset()
@@ -176,17 +175,16 @@ function Road.build(dt: number, ctx, cfg, route, combat_factor: number)
 		local color = route.color
 		Props.set_highlight(color[1], color[2], color[3])
 	end
-	local kf = 1 - math.exp(-FADE_RATE * dt)
 	local flen = math.max(1e-3, math.sqrt(ctx.fx * ctx.fx + ctx.fy * ctx.fy))
 	local hx, hy = ctx.fx / flen, ctx.fy / flen
 	for _, p in pieces do
-		-- Solid or gone: the game dithers a see-through object, so partial alpha is only
-		-- passed through while a piece fades in or out.
+		-- Solid or gone. Distance never thins a GPS arrow: it is full colour from
+		-- the moment it appears until the car reaches it.
 		local ahead = (p.x - ctx.px) * hx + (p.y - ctx.py) * hy
 		-- Measure the lead along the route. A diagonal GPS segment can put the
 		-- first piece just below eight metres on the vehicle's forward axis.
 		local target = if ahead > 0 and p.s - route.s >= lead - 0.05 then alpha else 0
-		p.fade += (target - p.fade) * kf
+		p.fade = if target > FADE_GONE then 1 else 0
 		if p.fade > FADE_GONE then
 			local h = Props.acquire(OWNER, p.h)
 			if h ~= p.h then
@@ -198,7 +196,7 @@ function Road.build(dt: number, ctx, cfg, route, combat_factor: number)
 					Props.pose(h, p.x, p.y, p.z, p.tx, p.ty, p.tz, p.nx, p.ny, p.nz)
 					p.posed = h
 				end
-				Props.show(h, p.fade)
+				Props.show(h, cfg.road_opacity)
 			end
 		elseif p.h ~= nil then
 			release(p)

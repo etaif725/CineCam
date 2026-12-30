@@ -50,7 +50,6 @@ local builtin_keys = {
 	"b:fly_drone",
 	"b:fly_drone_dyn",
 	"b:chopper_chase",
-	"b:low_tight",
 }
 Config_.set("drunk_enabled", false)
 Scenarios_.clear_pin()
@@ -173,7 +172,8 @@ tick(40)
 
 Presets_.apply("b:cinematic")
 tick(30)
-check(string.find(require("cinecam_camera").status(), "m back", 1, true) ~= nil, "Debug camera status reports the adapted chase distance: " .. require("cinecam_camera").status())
+local unit = if Config_.measurement_system() == "imperial" then " ft" else " m"
+check(string.find(require("cinecam_camera").status(), unit .. " back", 1, true) ~= nil, "Debug camera status reports the adapted chase distance: " .. require("cinecam_camera").status())
 
 local catalog_pose_miss = 0
 for i, name in Vehicles_.names() do

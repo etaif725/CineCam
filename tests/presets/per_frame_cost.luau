@@ -11,8 +11,9 @@ do
 	world.speed = 18
 	local per_tick = {}
 	local counts_hd = 0
-	for _, key in { "b:cinematic", "b:street_chase", "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase" } do
-		Presets.apply(key)
+	for _, key in { "home", "b:cinematic", "b:street_chase", "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase" } do
+		world.hold_chase = key == "home"
+		Presets.apply(if key == "home" then "b:cinematic" else key)
 		for _ = 1, 120 do
 			world.car.y += 18 / 60
 			tick()
@@ -48,8 +49,11 @@ do
 		end
 		print(string.format("COST %s: %.1f natives/tick, %.1f probes/tick, %.1f streaming/LOD/tick | %s", Presets.label(), total / N, per_tick[key].probes, per_tick[key].streaming, table.concat(top, ", ")))
 	end
-	local chase = per_tick["b:cinematic"]
+	local chase = per_tick.home
 	local chopper = per_tick["b:chopper_chase"]
+	local movie = per_tick["b:cinematic"]
+	check(movie.probes <= chase.probes + 3.1 and movie.total <= chase.total + 15 and movie.streaming == 0,
+		"Cinematic chase cutaways add at most three sightlines to the shared chase sensor")
 	check(chase.streaming == 0 and per_tick["b:street_chase"].streaming == 0,
 		string.format("close shots leave streaming to the game (%.1f and %.1f streaming/LOD calls per frame)", chase.streaming, per_tick["b:street_chase"].streaming))
 	for _, key in { "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase" } do

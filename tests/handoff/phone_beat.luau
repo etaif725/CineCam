@@ -77,7 +77,7 @@ local function chop(turn: number, frames: number, beat: boolean): (number, numbe
 	return worst, worst_yaw
 end
 
-for _, key in { "b:street_chase", "b:rider_close", "b:cinematic", "b:low_tight" } do
+for _, key in { "b:street_chase", "b:rider_close", "b:cinematic" } do
 	for _, turn in { 0, 30 } do
 		Presets.apply(key)
 		world.gp_yaw = car_yaw_deg()

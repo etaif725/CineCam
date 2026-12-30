@@ -1,5 +1,5 @@
 --!nonstrict
--- Camera presets: built-in looks (Cinematic chase is the default) and up to MAX_USER saved custom
+-- Camera presets: built-in looks (Vanilla close is the default) and up to MAX_USER saved custom
 -- presets. A player pick is remembered for the current vehicle class. Built-ins can be saved
 -- in place. Classes without a remembered pick keep the old defaults: cars the global preset,
 -- motorboats, speedboats and jet skis Rider close, motorcycles and bicycles Rider far,
@@ -14,6 +14,7 @@
 
 local Config = require("cinecam_config")
 local I18n = require("cinecam_i18n")
+local Vanilla = require("cinecam_vanilla")
 
 local Presets = {}
 
@@ -27,6 +28,7 @@ Presets.LOOK_KEYS = {
 	"cam_pitch",
 	"cam_fov",
 	"cam_smoothing",
+	"corner_strength",
 	"cam_reverse_flip",
 	"cam_look",
 	"fx_strength",
@@ -40,6 +42,7 @@ Presets.KEYS = {
 	"cam_pitch",
 	"cam_fov",
 	"cam_smoothing",
+	"corner_strength",
 	"cam_reverse_flip",
 	"cam_look",
 	"cam_collision",
@@ -58,10 +61,15 @@ Presets.KEYS = {
 	"nos_kick",
 	"nos_rumble",
 	"nos_streaks",
+	"nos_streak_style",
 	"nos_wind",
+	"nos_wind_style",
 	"nos_tint",
 	"nos_palette",
 	"drift_enabled",
+	"spin_roof",
+	"drift_trails",
+	"tire_smoke",
 	"drift_freedom",
 	"combat_handoff",
 	"combat_hide_arrows",
@@ -72,7 +80,10 @@ Presets.KEYS = {
 
 local MAX_USER = 10
 local MAX_NAME = 32
-local DEFAULT_KEY = "b:cinematic"
+local DEFAULT_KEY = "b:vanilla_close"
+-- Movie edit became Cinematic chase. Old picks and saved tweaks follow it. Keys with no
+-- successor, such as Low and tight, fall back to the global preset.
+local RENAMED = { ["b:movie_edit"] = "b:cinematic" }
 local FT_PER_M = 3.28084
 
 -- fx: how strong the speed and nitro effects are. drift: how much of a slide the camera lets
@@ -86,11 +97,22 @@ local function look(distance: number, height: number, pitch: number, fov: number
 		cam_pitch = pitch,
 		cam_fov = fov,
 		cam_smoothing = smoothing,
+		corner_strength = 0.65, -- Non-vanilla looks retain their corner follow.
 		cam_reverse_flip = true,
 		cam_look = true,
 		fx_strength = fx,
 		drift_freedom = drift,
 	}
+end
+
+local function cinematic_home()
+	return look(7.5, 1.9, -6, 50, 2.5, 1.5, 0.85)
+end
+
+local function stock(distance, height, pitch, fov, side: number?)
+	local values = look(distance, height, pitch, fov, 6, 0, 0, side)
+	values.corner_strength = 0
+	return values
 end
 
 local BUILTIN = {
@@ -103,13 +125,16 @@ local BUILTIN = {
 	{ key = "b:rider_far", name = "Rider far", values = look(18 / FT_PER_M, 4.5 / FT_PER_M, 0, 55, 8.0, 1.0, 0.3) },
 	-- Electric scooters: eye-level at the helmet, close enough to keep most of the deck in frame.
 	{ key = "b:scooter", name = "Scooter", values = look(7 / FT_PER_M, 5 / FT_PER_M, -4, 62, 7.0, 1.0, 0.3) },
-	-- Low camera car.
-	{ key = "b:cinematic", name = "Cinematic chase", values = look(7.5, 1.9, -6, 50, 2.5, 1.5, 0.85) },
+	-- Low camera car. It cuts away on clear stretches and returns to chase.
+	{ key = "b:cinematic", name = "Cinematic chase", values = cinematic_home() },
 	-- Flight views keep rest-pose slider seeds. The solver owns live height, stand-off and look-at.
 	{ key = "b:fly_drone", name = "Flying drone", values = look(6.5, 2.5, -12, 64, 3.5, 0.45, 0.35) },
 	{ key = "b:fly_drone_dyn", name = "Dynamic drone", values = look(6.5, 2.5, -12, 64, 3.5, 0.45, 0.35) },
 	{ key = "b:chopper_chase", name = "Chopper chase", values = look(16.0, 100 / FT_PER_M, -38, 62, 2.2, 0.4, 0.3) },
-	{ key = "b:low_tight", name = "Low and tight", values = look(4.5, 1.5, -4, 75, 8.0, 1.0, 0.6) },
+	-- Provisional geometry until the player samples all three game views.
+	{ key = "b:vanilla_close", name = "Vanilla close", values = stock(17 / FT_PER_M, 6 / FT_PER_M, -12, 50) },
+	{ key = "b:vanilla_normal", name = "Vanilla normal", values = stock(19 / FT_PER_M, 7.5 / FT_PER_M, -10, 58) },
+	{ key = "b:vanilla_far", name = "Vanilla far", values = stock(22 / FT_PER_M, 8.5 / FT_PER_M, -13, 64) },
 }
 
 local user: { any } = {} -- { id, name, values }
@@ -118,9 +143,16 @@ local saved: string? = nil -- the persisted global fallback, kept while a ride b
 local ride_on = false
 local ride_auto = false
 local borrowed: string? = nil
+local DEFAULT_CLASSES = {
+	["vehicle.large"] = "b:chopper_chase",
+	["vehicle.motorcycle"] = "b:street_chase",
+	["vehicle.muscle"] = "b:street_chase",
+	["vehicle.offroad"] = "b:street_chase",
+	["vehicle.sports"] = "b:vanilla_close",
+}
 local class_map: { [string]: string } = {}
 local builtin_overrides: { [string]: any } = {}
-local applying_auto = false
+local stock_values = {}
 local class_sync_pending = true
 local live_class: () -> string?
 local class_now: string? = nil
@@ -148,15 +180,6 @@ local function builtin_name(p): string
 	local id = string.sub(p.key, 3)
 	local text = I18n.t("preset." .. id)
 	return if text ~= "preset." .. id then text else p.name
-end
-
-local function name_taken(name: string, except_id: number?): boolean
-	for _, p in user do
-		if p.name == name and p.id ~= except_id then
-			return true
-		end
-	end
-	return false
 end
 
 function Presets.max_name(): number
@@ -211,7 +234,7 @@ local function persist()
 		table.insert(list, { id = p.id, name = p.name, values = p.values })
 	end
 	pcall(vise.storage.set, "camera_presets", list)
-	pcall(vise.storage.set, "camera_preset", if ride_on then saved else active)
+	pcall(vise.storage.set, "camera_preset", saved)
 	pcall(vise.storage.set, "camera_class_presets", class_map)
 	pcall(vise.storage.set, "camera_builtin_overrides", builtin_overrides)
 end
@@ -221,7 +244,7 @@ function Presets.list()
 	local out = {}
 	for _, p in BUILTIN do
 		local over = builtin_overrides[p.key]
-		local values = if type(over) == "table" and type(over.values) == "table" then over.values else p.values
+		local values = if type(over) == "table" and type(over.values) == "table" then over.values else stock_values[p.key] or p.values
 		table.insert(out, { key = p.key, name = builtin_name(p), builtin = true, values = values })
 	end
 	for _, p in user do
@@ -241,6 +264,62 @@ local function find(key: string?)
 	end
 	return nil
 end
+
+local function current_key(key: any): any
+	return RENAMED[key] or key
+end
+
+local function read_class_map(raw)
+	local map = {}
+	for id, saved_key in raw do
+		local key = current_key(saved_key)
+		if type(id) == "string" and type(key) == "string" and find(key) ~= nil then
+			map[id] = key
+		end
+	end
+	return map
+end
+
+local function read_overrides(raw)
+	local overrides = {}
+	for saved_key, item in raw do
+		local key = current_key(saved_key)
+		-- The renamed preset is the one that stayed, so its tweaks win over the old key's.
+		local superseded = false
+		for old, new in RENAMED do
+			superseded = superseded or (saved_key == new and raw[old] ~= nil)
+		end
+		if type(key) == "string" and string.sub(key, 1, 2) == "b:" and not superseded and find(key) ~= nil then
+			local source = if type(item) == "table" then item.values or item else nil
+			local values = clean_values(source)
+			if values ~= nil then
+				-- An edit of a factory look need not capture unrelated combat/effect settings.
+				if item.look_only == true then
+					values = Presets.copy_values(values)
+				end
+				overrides[key] = { values = values, look_only = item.look_only == true or nil }
+			end
+		end
+	end
+	return overrides
+end
+
+-- An Override preset that is gone turns off, the same as deleting it.
+local function read_forced()
+	local saved_key = Config.get("override_preset")
+	if type(saved_key) ~= "string" or saved_key == "" then
+		return
+	end
+	local key = current_key(saved_key)
+	if find(key) == nil then
+		Config.set("override_preset", "")
+		Config.set("override_enabled", false)
+	elseif key ~= saved_key then
+		Config.set("override_preset", key)
+	end
+end
+
+Presets.validate_forced = read_forced
 
 function Presets.find(key: string?)
 	return find(key)
@@ -307,7 +386,7 @@ function Presets.matches_values(values): boolean
 end
 
 -- Reads saved presets and the active choice (call after Config.load).
-function Presets.load()
+function Presets.load(resume: boolean?)
 	table.clear(user)
 	local ok, list = pcall(vise.storage.get, "camera_presets")
 	if ok and type(list) == "table" then
@@ -329,36 +408,41 @@ function Presets.load()
 	table.clear(class_map)
 	local ok_c, raw_map = pcall(vise.storage.get, "camera_class_presets")
 	if ok_c and type(raw_map) == "table" then
-		for id, key in raw_map do
-			if type(id) == "string" and type(key) == "string" and find(key) ~= nil then
-				class_map[id] = key
-			end
+		class_map = read_class_map(raw_map)
+	else
+		for id, key in DEFAULT_CLASSES do
+			class_map[id] = key
 		end
 	end
 	table.clear(builtin_overrides)
 	local ok_b, raw_over = pcall(vise.storage.get, "camera_builtin_overrides")
 	if ok_b and type(raw_over) == "table" then
-		for key, raw in raw_over do
-			if type(key) == "string" and string.sub(key, 1, 2) == "b:" and find(key) ~= nil then
-				local values = clean_values(if type(raw) == "table" then raw.values or raw else nil)
-				if values ~= nil then
-					builtin_overrides[key] = { values = values }
-				end
-			end
-		end
+		builtin_overrides = read_overrides(raw_over)
 	end
 	local ok_a, key = pcall(vise.storage.get, "camera_preset")
+	key = current_key(key)
 	active = if ok_a and type(key) == "string" and find(key) ~= nil then key else DEFAULT_KEY
+	read_forced()
 	saved = active
 	ride_on = false
 	ride_auto = false
 	borrowed = nil
+	class_sync_pending = true
+	-- A class-only or forced camera can own the autosaved values without being
+	-- the global fallback. Never pair them with a different vehicle's preset.
+	local got, live = pcall(vise.storage.get, "camera_live_preset")
+	if resume ~= false and got and type(live) == "table" and live.fallback == saved and find(live.key) then
+		active = live.key
+		ride_on = live.ride == true
+		ride_auto = live.auto == true
+		borrowed = active
+	end
 	sync_height_mode(active)
 end
 
 -- The active preset is the look CineCam starts with: apply it over whatever was left unsaved.
 function Presets.startup()
-	Presets.load()
+	Presets.load(false)
 	local p = find(active)
 	if p ~= nil then
 		sync_height_mode(active)
@@ -366,33 +450,18 @@ function Presets.startup()
 	end
 end
 
+-- Resolve lazily: Actions uses both libraries, but neither needs it at module load.
+local function legacy(op, key, name, id)
+	return require("cinecam_preset_actions").legacy("camera", op, key, name, id)
+end
+
 function Presets.apply(key: string): boolean
-	local p = find(key)
-	if p == nil then
-		return false
-	end
-	sync_height_mode(key)
-	Presets.apply_values(p.values)
-	active = key
-	-- A player pick is remembered for the class on screen. Automatic loads never write that map.
-	-- Car classes also update the global fallback. Bike, scooter and boat picks stay on that class.
-	if not applying_auto then
-		local id = live_class()
-		if id ~= nil then
-			class_map[id] = key
-		end
-		local ride = id == "vehicle.motorcycle"
-			or id == "vehicle.offroad_motorcycle"
-			or id == "vehicle.scooter"
-			or id == "vehicle.bicycle"
-			or id == "vehicle.boat"
-		if not ride then
-			saved = key
-		end
-	end
-	ride_auto = false
-	persist()
-	return true
+	local ok = legacy("apply", key)
+	return ok
+end
+
+local function remember_live()
+	pcall(vise.storage.set, "camera_live_preset", { key = active, fallback = saved, ride = ride_on, auto = ride_auto })
 end
 
 -- Every vehicle comes up on its class default. Cars load the global preset. Motorcycles
@@ -412,6 +481,7 @@ function Presets.sync_ride_borrow(want: string?)
 			sync_height_mode(saved)
 			Presets.apply_values(p.values)
 			active = saved
+			remember_live()
 		end
 		return
 	end
@@ -423,15 +493,13 @@ function Presets.sync_ride_borrow(want: string?)
 	if p == nil then
 		return
 	end
-	if not ride_on and active ~= nil then
-		saved = active
-	end
 	ride_on = true
 	borrowed = want
 	sync_height_mode(want)
 	Presets.apply_values(p.values)
 	active = want
 	ride_auto = true
+	remember_live()
 end
 
 function Presets.sync_rider_boat(want: boolean)
@@ -448,12 +516,13 @@ function Presets.override_key(): string?
 	return if find(key) ~= nil then key else nil
 end
 
+-- Show the same choice that Home will enable, even before the first pick.
+function Presets.override_choice()
+	return find(Config.get("override_preset")) or find(saved) or find(DEFAULT_KEY)
+end
+
 function Presets.override_label(): string
-	local p = find(Config.get("override_preset"))
-	if p == nil then
-		return I18n.t("preset.current")
-	end
-	return if p.builtin then builtin_name(p) else p.name
+	return Presets.override_choice().name
 end
 
 -- With no forced preset picked yet, the global look on screen becomes the override.
@@ -462,21 +531,15 @@ function Presets.toggle_override(): (boolean, string)
 		Config.set("override_enabled", false)
 		return false, I18n.t("toast.override_off")
 	end
-	local key = Config.get("override_preset")
-	if find(key) == nil then
-		key = Presets.persist_key()
-		if find(key) == nil then
-			key = DEFAULT_KEY
-		end
-		Config.set("override_preset", key)
-	end
+	local choice = Presets.override_choice()
+	if Config.get("override_preset") ~= choice.key then Config.set("override_preset", choice.key) end
 	Config.set("override_enabled", true)
-	return true, I18n.t("toast.override_on", Presets.override_label())
+	return true, I18n.t("toast.override_on", choice.name)
 end
 
 function Presets.cycle_override(dir: number)
 	local list = Presets.list()
-	local current = Config.get("override_preset")
+	local current = Presets.override_choice().key
 	local at = 0
 	for i, p in list do
 		if p.key == current then
@@ -491,7 +554,7 @@ function Presets.cycle_override(dir: number)
 end
 
 function Presets.persist_key(): string?
-	return if ride_on then saved else active
+	return saved
 end
 
 -- True while a bike, scooter or boat has its own look on screen instead of the global preset.
@@ -525,6 +588,26 @@ function Presets.modified(): boolean
 	return p == nil or not matches(p.values)
 end
 
+function Presets.refresh_stock()
+	local reload = Vanilla.active(active) and not builtin_overrides[active] and not Presets.modified()
+	table.clear(stock_values)
+	for _, p in BUILTIN do
+		local v = Vanilla.pose(p.key)
+		if v then stock_values[p.key] = stock(v.cam_distance, v.cam_height, v.cam_pitch, v.cam_fov) end
+	end
+	if reload then Presets.apply_values(find(active).values) end
+end
+
+function Presets.measured_stock()
+	return stock_values[active] ~= nil and not builtin_overrides[active]
+end
+
+function Presets.stock_status()
+	if not Vanilla.active(active) then return nil end
+	if Vanilla.native(active) then return I18n.t("vanilla.native") end
+	return I18n.t(if Presets.measured_stock() then "vanilla.calibrated" else "vanilla.fallback")
+end
+
 function Presets.label(): string
 	local p = Presets.current()
 	if p == nil then
@@ -556,62 +639,25 @@ function Presets.cycle(dir: number): string
 	else
 		nxt = (index - 1 + dir) % #list + 1
 	end
-	Presets.apply(list[nxt].key)
-	return list[nxt].name
-end
-
-local function snapshot()
-	local values = {}
-	for _, key in Presets.KEYS do
-		values[key] = Config.get(key)
+	-- A forced look wins on the next class sync. Change that look itself
+	-- instead of briefly applying a class preset that will snap back.
+	if Presets.override_key() then
+		Config.set("override_preset", list[nxt].key)
+	else
+		Presets.apply(list[nxt].key)
 	end
-	return values
+	return list[nxt].name
 end
 
 -- Saves the current camera, effects, combat and setup rows as a new user preset.
 -- `raw_name` is optional. Empty or missing names become Custom 1, Custom 2, and so on.
 function Presets.save_new(raw_name: string?): (boolean, string)
-	if #user >= MAX_USER then
-		return false, I18n.t("toast.slots_full", MAX_USER)
-	end
-	local id = 0
-	for _, p in user do
-		id = math.max(id, p.id)
-	end
-	id += 1
-	local name = clean_name(raw_name)
-	if name == nil then
-		name = Presets.next_default_name()
-	elseif name_taken(name) then
-		return false, I18n.t("toast.name_taken", name)
-	end
-	table.insert(user, { id = id, name = name, values = snapshot() })
-	active = "u:" .. tostring(id)
-	local class_id = live_class()
-	if class_id ~= nil then
-		class_map[class_id] = active
-	end
-	saved = active
-	persist()
-	return true, I18n.t("toast.saved_as", name)
-end
-
-local function active_user()
-	local p = Presets.current()
-	if p == nil or p.builtin then
-		return nil
-	end
-	local id = tonumber(string.sub(p.key, 3))
-	for i, u in user do
-		if u.id == id then
-			return u, i
-		end
-	end
-	return nil
+	return legacy("new", nil, clean_name(raw_name) or Presets.next_default_name())
 end
 
 function Presets.can_overwrite(): boolean
-	return active_user() ~= nil
+	local p = find(active)
+	return p ~= nil and not p.builtin
 end
 
 -- Built-ins and custom presets can both be saved in place.
@@ -629,95 +675,21 @@ end
 
 -- Renames the active custom preset. Built-ins keep their names.
 function Presets.rename_active(raw_name: string): (boolean, string)
-	local u = active_user()
-	if u == nil then
-		return false, I18n.t("toast.builtin_names")
-	end
-	local name = clean_name(raw_name)
-	if name == nil then
-		return false, I18n.t("toast.type_name")
-	end
-	if name ~= u.name and name_taken(name, u.id) then
-		return false, I18n.t("toast.name_taken", name)
-	end
-	u.name = name
-	persist()
-	return true, I18n.t("toast.renamed", name)
+	return legacy("rename", active, clean_name(raw_name))
 end
 
 -- Overwrites the active preset with the current camera rows. Built-ins keep their key.
 function Presets.save_active(): (boolean, string)
-	local p = find(active)
-	if p == nil then
-		return false, I18n.t("toast.readonly")
-	end
-	if p.builtin then
-		builtin_overrides[p.key] = { values = snapshot() }
-		local class_id = live_class()
-		if class_id ~= nil then
-			class_map[class_id] = p.key
-		end
-		persist()
-		return true, I18n.t("toast.saved", builtin_name(p))
-	end
-	local u = active_user()
-	if u == nil then
-		return false, I18n.t("toast.readonly")
-	end
-	u.values = snapshot()
-	active = "u:" .. tostring(u.id)
-	local class_id = live_class()
-	if class_id ~= nil then
-		class_map[class_id] = active
-	end
-	persist()
-	return true, I18n.t("toast.saved", u.name)
+	return legacy("save", active)
 end
 
 function Presets.restore_factory(): (boolean, string)
-	local p = find(active)
-	if p == nil or not p.builtin then
-		return false, I18n.t("toast.readonly")
-	end
-	builtin_overrides[p.key] = nil
-	for _, b in BUILTIN do
-		if b.key == p.key then
-			sync_height_mode(p.key)
-			Presets.apply_values(b.values)
-			break
-		end
-	end
-	persist()
-	return true, I18n.t("toast.factory", builtin_name(p))
+	return legacy("restore", active)
 end
 
 -- Deletes the active custom preset. The current camera settings stay as they are.
 function Presets.delete_active(): (boolean, string)
-	local u, i = active_user()
-	if u == nil then
-		return false, I18n.t("toast.no_delete")
-	end
-	local dead = "u:" .. tostring(u.id)
-	table.remove(user, i)
-	for id, key in class_map do
-		if key == dead then
-			class_map[id] = nil
-		end
-	end
-	if Config.get("override_preset") == dead then
-		Config.set("override_preset", "")
-		Config.set("override_enabled", false)
-	end
-	if saved == dead then
-		saved = DEFAULT_KEY
-	end
-	active = nil
-	ride_on = false
-	ride_auto = false
-	borrowed = nil
-	class_sync_pending = false
-	persist()
-	return true, I18n.t("toast.deleted", u.name)
+	return legacy("delete", active)
 end
 
 -- The active preset key (for the saved snapshot).
@@ -740,12 +712,15 @@ end
 -- Marks a preset active without touching the camera settings (the saved snapshot carries its
 -- own). Unknown keys clear the choice.
 function Presets.set_active(key: any)
+	key = current_key(key)
 	active = if type(key) == "string" and find(key) ~= nil then key else nil
 	saved = active
+	read_forced()
 	ride_on = false
 	ride_auto = false
 	borrowed = nil
 	persist()
+	remember_live()
 end
 
 function Presets.reset_to_default()
@@ -778,24 +753,12 @@ function Presets.class_key(id: string?): string?
 end
 
 function Presets.assign_class(id: string, key: string): boolean
-	if type(id) ~= "string" or find(key) == nil then
-		return false
-	end
-	class_map[id] = key
-	persist()
-	if live_class() == id and Presets.override_key() == nil then
-		applying_auto = true
-		Presets.apply(key)
-		applying_auto = false
-	end
-	return true
+	local ok = legacy("assign", key, nil, id)
+	return ok
 end
 
 function Presets.clear_class(id: string?)
-	if type(id) == "string" then
-		class_map[id] = nil
-		persist()
-	end
+	legacy("clear", nil, nil, id)
 end
 
 function Presets.clear_classes()
@@ -815,19 +778,14 @@ function Presets.load_class_map(raw: any)
 	if type(raw) ~= "table" then
 		return
 	end
-	table.clear(class_map)
-	for id, key in raw do
-		if type(id) == "string" and type(key) == "string" and find(key) ~= nil then
-			class_map[id] = key
-		end
-	end
+	class_map = read_class_map(raw)
 	persist()
 end
 
 function Presets.builtin_overrides()
 	local out = {}
 	for key, raw in builtin_overrides do
-		out[key] = raw
+		out[key] = { values = table.clone(raw.values), look_only = raw.look_only }
 	end
 	return out
 end
@@ -836,15 +794,7 @@ function Presets.load_builtin_overrides(raw: any)
 	if type(raw) ~= "table" then
 		return
 	end
-	table.clear(builtin_overrides)
-	for key, item in raw do
-		if type(key) == "string" and string.sub(key, 1, 2) == "b:" and find(key) ~= nil then
-			local values = clean_values(if type(item) == "table" then item.values or item else nil)
-			if values ~= nil then
-				builtin_overrides[key] = { values = values }
-			end
-		end
-	end
+	builtin_overrides = read_overrides(raw)
 	persist()
 end
 
@@ -856,11 +806,52 @@ local function ride_class(id: string?): boolean
 		or id == "vehicle.boat"
 end
 
+-- Actions works on a detached copy and publishes it only after storage succeeds.
+function Presets.edit_state()
+	local users = {}
+	for _, u in user do
+		table.insert(users, { id = u.id, name = u.name, values = table.clone(u.values) })
+	end
+	return {
+		users = users, overrides = Presets.builtin_overrides(), classes = Presets.class_map(),
+		active = active, fallback = saved or DEFAULT_KEY, ride = ride_on, auto = ride_auto,
+		borrowed = borrowed, pending = class_sync_pending,
+	}
+end
+
+function Presets.profile_state(snap)
+	local state = Presets.edit_state()
+	local key = current_key(snap.preset or state.fallback)
+	state.fallback = if find(key) then key else DEFAULT_KEY
+	state.active = state.fallback
+	state.ride, state.auto, state.borrowed, state.pending = false, false, nil, true
+	if type(snap.class_presets) == "table" then state.classes = read_class_map(snap.class_presets) end
+	if type(snap.builtin_overrides) == "table" then state.overrides = read_overrides(snap.builtin_overrides) end
+	return state
+end
+
+function Presets.publish(state)
+	user, builtin_overrides, class_map = state.users, state.overrides, state.classes
+	active, saved, ride_on, ride_auto = state.active, state.fallback, state.ride, state.auto
+	borrowed, class_sync_pending = state.borrowed, state.pending
+end
+
+function Presets.factory_values(key)
+	for _, p in BUILTIN do
+		if p.key == key then return table.clone(stock_values[key] or p.values) end
+	end
+	return nil
+end
+
+Presets.live_class = live_class
+Presets.ride_class = ride_class
+Presets.canonical = current_key
+
 -- Remembered class choice, otherwise the old class or global fallback. Never writes the map.
-function Presets.sync_class(id: string?, fallback: string?, ignore_override: boolean?)
+function Presets.sync_class(id: string?, fallback: string?)
 	Presets.note_class(id)
 	local remembered = Presets.class_key(id)
-	local override = if ignore_override then nil else Presets.override_key()
+	local override = Presets.override_key()
 	local want = override or remembered or fallback
 	-- No remembered pick and no ride default: the global preset.
 	if want == nil then
@@ -881,7 +872,6 @@ function Presets.sync_class(id: string?, fallback: string?, ignore_override: boo
 		end
 		return
 	end
-	applying_auto = true
 	local p = find(want)
 	if p ~= nil then
 		sync_height_mode(want)
@@ -890,8 +880,8 @@ function Presets.sync_class(id: string?, fallback: string?, ignore_override: boo
 		ride_on = ride_class(id) or override ~= nil or auto
 		borrowed = want
 		ride_auto = auto
+		remember_live()
 	end
-	applying_auto = false
 end
 
 return Presets

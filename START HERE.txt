@@ -1,4 +1,5 @@
-CineCam 2.1.2
+CineCam V3
+OUT NOW!
 A driving camera for GTA VI story mode.
 
 You do not need to know mods. Follow the steps in order.
@@ -13,16 +14,15 @@ STEP 1. INSTALL VISE
   CineCam runs on VISE. Install VISE first.
 
   1. Open this page:
-     https://github.com/letilav0/VISE/releases/tag/v0.9.8
-  2. Under Assets, download:
-     VISE-Runner-Bundle-0.9.8-windows-x64.zip
+     https://github.com/letilav0/VISE/releases/latest
+  2. Under Assets, download the Windows x64 Runner Bundle.
      Skip the other files. Those are for Linux or for people who write mods.
   3. Right-click the zip and choose Extract All. Open the extracted folder.
   4. Double-click Install-VISE.cmd.
   5. Answer the questions on screen.
      If it asks which menu to install, pick VISE Menu.
      If it asks for a folder, follow the prompt on screen.
-  6. Leave scripts turned on. A normal VISE 0.9.8 install already does that.
+  6. Leave scripts turned on.
 
 STEP 2. INSTALL CINECAM
   1. Extract the CineCam zip anywhere, such as Downloads.
@@ -31,10 +31,10 @@ STEP 2. INSTALL CINECAM
   4. Pick a language. The installer looks for VISE on this PC.
      Pick the folder you play with. If that folder is wrong,
      choose another folder, or drag the VISE scripts folder into the window.
-  5. Answer the setup questions. Controller is the default.
-     Mouse and keyboard support is incomplete.
+  5. Answer the setup questions.
+     On an upgrade, leave Keep my current settings on.
   6. Wait until the window says CineCam is installed.
-     Setup shares anonymous installer answers automatically.
+     Setup shares basic installer answers automatically.
      A bug report is separate. Only Send report shares a recorded session.
      The steps are at https://etaif725.github.io/cinecam-site/report.html
      Then close the installer window.
@@ -42,16 +42,14 @@ STEP 2. INSTALL CINECAM
 STEP 3. PLAY
   1. Start GTA VI story mode the way you normally do.
   2. Get in a car.
-  3. CineCam turns on by itself. You should see a low camera behind the car.
+  3. Press F2 to open CineCam Studio.
 
 IN THE CAR
-  F2    Open the CineCam menu. Left and right change the camera.
-        Esc closes the menu.
+  F2    Open Studio. Browse cameras with Left and Right.
+        Space previews. Backspace returns. Enter applies immediately.
+        Esc closes the menu. Change the layout in Settings > Display.
   F3    Turn CineCam off or on.
   Right stick, or the mouse, looks around.
-
-  A controller is the easy way to play. Mouse and keyboard work, but they
-  can feel unfinished for now.
 
 IF IT DID NOT WORK
   Nothing changed when you got in a car
@@ -61,25 +59,19 @@ IF IT DID NOT WORK
     installer window, or choose that folder.
 
   The menu will not open
-    You need to be in a car, in story mode.
-    VISE 0.9.8 has to be installed, and scripts have to be on.
+    Use story mode. Get in a car to preview a camera.
+    VISE 1.x or later has to be installed, and scripts have to be on.
 
   After you update VISE
     Run Install CineCam.cmd again. Your CineCam settings stay.
 
 MOUSE LOOK
   Set the game's Vehicle camera auto-center to Off.
-  In CineCam, press F2, open More, then Input, then Input mode, and choose MKB.
+  In CineCam, press F2, open Settings, then Input, then Input mode, and choose MKB.
   Close the menu, then move the mouse.
 
 REMOVE CINECAM
-  Run nothing else. In the VISE scripts folder, delete:
-    cinecam.luau
-    the cinecam_ files in the lib folder
-    the cinecam_fonts folder
-    the cinecam_ui folder
-    the cinecam_send folder in scripts\.data
-    CineCam report helper.vbs in the Windows Startup folder
+  Close GTA VI. Double-click Uninstall CineCam.cmd beside the installer.
 
 The longer guide is README.md.
 CineCam is a fan project for single-player use only.

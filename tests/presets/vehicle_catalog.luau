@@ -86,7 +86,7 @@ for class_id = 0, 29 do
 end
 
 Presets.clear_classes()
-local hold_presets = { "b:cinematic", "b:street_chase", "b:low_tight" }
+local hold_presets = { "b:cinematic", "b:street_chase" }
 local hold_rides = {
 	{ model = "stanier", body = "sedan", box = { -1.0, -2.3, -0.5, 1.0, 2.3, 1.4 } },
 	{ model = "baller2", body = "suv", box = { -1.15, -2.7, -0.55, 1.15, 2.6, 1.95 } },

@@ -85,7 +85,7 @@ local s = {
 	side = 0.0,
 	height = 0.0,
 	phase = "trail",
-	lead_t = 0.0,
+	curve_hold = 0.0,
 	speed_k = 0.0,
 	cruise = 0.0,
 	fhx = 0.0,
@@ -170,7 +170,7 @@ function Flight.reset()
 	s.key = nil
 	s.ready = false
 	s.phase = "trail"
-	s.lead_t = 0.0
+	s.curve_hold = 0.0
 	s.speed_k = 0.0
 	s.lift_k = 0
 	s.cruise = 0.0
@@ -466,6 +466,29 @@ local function dynamic_pose(speed: number, fit, body: string?): (number, number,
 	return dist, height, pitch, fov
 end
 
+-- Stationary side elevation for Studio. Do not step the flight springs or change
+-- the current aircraft's heading when browsing another preset.
+function Flight.diagram_pose(key, fit, body, distance, height, pitch, fov, focus)
+	local back = math.max(distance, 5)
+	if key == Flight.CHOPPER_KEY then
+		return math.max(back * 1.15, 10), Flight.chopper_height(height), pitch, fov
+	end
+	local clear = if rider_body(fit, body) then math.max(fit.top, RIDER_HELMET) else fit.top
+	local floor = math.min(drone_floor(fit, body), math.max(height, clear + 0.3))
+	if Flight.dynamic(key) then
+		local d, h, p, f = dynamic_pose(0, fit, body)
+		height = math.max(h + height - DRONE_ROAD_HEIGHT, fit.top + 0.35, floor,
+			if clear > fit.top then clear + DYN_HELMET_UP else 0)
+		back = math.max(d + 1.2, height * 0.55)
+		pitch, fov = math.clamp(p + pitch + 12, -45, 18), f
+	else
+		height = math.max(height, clear + 0.3)
+		back = math.max(back + 1.2, height * 0.55)
+	end
+	local _, aim = road_aim(0, -back, height, 0, 0, 0, 0, 1, 0, focus, "drone", false)
+	return back, height, aim + pitch + 12, fov
+end
+
 local function hold_band(t: number, inside: boolean, dt: number): number
 	if inside then
 		return t + dt
@@ -474,10 +497,18 @@ local function hold_band(t: number, inside: boolean, dt: number): number
 end
 
 -- Dynamic drone alone cycles through pursuit, cruise glide and showcase.
-local function dynamic_mood(dt: number, speed: number, bike: boolean): (number, number, number)
-	s.fast_t = hold_band(s.fast_t, speed >= MOOD_FAST, dt)
-	s.cruise_t = hold_band(s.cruise_t, speed >= MOOD_CRUISE_LO and speed < MOOD_FAST, dt)
-	s.slow_t = hold_band(s.slow_t, speed < MOOD_SLOW, dt)
+local function dynamic_mood(dt: number, speed: number, bike: boolean, anticipation: number): (number, number, number)
+	-- Keep the pursuit shot through a short lift in a bend. Don't start a
+	-- showcase just because the driver slowed down for the apex.
+	if math.abs(anticipation) > 0.18 then
+		s.curve_hold = 1.25
+	else
+		s.curve_hold = math.max(0, s.curve_hold - dt)
+	end
+	local pursuit_speed = if s.curve_hold > 0 then MOOD_FAST * 0.8 else MOOD_FAST
+	s.fast_t = hold_band(s.fast_t, speed >= pursuit_speed, dt)
+	s.cruise_t = hold_band(s.cruise_t, speed >= MOOD_CRUISE_LO and speed < pursuit_speed, dt)
+	s.slow_t = hold_band(s.slow_t, speed < MOOD_SLOW and s.curve_hold == 0, dt)
 	local pursuit = smoothstep((s.fast_t - MOOD_FAST_HOLD) / MOOD_FAST_RAMP)
 	local glide = smoothstep((s.cruise_t - MOOD_CRUISE_HOLD) / MOOD_CRUISE_RAMP)
 	local showcase = smoothstep((s.slow_t - MOOD_SLOW_HOLD) / MOOD_SLOW_RAMP)
@@ -497,9 +528,10 @@ function Flight.dynamic_mood(): (number, number, number)
 	return s.pursuit_k, s.glide_k, s.showcase_k
 end
 
-local function drone_targets(speed, back, rest_h, yaw_rate, turn_k)
+local function drone_targets(speed, back, rest_h, yaw_rate, turn_k, catching: boolean?)
 	-- Cruise lags the car, so a speed change first opens or closes the gap, then settles.
-	local lag = math.clamp((speed - s.cruise) * 0.20, -3.2, 4.5)
+	-- Nitro already owns that gap. A second trail would let the car run too far.
+	local lag = if catching then 0 else math.clamp((speed - s.cruise) * 0.20, -3.2, 4.5)
 	s.phase = "trail"
 	if Flight.dynamic(s.key) then
 		local turn = math.clamp(yaw_rate / TURN_FULL, -1, 1)
@@ -527,7 +559,7 @@ end
 
 -- Places the flight camera and aims it at the car focus.
 -- input: key, ax, ay, az, hx, hy, vx, vy, speed, yaw_rate, drift_k, slip, dist, height, pitch, fov,
---         smoothing, behind, focus_z, fit, snapped
+--         smoothing, behind, focus_z, fit, snapped, catching
 function Flight.solve(dt: number, input)
 	local key = input.key
 	local kind = Flight.kind(key)
@@ -555,6 +587,7 @@ function Flight.solve(dt: number, input)
 	local speed = math.max(0.0, input.speed or 0.0)
 	local yaw_rate = input.yaw_rate or 0.0
 	local turn_k = math.clamp(math.abs(yaw_rate) / TURN_FULL, 0.0, 1.0)
+	local anticipation = if input.behind or input.snapped then 0 else input.anticipation or 0
 	local dynamic = Flight.dynamic(key)
 	local dyn_pitch = input.pitch
 	local dyn_fov = input.fov
@@ -562,7 +595,8 @@ function Flight.solve(dt: number, input)
 		local dyn_dist, dyn_h, dyn_p, dyn_f = dynamic_pose(speed, input.fit, body)
 		dyn_dist = math.max(2.8, dyn_dist - turn_k * 0.8)
 		dyn_h += turn_k * 0.18
-		local mood_back, mood_up, mood_fov = dynamic_mood(dt, speed, rider_body(input.fit, body))
+		if input.snapped then s.curve_hold = 0 end
+		local mood_back, mood_up, mood_fov = dynamic_mood(dt, speed, rider_body(input.fit, body), anticipation)
 		back = math.max(dyn_dist + mood_back, 2.8)
 		local height_delta = (input.height or DRONE_ROAD_HEIGHT) - DRONE_ROAD_HEIGHT
 		rest_h = math.max(dyn_h + height_delta + mood_up, top + 0.35, if clear_top > top then clear_top + DYN_HELMET_UP else 0.0, min_h)
@@ -586,13 +620,16 @@ function Flight.solve(dt: number, input)
 			s.fhy = approach(s.fhy, vehicle_hy, DYN_HEADING, dt)
 		else
 			local target = input.path_yaw or math.atan2(-vehicle_hx, vehicle_hy)
+			-- One spring drives both the boom and the aim. Let the target
+			-- look a few degrees farther down a confirmed curve.
+			target += math.rad(2.5) * anticipation
 			if snap then Follow.reset(spring, target) end
 			local error = math.abs(wrap_deg(math.deg(target - (spring.yaw or target))))
 			local stiffness = 5 * math.sqrt(rate / 3.5) + 6 * smoothstep((error - 14) / 28)
 			local heading = Follow.step(spring, target, dt, stiffness)
 			s.fhx, s.fhy = -math.sin(heading), math.cos(heading)
 		end
-		along, side, height = drone_targets(speed, back, rest_h, yaw_rate, turn_k)
+		along, side, height = drone_targets(speed, back, rest_h, yaw_rate, turn_k, input.catching == true)
 	else
 		local turn_side = math.clamp(yaw_rate / TURN_FULL, -1, 1) * CHOPPER_TURN_SIDE * (0.35 + 0.65 * turn_k)
 		along, side, height = chopper_targets(dt, back, rest_h, turn_side)
@@ -707,8 +744,9 @@ function Flight.solve(dt: number, input)
 	end
 	if kind == "drone" and not snap then
 		if dynamic then
-			s.x = approach(s.x + (input.vx or 0) * dt, tx, DYN_FOLLOW_XY, dt)
-			s.y = approach(s.y + (input.vy or 0) * dt, ty, DYN_FOLLOW_XY, dt)
+			local follow = if input.catching == true then 6.4 else DYN_FOLLOW_XY
+			s.x = approach(s.x + (input.vx or 0) * dt, tx, follow, dt)
+			s.y = approach(s.y + (input.vy or 0) * dt, ty, follow, dt)
 		else
 			s.x, s.y = tx, ty
 		end
@@ -734,6 +772,13 @@ function Flight.solve(dt: number, input)
 	s.aim_ax, s.aim_ay, s.aim_az = input.ax, input.ay, input.az
 	s.aim_hx, s.aim_hy = input.hx or 0.0, input.hy or 1.0
 	if key == Flight.DRONE_KEY then s.aim_hx, s.aim_hy = hx, hy end
+	if kind == "chopper" and anticipation ~= 0 then
+		-- Rotate only the short road segment used for aim. Height, side
+		-- selection and the post-collision sightline remain independent.
+		local turn = math.rad(18) * anticipation
+		local c, sn = math.cos(turn), math.sin(turn)
+		s.aim_hx, s.aim_hy = c * s.aim_hx - sn * s.aim_hy, sn * s.aim_hx + c * s.aim_hy
+	end
 	s.aim_speed = speed
 	s.aim_focus = focus_h
 	s.aim_kind = kind

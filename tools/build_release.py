@@ -28,7 +28,8 @@ PLAYER_FILES = (
 MEDIA = ("palm", "lamp", "skyline")
 VISE_MODULES = {"menu_bridge", "ui_kit_draw"}
 IMPORT = re.compile(r'''(?:\brequire\s*\(|\bpcall\s*\(\s*require\s*,)\s*["']([\w]+)["']''')
-TEXTURE = re.compile(r'''["'](cinecam_ui/[\w-]+\.png)["']''')
+TEXTURE = re.compile(r'''["'](cinecam_ui/(?:[\w-]+/)*[\w-]+\.png)["']''')
+STUDIO_FONT = re.compile(r'''["'](cinecam_fonts/studio/[\w-]+\.ttf)["']''')
 
 
 def snapshot(ref):
@@ -83,6 +84,20 @@ def package(source):
     files = {path: source[path] for path in PLAYER_FILES}
     scripts, textures = runtime_files(source)
     files.update({path: source[path] for path in scripts})
+    studio = files.get("src/scripts/lib/cinecam_studio.luau")
+    if studio:
+        fonts = STUDIO_FONT.findall(studio.decode("utf-8"))
+        if len(set(fonts)) != 4 or sum("/studio/" in path for path in textures) < 205:
+            raise ValueError("Incomplete CineCam Studio runtime")
+        for name in fonts:
+            path = "src/scripts/" + name
+            files[path] = source[path]
+        for family in ("Barlow", "Inter", "Montserrat"):
+            path = f"src/scripts/cinecam_fonts/studio/{family}-OFL.txt"
+            files[path] = source[path]
+    # The installer uses the original logos even when F2 uses Studio artwork.
+    for logo in re.findall(rb'logo\s*=\s*"([\w-]+\.png)"', files["install_gui.ps1"]):
+        textures.add("src/scripts/cinecam_ui/" + logo.decode())
     if b'"mask.png"' not in files["install_gui.ps1"]:
         raise ValueError("This revision's installer does not support packaged masks")
     for name in MEDIA:

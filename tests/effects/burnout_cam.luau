@@ -76,6 +76,22 @@ local right_side, right_lift = flank()
 check(right_side > 2.5, string.format("burnout with the right stick puts the camera on the right (%.1f m)", right_side))
 check(right_lift > 1.3, string.format("the right stick 360 stays up on the diagonal (%.1f m up)", right_lift))
 check(right_step < 0.32, string.format("the right burnout 360 eases across (largest step %.2f m)", right_step))
+-- A quick flip back to the left has to stay on the arc around the tail.
+world.axes.LX = -1
+world.axes.RX = 0
+local flip_step, prev_fx, prev_fy, prev_fz = 0.0, world.cam.x, world.cam.y, world.cam.z
+local nearest = math.huge
+for _ = 1, 110 do
+	tick()
+	flip_step = math.max(flip_step, math.sqrt((world.cam.x - prev_fx) ^ 2 + (world.cam.y - prev_fy) ^ 2 + (world.cam.z - prev_fz) ^ 2))
+	prev_fx, prev_fy, prev_fz = world.cam.x, world.cam.y, world.cam.z
+	local ox, oy = world.cam.x - world.car.x, world.cam.y - world.car.y
+	nearest = math.min(nearest, math.sqrt(ox * ox + oy * oy))
+end
+local flip_side = world.cam.x - world.car.x
+check(flip_side < -2.5, string.format("flipping the stick back left returns the camera to the left (%.1f m)", flip_side))
+check(flip_step < 0.32, string.format("the burnout side flip stays smooth (largest step %.2f m)", flip_step))
+check(nearest > 2.2, string.format("the side flip stays out on the arc instead of cutting in (%.1f m)", nearest))
 world.axes.LX, world.axes.RX = nil, nil
 world.gas, world.brake = false, false
 tick(90)

@@ -4,6 +4,7 @@ python tests/run.py                       lists the sections and their tests, ru
 python tests/run.py handoff/phone         one test (phone on its own works when the name is unique)
 python tests/run.py look presets          whole sections
 python tests/run.py all                   everything, for a release
+python tests/run.py --scripts-root dist/V3/src/scripts picture picture_presets
 
 Each test gets a fresh game from tests/world.luau, so none of them depends on another, and they run
 side by side. One test prints all its checks, several print the failures and the totals.
@@ -16,6 +17,7 @@ set VISE_NATIVES to it, or keep the VISE runner bundle beside this repository.
 """
 
 import glob
+import hashlib
 import json
 import os
 import re
@@ -79,14 +81,45 @@ UI_PATH = re.compile(r'"(cinecam_ui/[^"]+)"')
 def check_ui_files(paths: list[str]) -> bool:
     """Every cinecam_ui image the scripts draw must ship in src/scripts/cinecam_ui."""
     missing = []
+    # V3's Install-CineCamArt expands each packaged WebP to the same PNG path.
+    installer = os.path.join(SCRIPTS, "..", "..", "install.ps1")
+    expands_webp = os.path.isfile(installer) and "function Install-CineCamArt" in read(installer)
     for p in paths:
         for line_no, line in enumerate(read(p).splitlines(), 1):
             for rel in UI_PATH.findall(line):
-                if not os.path.isfile(os.path.join(SCRIPTS, *rel.split("/"))):
+                path = os.path.join(SCRIPTS, *rel.split("/"))
+                if expands_webp and path.endswith(".png") and os.path.isfile(path[:-4] + ".webp"):
+                    continue
+                if not os.path.isfile(path):
                     missing.append(f"{os.path.basename(p)}:{line_no}: {rel}")
     for m in missing:
         print("ui: missing file: " + m)
     return not missing
+
+
+# VISE refuses a required module over its source limit and keeps the old script
+# running. 325301 bytes was refused. cinecam_camera.luau loads at about 152000.
+MODULE_LIMIT = 200_000
+
+
+def check_module_size(paths: list[str]) -> bool:
+    big = [f"{os.path.basename(p)}: {os.path.getsize(p)} bytes" for p in paths if os.path.getsize(p) > MODULE_LIMIT]
+    for b in big:
+        print("modules: too large for VISE to load: " + b)
+    return not big
+
+
+def check_hud_art() -> bool:
+    """VISE keeps an image by path until the game closes, so changed HUD art needs a new name."""
+    stale = []
+    for path in glob.glob(os.path.join(SCRIPTS, "cinecam_ui", "studio", "hud_parts", "*.png")):
+        with open(path, "rb") as f:
+            name = f"hud_{hashlib.sha1(f.read()).hexdigest()[:10]}.png"
+        if os.path.basename(path) != name:
+            stale.append(f"{os.path.basename(path)} should be {name}")
+    for s in stale:
+        print("hud art: run tools/import_hud_parts.py: " + s)
+    return not stale
 
 
 TESTS = os.path.join(ROOT, "tests")
@@ -151,7 +184,17 @@ def run(name: str, luau: str, world: str, modules: str, folder: str) -> tuple[st
 
 
 def main() -> int:
+    global SCRIPTS
     args = sys.argv[1:]
+    if "--scripts-root" in args:
+        index = args.index("--scripts-root")
+        if index + 1 == len(args):
+            sys.exit("--scripts-root needs a directory containing cinecam.luau")
+        SCRIPTS = os.path.abspath(args[index + 1])
+        del args[index:index + 2]
+        if not os.path.isfile(os.path.join(SCRIPTS, "cinecam.luau")):
+            sys.exit(f"no cinecam.luau under {SCRIPTS}")
+        print("scripts:", SCRIPTS)
     luau = args.pop(0) if args and args[0].lower().endswith(".exe") else os.path.join(ROOT, ".tools", "luau.exe")
     tests = all_tests()
     if not args:
@@ -162,13 +205,15 @@ def main() -> int:
     chosen = pick(args, tests)
 
     own = glob.glob(os.path.join(SCRIPTS, "lib", "*.luau")) + [os.path.join(SCRIPTS, "cinecam.luau")]
-    if not (check_natives(own) and check_unsafe(own) and check_ui_files(own)):
+    libs = [p for p in own if os.path.basename(p) != "cinecam.luau"]
+    if not (check_natives(own) and check_unsafe(own) and check_ui_files(own) and check_module_size(libs) and check_hud_art()):
         return 1
     # VISE's own libraries the mod requires (menu_bridge.luau, MIT, from letilav0/VISE) are in tests/vendor.
     sources = {os.path.splitext(os.path.basename(p))[0]: read(p) for p in own + glob.glob(os.path.join(TESTS, "vendor", "*.luau"))}
     sources["cinecam_main"] = sources.pop("cinecam")
     modules = "\n".join(f"__modules[{n!r}] = function()\n{src}\nend" for n, src in sources.items())
-    world = read(os.path.join(TESTS, "world.luau"))
+    v3 = bool(re.search(r'local VERSION\s*=\s*"3\.', sources["cinecam_main"]))
+    world = f"local TEST_V3 = {str(v3).lower()}\n" + read(os.path.join(TESTS, "world.luau"))
 
     start, passed, failed, times = time.time(), 0, 0, []
     with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(os.cpu_count()) as pool:

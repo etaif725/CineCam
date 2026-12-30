@@ -1,7 +1,8 @@
 --!nonstrict
 -- A small pool of real game objects for the turn arrows and the road band. The engine draws
 -- them, so the camera never moves them and cars and people cover them. The
--- highlight is submitted when a piece appears or its tint changes. Poses and alpha are cached.
+-- highlight is submitted every shown frame so far pieces keep their colour and glow.
+-- Poses and alpha are cached.
 --
 -- Natives (1.0.2.1):
 --   VISE::_CREATE_OBJECT  "u64,v3,b->i32"  queues a spawn and gives no handle: the object is
@@ -35,7 +36,7 @@ local PARK_DEPTH = 40.0 -- metres under the player where hidden objects wait
 local ASK_DEPTH = 46.0
 local CHECK_EVERY = 1.0 -- seconds between existence checks
 local ALPHA_STEPS = 16
-local LOD = 500
+local LOD = 2000
 local HIGHLIGHT_GAIN = 26 -- near the previous turn glow at 72% brightness (40 * 0.72 * 0.88)
 
 local pool: { any } = {}
@@ -184,14 +185,14 @@ local function spawn_step()
 	local key = model_key()
 	if key == nil then
 		disabled = true
-		vise.log("cinecam: vise.mm3_64 is missing; the arrows need VISE 0.9.8")
+		vise.log("cinecam: vise.mm3_64 is missing. For turn arrows, check that you have the latest VISE release.")
 		return
 	end
 	local x, y, z = park_x + 60 + (#pool % 8) * 3, park_y + 60, math.clamp(park_z - (ASK_DEPTH - PARK_DEPTH), -2600, 2600)
 	local ok, queued = call("VISE::_CREATE_OBJECT", "u64,v3,b->i32", key, x, y, z, false)
 	if not ok then
 		disabled = true
-		vise.log("cinecam: VISE::_CREATE_OBJECT is not available; the arrows need VISE 0.9.8 on 1.0.2.1")
+		vise.log("cinecam: VISE::_CREATE_OBJECT is unavailable. Check your VISE version and GTA VI build for turn arrow support.")
 		return
 	end
 	if queued == 0 then
@@ -408,13 +409,13 @@ function Props.show(h: string, alpha: number): boolean
 		end
 		slot.alpha = step
 	end
-	-- Enable the highlight when the object appears or the tint changes.
-	-- A steady frame keeps the last highlight.
-	if slot.shown and (slot.hl_r ~= hl_r or slot.hl_g ~= hl_g or slot.hl_b ~= hl_b or step ~= slot.hl_step) then
+	-- Keep the highlight on every shown frame. Far objects can lose it otherwise,
+	-- and a GPS arrow has to stay in full colour until it disappears.
+	if slot.shown then
 		call("GRAPHICS::_SET_HIGHLIGHT_FOR_ENTITY", "h,b,v3->", h, true, hl_r, hl_g, hl_b)
 		slot.hl_r, slot.hl_g, slot.hl_b = hl_r, hl_g, hl_b
 		slot.hl_step = step
-	elseif not slot.shown then
+	else
 		slot.hl_step = -1
 	end
 	return slot.shown

@@ -53,7 +53,7 @@ world.lod_get_stuck = false
 world.lod_reset_every = 45
 tick(20)
 
-local pop_presets = { "b:coil_v15", "b:street_chase", "b:rider_close", "b:rider_far", "b:scooter", "b:cinematic", "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase", "b:low_tight" }
+local pop_presets = { "b:coil_v15", "b:street_chase", "b:rider_close", "b:rider_far", "b:scooter", "b:cinematic", "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase" }
 local pop_bodies = {
 	{ name = "compact", model = "aphid", vtype = "car", box = { -0.9, -2.0, -0.45, 0.9, 1.9, 1.35 } },
 	{ name = "sedan", model = "stanier", vtype = "car", box = { -1.0, -2.3, -0.5, 1.0, 2.3, 1.4 } },

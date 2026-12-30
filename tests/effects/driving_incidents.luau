@@ -31,7 +31,7 @@ tick(80)
 		tick()
 	end
 	local drive
-	for _, key in { "b:low_tight", "b:street_chase" } do
+	for _, key in { "b:street_chase" } do
 		Presets.apply(key)
 		Config.set("cam_collision", true)
 		Config.set("speed_fov", 6)
@@ -52,7 +52,7 @@ tick(80)
 	-- Frame 284821: 12/28 ms host ticks, two 20 ms game frames, 0/208 cm
 	-- car samples. Change only the sample cadence. The independently
 	-- advancing reference car is a model, not a claim about rendered pixels.
-	Presets.apply("b:low_tight")
+	Presets.apply("b:street_chase")
 	world.speed = 184 / 3.6
 	local function replay(repeat_position)
 		for _ = 1, 150 do step(20) end

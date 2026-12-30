@@ -8,38 +8,29 @@
 .PARAMETER Quiet
     Skip the menus. Used for updates and tests. Existing settings stay put.
 
+.PARAMETER Uninstall
+    Open the Studio removal screen. Removal always requires confirmation.
+
 .EXAMPLE
     .\install.ps1
     .\install.ps1 -Target "D:\VISE\scripts"
 #>
 param(
     [string]$Target = "",
-    [switch]$Quiet
+    [switch]$Quiet,
+    [switch]$Uninstall
 )
 
 $ErrorActionPreference = "Stop"
+if ($Quiet -and $Uninstall) { throw 'Uninstall requires the confirmation screen.' }
 
-function Hide-InstallConsole {
-    try {
-        if (-not ("CineCamConsole" -as [type])) {
-            Add-Type -Namespace CineCam -Name Console -MemberDefinition @"
-[DllImport("kernel32.dll")]
-public static extern IntPtr GetConsoleWindow();
-[DllImport("user32.dll")]
-public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-"@
-        }
-        $hwnd = [CineCam.Console]::GetConsoleWindow()
-        if ($hwnd -ne [IntPtr]::Zero) {
-            [void][CineCam.Console]::ShowWindow($hwnd, 0)
-        }
-    } catch { }
+function Report-InstallProgress([int]$Percent, [string]$Text) {
+    if ($script:InstallProgress) {
+        & $script:InstallProgress $Percent $Text
+    }
 }
 
-if (-not $Quiet) {
-    Hide-InstallConsole
-}
-
+# install_launch.vbs already starts PowerShell hidden. Leave a caller's own console alone.
 try {
     [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
     $OutputEncoding = [Console]::OutputEncoding
@@ -48,20 +39,17 @@ try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 } catch { }
 $here = $PSScriptRoot
-. (Join-Path $here "install_ui.ps1")
-. (Join-Path $here "install_gui.ps1")
-
-$script:UiVersion = Get-CineCamVersion $here
-$interactive = -not $Quiet -and [Environment]::UserInteractive
-if ($interactive -and [Threading.Thread]::CurrentThread.GetApartmentState() -ne "STA") {
+$interactive = -not $Quiet
+if ($interactive -and $MyInvocation.InvocationName -ne '.' -and [Threading.Thread]::CurrentThread.GetApartmentState() -ne "STA") {
     $relaunch = @(
         "-NoProfile", "-STA", "-WindowStyle", "Hidden",
         "-ExecutionPolicy", "Bypass",
-        "-File", $PSCommandPath
+        "-File", "`"$PSCommandPath`""
     )
     if (-not [string]::IsNullOrWhiteSpace($Target)) {
-        $relaunch += @("-Target", $Target)
+        $relaunch += @("-Target", "`"$Target`"")
     }
+    if ($Uninstall) { $relaunch += '-Uninstall' }
     $proc = Start-Process -FilePath "powershell.exe" -ArgumentList $relaunch -WindowStyle Hidden -Wait -PassThru
     exit $proc.ExitCode
 }
@@ -73,7 +61,8 @@ function Test-JunkVisePath([string]$Path) {
 
 function Test-ViseScripts([string]$Scripts) {
     if ([string]::IsNullOrWhiteSpace($Scripts)) { return $false }
-    if (-not (Test-Path -LiteralPath $Scripts)) { return $false }
+    if (-not (Test-Path -LiteralPath $Scripts -PathType Container)) { return $false }
+    if ((Split-Path -Leaf $Scripts.TrimEnd('\','/')) -ne 'scripts') { return $false }
     $root = Split-Path -Parent $Scripts
     $dll = Join-Path $root "vise_core.dll"
     if (-not (Test-Path -LiteralPath $dll)) { return $false }
@@ -136,6 +125,21 @@ function Read-SettingsMap([string]$Path) {
     return $map
 }
 
+function Merge-SetupChoices([hashtable]$Map, [hashtable]$Setup) {
+    foreach ($key in $Setup.values.Keys) {
+        $Map[$key] = $Setup.values[$key]
+    }
+    if (!$Setup.explicit.Count) { return }
+    # Merge with the current save, not the copy read when the window opened.
+    # Config.from_save uses these markers to preserve choices like HUD Off.
+    $choices = $Map['studio_choices']
+    if ($choices -isnot [PSCustomObject]) { $choices = [PSCustomObject]@{} }
+    foreach ($key in $Setup.explicit.Keys) {
+        $choices | Add-Member -NotePropertyName $key -NotePropertyValue $Setup.explicit[$key] -Force
+    }
+    $Map['studio_choices'] = $choices
+}
+
 function Write-SettingsMap([string]$Path, [hashtable]$Map) {
     $ordered = [ordered]@{}
     foreach ($key in ($Map.Keys | Sort-Object)) {
@@ -170,16 +174,21 @@ function Get-Sha256Hex([string]$Text) {
     }
 }
 
+# The share runspace loads only install.ps1. Sort every object by ordinal key,
+# independent of Windows locale, and hash the exact bytes sent as answers.
+function ConvertTo-OrderedAnswer($Value) {
+    if ($Value -isnot [System.Collections.IDictionary]) { return $Value }
+    $ordered = [ordered]@{}
+    [string[]]$keys = @($Value.Keys)
+    [array]::Sort($keys, [StringComparer]::Ordinal)
+    foreach ($key in $keys) { $ordered[$key] = ConvertTo-OrderedAnswer $Value[$key] }
+    return $ordered
+}
+
 function Get-CanonicalAnswers([hashtable]$Answers) {
-    $kept = if ([bool]$Answers.kept) { "true" } else { "false" }
-    $answered = if ([bool]$Answers.answered) { "true" } else { "false" }
-    return '{"answered_setup":' + $answered +
-        ',"cars":"' + [string]$Answers.cars +
-        '","input":"' + [string]$Answers.input +
-        '","kept_settings":' + $kept +
-        ',"lang":"' + [string]$Answers.lang +
-        '","preset":"' + [string]$Answers.preset +
-        '","version":"' + [string]$Answers.version + '"}'
+    $json = ConvertTo-Json -InputObject (ConvertTo-OrderedAnswer $Answers) -Compress -Depth 6
+    if ($json -match '[^\x20-\x7e]') { throw 'Invalid setup answer characters.' }
+    return $json
 }
 
 function Install-ReportWatch([string]$Scripts) {
@@ -219,7 +228,7 @@ End If
 "@
         [System.IO.File]::WriteAllText((Join-Path $startup "CineCam report helper.vbs"), $boot.Replace("`n", "`r`n"), $utf8)
     }
-    Start-Sleep -Seconds 2
+    # watchReports already waits for the prior watch.lock to clear.
     $shell = New-Object -ComObject WScript.Shell
     [void]$shell.Run(('wscript.exe //B //Nologo "' + (Join-Path $helper "watch.vbs") + '"'), 0, $false)
 }
@@ -228,17 +237,97 @@ function Send-InstallAnswers([hashtable]$Answers) {
     $cfg = Read-ShareConfig
     if ($null -eq $cfg) { return $false }
     $base = $cfg.share_url.TrimEnd("/")
-    $canonical = Get-CanonicalAnswers $Answers
     try {
-        $ticket = Invoke-RestMethod -Method Post -Uri ($base + "/token") -ContentType "application/json" -Body "{}"
+        $canonical = Get-CanonicalAnswers $Answers
+        $ticket = Invoke-RestMethod -TimeoutSec 4 -Method Post -Uri ($base + "/token") -ContentType "application/json" -Body "{}"
         if ([string]::IsNullOrWhiteSpace($ticket.token) -or -not $ticket.exp) { return $false }
         $exp = [int]$ticket.exp
         $hash = Get-Sha256Hex ($ticket.token + "`n" + $exp + "`n" + $canonical)
         $payload = '{"token":"' + $ticket.token + '","exp":' + $exp + ',"hash":"' + $hash + '","answers":' + $canonical + "}"
-        Invoke-RestMethod -Method Post -Uri ($base + "/share") -ContentType "application/json" -Body $payload | Out-Null
+        Invoke-RestMethod -TimeoutSec 4 -Method Post -Uri ($base + "/share") -ContentType "application/json" -Body $payload | Out-Null
         return $true
     } catch {
         return $false
+    }
+}
+
+function Remove-OtherCineCamLanguages([string]$Scripts, [string]$Lang) {
+    if ([string]::IsNullOrWhiteSpace($Lang)) { $Lang = "en" }
+    $keep = @("en")
+    if ($Lang -ne "en" -and $keep -notcontains $Lang) { $keep += $Lang }
+    $lib = Join-Path $Scripts "lib"
+    if (Test-Path -LiteralPath $lib) {
+        Get-ChildItem -LiteralPath $lib -Filter "cinecam_*.luau" | ForEach-Object {
+            if ($_.Name -match '^cinecam_(lang|words|glyphs)_([a-z]{2})') {
+                if ($keep -notcontains $Matches[2]) {
+                    Remove-Item -LiteralPath $_.FullName -Force
+                }
+            }
+        }
+    }
+    $ui = Join-Path $Scripts "cinecam_ui"
+    if (Test-Path -LiteralPath $ui) {
+        Get-ChildItem -LiteralPath $ui -Filter "*.png" | ForEach-Object {
+            if ($_.Name -match '^cinecam_(words|text)_([a-z]{2})_') {
+                if ($keep -notcontains $Matches[2]) {
+                    Remove-Item -LiteralPath $_.FullName -Force
+                }
+            }
+        }
+    }
+}
+
+function Read-CineCamWebP([string]$Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $decoder = [Windows.Media.Imaging.BitmapDecoder]::Create(
+            $stream, [Windows.Media.Imaging.BitmapCreateOptions]::PreservePixelFormat,
+            [Windows.Media.Imaging.BitmapCacheOption]::OnLoad)
+        $frame = $decoder.Frames[0]
+        $frame.Freeze()
+        return $frame
+    } catch {
+        throw "Cannot decode $([IO.Path]::GetFileName($Path)). Install or update WebP Image Extensions from Microsoft Store and retry."
+    } finally { $stream.Dispose() }
+}
+
+function Install-CineCamArt([string]$Source, [string]$Destination, [string]$Lang) {
+    # Only the package uses WebP. Keep the paths and pixel sizes referenced by
+    # the shipped VISE sprite maps. Never write expanded images into the release.
+    $files = @(Get-ChildItem -LiteralPath $Source -Recurse -File | Where-Object {
+        $_.Name -notlike 'ViceCam_*' -and
+        ($_.Name -notmatch '^cinecam_(words|text)_([a-z]{2})_' -or $Matches[2] -in @('en',$Lang))
+    })
+    $shipped = @{}
+    $index = 0
+    $last = 0
+    foreach ($file in $files) {
+        $relative = $file.FullName.Substring($Source.Length + 1)
+        $path = [IO.Path]::Combine($Destination,$relative)
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+        if ($file.Extension -eq '.webp') {
+            $path = [IO.Path]::ChangeExtension($path,'png')
+            $frame = Read-CineCamWebP $file.FullName
+            $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
+            $encoder.Frames.Add($frame)
+            $stream = [IO.File]::Create($path)
+            try { $encoder.Save($stream) } finally { $stream.Dispose() }
+        } else {
+            [IO.File]::Copy($file.FullName,$path,$true)
+        }
+        $shipped[$path] = $true
+        $index++
+        $percent = 22 + [int](58 * $index / $files.Count)
+        if ($percent -ne $last) {
+            Report-InstallProgress $percent "Preparing Studio artwork"
+            $last = $percent
+        }
+    }
+    foreach ($folder in $Destination, (Join-Path $Destination 'studio\hud_parts')) {
+        if (!(Test-Path -LiteralPath $folder -PathType Container)) { continue }
+        Get-ChildItem -LiteralPath $folder -File -Filter '*.png' | Where-Object {
+            !$shipped.ContainsKey($_.FullName) -and $_.Name -match '^(cinecam_|vicecam_|hud_)'
+        } | Remove-Item -Force
     }
 }
 
@@ -254,6 +343,11 @@ function Install-CineCamFiles {
     if (-not (Test-Path -LiteralPath $source)) {
         throw "Source folder not found: $source"
     }
+    Add-Type -AssemblyName PresentationCore
+    $uiSource = Join-Path $source "cinecam_ui"
+    # Check the Windows decoder before changing anything on a quiet update.
+    [void](Read-CineCamWebP (Join-Path $uiSource 'studio\logo\newyear.webp'))
+    Report-InstallProgress 4 "Preparing the VISE scripts folder"
 
     $dataDir = Join-Path $Scripts ".data"
     New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
@@ -267,6 +361,10 @@ function Install-CineCamFiles {
         }
     }
 
+    $map = Read-SettingsMap $newSettings
+    $lang = [string]$Setup.lang
+    if (!$AskSetup -and $HadSettings -and $map['ui_lang']) { $lang = $map['ui_lang'] }
+    if ([string]::IsNullOrWhiteSpace($lang)) { $lang = "en" }
     $libTarget = Join-Path $Scripts "lib"
     New-Item -ItemType Directory -Force -Path $libTarget | Out-Null
 
@@ -281,9 +379,10 @@ function Install-CineCamFiles {
     Remove-Item -LiteralPath (Join-Path $Scripts "vicecam_fonts") -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $Scripts "vicecam_ui") -Recurse -Force -ErrorAction SilentlyContinue
 
-    Copy-Item -LiteralPath (Join-Path $source "cinecam.luau") -Destination $Scripts -Force
+    Report-InstallProgress 12 "Copying CineCam modules"
     $shippedLibs = @{}
     Get-ChildItem -LiteralPath (Join-Path $source "lib") -Filter "cinecam_*.luau" | ForEach-Object {
+        if ($_.Name -match '^cinecam_(lang|words|glyphs)_([a-z]{2})' -and $Matches[2] -notin @('en',$lang)) { return }
         Copy-Item -LiteralPath $_.FullName -Destination $libTarget -Force
         $shippedLibs[$_.Name] = $true
     }
@@ -296,81 +395,21 @@ function Install-CineCamFiles {
         Remove-Item -LiteralPath $_.FullName -Force
     }
 
-    $uiSource = Join-Path $source "cinecam_ui"
     $uiTarget = Join-Path $Scripts "cinecam_ui"
-    $docsUi = Join-Path $here "docs\screenshots"
-    if (Test-Path -LiteralPath $uiSource) {
-        New-Item -ItemType Directory -Force -Path $uiTarget | Out-Null
-        $logoMap = @{
-            "CineCam_logo.png" = "CineCam_logo.png"
-            "CineCam_xmas_logo.png" = "CineCam_xmas_logo.png"
-        }
-        foreach ($pair in $logoMap.GetEnumerator()) {
-            $fromDocs = Join-Path $docsUi $pair.Key
-            if (Test-Path -LiteralPath $fromDocs) {
-                Copy-Item -LiteralPath $fromDocs -Destination (Join-Path $uiSource $pair.Value) -Force
-            }
-        }
-        $wwwMedia = Join-Path $docsUi "CineCam-www\media"
-        $wwwMap = @{
-            "logo.png" = "CineCam_logo.png"
-            "xlogo.png" = "CineCam_xmas_logo.png"
-            "ny-logo.png" = "CineCam_ny_logo.png"
-            "ny-banner.png" = "CineCam_ny_banner.png"
-            "banner.png" = "CineCam_banner.png"
-            "holiday-banner.png" = "CineCam_xmas_banner.png"
-        }
-        foreach ($pair in $wwwMap.GetEnumerator()) {
-            $fromWww = Join-Path $wwwMedia $pair.Key
-            if (Test-Path -LiteralPath $fromWww) {
-                Copy-Item -LiteralPath $fromWww -Destination (Join-Path $uiSource $pair.Value) -Force
-            }
-        }
-        Add-Type -AssemblyName System.Drawing
-        Get-ChildItem -LiteralPath $uiSource -Filter "CineCam_*.png" | Where-Object { $_.Name -notlike "*_fit.png" } | ForEach-Object {
-            $img = [System.Drawing.Image]::FromFile($_.FullName)
-            try {
-                $w = $img.Width
-                $h = $img.Height
-                if ([Math]::Max($w, $h) -gt 2048) {
-                    $scale = 2048.0 / [Math]::Max($w, $h)
-                    $nw = [Math]::Max(1, [int][Math]::Round($w * $scale))
-                    $nh = [Math]::Max(1, [int][Math]::Round($h * $scale))
-                    $bmp = New-Object System.Drawing.Bitmap $nw, $nh
-                    $g = [System.Drawing.Graphics]::FromImage($bmp)
-                    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-                    $g.DrawImage($img, 0, 0, $nw, $nh)
-                    $g.Dispose()
-                    $fitName = [System.IO.Path]::GetFileNameWithoutExtension($_.Name) + "_fit.png"
-                    $fitPath = Join-Path $uiSource $fitName
-                    $bmp.Save($fitPath, [System.Drawing.Imaging.ImageFormat]::Png)
-                    $bmp.Dispose()
-                }
-            } finally {
-                $img.Dispose()
-            }
-        }
-        $shippedUi = @{}
-        Get-ChildItem -LiteralPath $uiSource -Filter "*.png" | ForEach-Object {
-            if ($_.Name -like "ViceCam_*") {
-                return
-            }
-            $dest = Join-Path $uiTarget $_.Name
-            if (Test-Path -LiteralPath $dest) {
-                Remove-Item -LiteralPath $dest -Force
-            }
-            Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
-            $shippedUi[$_.Name] = $true
-        }
-        Get-ChildItem -LiteralPath $uiTarget -File -ErrorAction SilentlyContinue | ForEach-Object {
-            if (-not $shippedUi.ContainsKey($_.Name)) {
-                Remove-Item -LiteralPath $_.FullName -Force
-            }
-        }
-    }
+    Install-CineCamArt $uiSource $uiTarget $lang
 
     $fontTarget = Join-Path $Scripts "cinecam_fonts"
     New-Item -ItemType Directory -Force -Path $fontTarget | Out-Null
+    Report-InstallProgress 82 "Copying Studio fonts"
+    Copy-Item -LiteralPath (Join-Path $source 'cinecam_fonts\studio') -Destination $fontTarget -Recurse -Force
+    $oldHud = Join-Path $Scripts "cinecam_ui\studio\instruments4"
+    if (Test-Path -LiteralPath $oldHud) {
+        Remove-Item -LiteralPath $oldHud -Recurse -Force
+    }
+    $oldDials = Join-Path $Scripts "lib\cinecam_drive_dials.luau"
+    if (Test-Path -LiteralPath $oldDials) {
+        Remove-Item -LiteralPath $oldDials -Force
+    }
     foreach ($font in @("segoeui.ttf", "segoeuib.ttf")) {
         $fontSource = Join-Path $env:WINDIR "Fonts\$font"
         if (Test-Path -LiteralPath $fontSource) {
@@ -380,34 +419,179 @@ function Install-CineCamFiles {
         }
     }
 
+    Report-InstallProgress 88 "Applying setup choices"
     if ($AskSetup -or (-not $HadSettings)) {
-        $map = Read-SettingsMap $newSettings
-        if (-not $HadSettings) {
-            $map["ui_lang"] = $Setup.lang
+        $map["ui_lang"] = $lang
+        if ($Setup.ContainsKey("values") -and $Setup.values) {
+            Merge-SetupChoices $map $Setup
+        } else {
             $map["cam_input"] = $Setup.input
             $map["cam_autocenter"] = if ($Setup.input -eq "mkb") { "off" } else { "console" }
             $map["cam_mode"] = $Setup.cars
             $map["cam_enabled"] = $true
             $map["camera_preset"] = $Setup.preset
-            Write-SettingsMap $newSettings $map
-        } elseif ($AskSetup) {
-            $map["ui_lang"] = $Setup.lang
-            $map["cam_input"] = $Setup.input
-            $map["cam_autocenter"] = if ($Setup.input -eq "mkb") { "off" } else { "console" }
-            $map["cam_mode"] = $Setup.cars
-            $map["camera_preset"] = $Setup.preset
-            Write-SettingsMap $newSettings $map
+        }
+        if ($Setup.ContainsKey("camera_preset") -and $Setup.camera_preset) { $map["camera_preset"] = [string]$Setup.camera_preset }
+        if ($Setup.ContainsKey("picture_preset") -and $Setup.picture_preset) { $map["picture_preset"] = [string]$Setup.picture_preset }
+        if ($Setup.ContainsKey("hud_preset") -and $Setup.hud_preset) { $map["hud_preset"] = [string]$Setup.hud_preset }
+        Write-SettingsMap $newSettings $map
+    }
+
+    Report-InstallProgress 92 "Preparing menu language"
+    Remove-OtherCineCamLanguages $Scripts $lang
+    Report-InstallProgress 95 "Setting up the report helper"
+    Install-ReportWatch $Scripts
+    # VISE reloads the entry when its timestamp changes. Publish it last.
+    Report-InstallProgress 99 "Finishing CineCam"
+    $entry = Join-Path $Scripts "cinecam.luau"
+    Copy-Item -LiteralPath (Join-Path $source "cinecam.luau") -Destination $entry -Force
+    (Get-Item -LiteralPath $entry).LastWriteTime = Get-Date
+    Report-InstallProgress 100 "CineCam is installed"
+}
+
+# Both the window and its worker build a fresh list. Never take deletion paths
+# from a settings file, and never recurse through a junction into another mod.
+function Get-CineCamRemoval([string]$Scripts, [string]$Startup = [Environment]::GetFolderPath('Startup')) {
+    if (!(Test-ViseScripts $Scripts)) { throw 'Select a valid VISE scripts folder.' }
+    $scripts = (Get-Item -LiteralPath $Scripts -Force).FullName
+    $source = Join-Path $here 'src\scripts'
+    $files = [Collections.Generic.List[string]]::new()
+    $dirs = [Collections.Generic.List[string]]::new()
+    $helper = Join-Path $scripts '.data\cinecam_send'
+    $settings = Join-Path $scripts '.data\cinecam.json'
+    $sent = Join-Path $scripts '.data\cinecam_report_sent.txt'
+
+    foreach ($path in $scripts, "$scripts\lib", "$scripts\.data", $helper) {
+        if (Test-Path -LiteralPath $path) {
+            $item = Get-Item -LiteralPath $path -Force
+            if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "Cannot safely remove files from $path. Select the original VISE folder."
+            }
         }
     }
 
-    Install-ReportWatch $Scripts
+    # A second VISE install may now own the current user's Startup shortcut.
+    if ($Startup) {
+        $boot = Join-Path $Startup 'CineCam report helper.vbs'
+        if ([IO.File]::Exists($boot) -and [IO.File]::ReadAllLines($boot) -contains ('watch = "' + $helper + '\watch.vbs"')) {
+            $files.Add($boot)
+        }
+    }
+    # Removing stamp.txt tells this installation's watcher to exit on its next poll.
+    foreach ($name in 'stamp.txt','watch.vbs','send_report.js','install_share.json','watch.lock') {
+        $path = Join-Path $helper $name
+        if ([IO.File]::Exists($path)) { $files.Add($path) }
+    }
+    if ([IO.Directory]::Exists($helper)) { $dirs.Add($helper) }
+    foreach ($path in "$scripts\cinecam.luau", "$scripts\.data\cinecam-install.log") {
+        if ([IO.File]::Exists($path)) { $files.Add($path) }
+    }
+    if ([IO.Directory]::Exists("$scripts\lib")) {
+        foreach ($path in [IO.Directory]::GetFiles("$scripts\lib", 'cinecam_*.luau')) {
+            $name = [IO.Path]::GetFileName($path)
+            if ([IO.File]::Exists("$source\lib\$name") -or $name -eq 'cinecam_drive_dials.luau') {
+                $files.Add($path)
+            }
+        }
+    }
+
+    # Match the installed PNGs to their packaged WebPs. Leave personal files
+    # and other scripts alone, even inside CineCam's own folders.
+    $pending = [Collections.Generic.Stack[string]]::new()
+    foreach ($folder in 'cinecam_ui','cinecam_fonts') {
+        if ([IO.Directory]::Exists("$scripts\$folder")) { $pending.Push("$scripts\$folder") }
+    }
+    while ($pending.Count) {
+        $dir = [IO.DirectoryInfo]::new($pending.Pop())
+        if ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Cannot remove a linked folder: $dir" }
+        $dirs.Add($dir.FullName)
+        foreach ($item in $dir.GetFileSystemInfos()) {
+            if ($item.Attributes -band [IO.FileAttributes]::Directory) {
+                $pending.Push($item.FullName)
+                continue
+            }
+            $relative = $item.FullName.Substring($scripts.Length + 1)
+            $original = Join-Path $source $relative
+            if ([IO.File]::Exists($original) -or
+                ($item.Extension -eq '.png' -and [IO.File]::Exists([IO.Path]::ChangeExtension($original,'webp'))) -or
+                $relative -in 'cinecam_fonts\segoeui.ttf','cinecam_fonts\segoeuib.ttf') {
+                $files.Add($item.FullName)
+            }
+        }
+    }
+    $saveFiles = @($settings,$sent | Where-Object { [IO.File]::Exists($_) })
+    foreach ($path in ($files.ToArray() + $saveFiles)) {
+        if ([IO.File]::Exists($path) -and ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Cannot remove a linked file: $path"
+        }
+    }
+    return @{ files=$files; dirs=$dirs; saves=$saveFiles }
 }
 
+function Uninstall-CineCamFiles([string]$Scripts, [bool]$KeepSettings = $true) {
+    Report-InstallProgress 2 'Checking the selected VISE folder'
+    $plan = Get-CineCamRemoval $Scripts
+    if (!$plan.files.Count -and ($KeepSettings -or !$plan.saves.Count)) {
+        throw 'No CineCam files to remove in this VISE folder.'
+    }
+    Report-InstallProgress 10 'Removing the report helper and scripts'
+    $count = 0
+    foreach ($path in $plan.files) {
+        # A running helper can remove watch.lock itself.
+        [IO.File]::Delete($path)
+        $count++
+        if ($count % 25 -eq 0) {
+            Report-InstallProgress (20 + [int](65 * $count / $plan.files.Count)) 'Removing CineCam files'
+        }
+    }
+    Report-InstallProgress 90 'Finishing cleanup'
+    $plan.dirs.Reverse()
+    foreach ($dir in $plan.dirs) {
+        if ([IO.Directory]::Exists($dir) -and ![IO.Directory]::GetFileSystemEntries($dir).Length) {
+            [IO.Directory]::Delete($dir, $false)
+        }
+    }
+    # Keep the sent marker with retained reports so reinstalling won't resend them.
+    if (!$KeepSettings) {
+        foreach ($path in $plan.saves) { [IO.File]::Delete($path) }
+    }
+    Report-InstallProgress 100 'CineCam is uninstalled'
+}
+
+function Install-QuietCineCam([string]$Scripts) {
+    $dataDir = Join-Path $Scripts ".data"
+    New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+    $newSettings = Join-Path $dataDir "cinecam.json"
+    foreach ($oldName in @("vicecam.json", "coilcam.json")) {
+        $oldSettings = Join-Path $dataDir $oldName
+        if ((Test-Path -LiteralPath $oldSettings) -and -not (Test-Path -LiteralPath $newSettings)) {
+            Copy-Item -LiteralPath $oldSettings -Destination $newSettings
+            break
+        }
+    }
+    $hadSettings = Test-Path -LiteralPath $newSettings
+    $baseline = Get-SetupBaseline (Read-SettingsMap $newSettings)
+    $setup = @{
+        lang = $baseline.values.ui_lang
+        input = "controller"
+        cars = "auto"
+        preset = $script:DefaultCameraPreset
+    }
+    Install-CineCamFiles -Scripts $Scripts -Setup $setup -AskSetup $false -HadSettings $hadSettings
+    $mode = if ($hadSettings) { 'quiet_keep' } else { 'quiet_fresh' }
+    [void](Send-InstallAnswers (Get-SetupAnswers $mode $setup.lang $baseline.inherited @{}))
+}
+
+# The UI workers dot-source just the installer functions. Never run a second installer.
+if ($MyInvocation.InvocationName -eq '.') { return }
+. (Join-Path $here "install_ui.ps1")
+. (Join-Path $here "install_gui.ps1")
+$script:UiVersion = Get-CineCamVersion $here
 $legacyDefault = Join-Path $env:LOCALAPPDATA "VODKA\scripts"
 
 if ($interactive) {
     try {
-        $result = Show-CineCamInstaller -StartTarget $Target -Root $here
+        $result = Show-CineCamInstaller -StartTarget $Target -Root $here -Uninstall:$Uninstall
     } catch {
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "CineCam") | Out-Null
@@ -438,40 +622,13 @@ $runnerDir = Split-Path -Parent $Target
 $viseOk = Test-Path -LiteralPath (Join-Path $runnerDir "vise_core.dll")
 $luauOk = Test-Path -LiteralPath (Join-Path $runnerDir "plugins\vise-luau.asi")
 if (-not $viseOk) {
-    Write-Warning "VISE is not installed in $runnerDir. Install VISE 0.9.8 first, or the scripts will not load. Pass -Target with the VISE scripts folder if this is not it."
+    Write-Warning "VISE was not found in $runnerDir. Install the latest VISE release (1.x or later) or pass -Target with your VISE scripts folder."
 }
 if (-not $luauOk) {
     Write-Warning "plugins\vise-luau.asi is missing. Luau scripts need it; enable vise-luau.asi in VISE."
 }
 
-$setup = @{
-    lang = "en"
-    input = "controller"
-    cars = "auto"
-    preset = "b:cinematic"
-    kept = $false
-}
-$dataDir = Join-Path $Target ".data"
-New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-$newSettings = Join-Path $dataDir "cinecam.json"
-foreach ($oldName in @("vicecam.json", "coilcam.json")) {
-    $oldSettings = Join-Path $dataDir $oldName
-    if ((Test-Path -LiteralPath $oldSettings) -and -not (Test-Path -LiteralPath $newSettings)) {
-        Copy-Item -LiteralPath $oldSettings -Destination $newSettings
-        break
-    }
-}
-$hadSettings = Test-Path -LiteralPath $newSettings
-Install-CineCamFiles -Scripts $Target -Setup $setup -AskSetup $false -HadSettings $hadSettings
-[void](Send-InstallAnswers @{
-    version = $script:UiVersion
-    lang = $setup.lang
-    input = ""
-    cars = ""
-    preset = ""
-    kept = $hadSettings
-    answered = $false
-})
+Install-QuietCineCam $Target
 Write-Host "CineCam installed to $Target"
 Write-Host "In game: F2 opens the menu, F3 toggles CineCam while in a vehicle."
 Write-Host (T "privacy")

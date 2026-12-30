@@ -1,5 +1,6 @@
-CineCam 2.1.2
-GTA VI 1.0.2.1 story mode on Windows with VISE 0.9.8
+CineCam V3
+OUT NOW!
+GTA VI 1.0.2.1 story mode on Windows with VISE 1.x or later
 
 INSTALL OR UPDATE
   New to CineCam? Follow START HERE.txt.
@@ -7,22 +8,24 @@ INSTALL OR UPDATE
   Choose the VISE scripts folder you play with. Your saved presets stay.
 
 YOUR FIRST DRIVE
-  F2 opens the menu. Choose Camera and move left or right to try a view.
+  F2 opens Studio. Left and Right browse cameras. Space or Y previews.
+  Enter or A applies the selected preset immediately.
+  Settings > Display changes the layout, theme and text size.
   F3 switches between CineCam and the normal game camera.
   Hold R3 to look behind. Click L3 + R3 together for Focus.
   Release the stick when the highlight ends to glide back to chase.
-  For a mouse, choose More > Input > Input mode > MKB.
+  For a mouse, choose Settings > Input > Input mode > MKB.
 
 SAVE A VIEW
   Pick a preset in a car. CineCam remembers it for that class.
-  Presets > Assign class sets a camera for a different vehicle class.
-  Save as new preset makes a copy. Save to changes the current preset.
+  Presets > Actions > Assign class sets a camera for another class.
+  Save as new preset makes a copy. Save changes the selected preset.
   Home toggles the forced preset for all vehicles.
-  Want less movement? Try More > Camera extras > Framing only.
+  Want less movement? Try Camera > Framing > Framing only.
 
 PRIVACY AND SUPPORT
-  Setup automatically shares anonymous answers to the installer questions, including your input and camera choices. Setup doesn’t send a recording of your drive. Bug reports are separate and only go out when you choose Send report.
-  F2 > More > Debug > Record session. Reproduce the problem.
+  Setup automatically shares basic installer answers, including your input and camera choices. Setup doesn't send a recording of your drive. Bug reports are separate and only go out when you choose Send report.
+  F2 > Settings > Help > Bug report > Record session. Reproduce the problem.
   Choose Stop recording and then Send report.
   https://etaif725.github.io/cinecam-site/report.html
 

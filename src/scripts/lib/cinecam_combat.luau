@@ -18,9 +18,10 @@ local Combat = {}
 
 local MIN_EASE_MS = 250 -- never reverse a visible glide in just a few frames
 local FOCUS_EASE_MS = 250 -- engine blends to the live game camera while the stick is already free
--- Focus already waits out its own release delay before it lets go, so the full combat
--- return delay on top only kept the game camera up longer.
-local FOCUS_RETURN = 0.10
+-- Focus already confirmed that it ended before it let go, so CineCam comes back at once, as
+-- quickly as it left. After Dead Eye in a drive-by, a short wait covers aim flags that drop
+-- for a few frames.
+local FOCUS_AIM_RETURN = 0.10
 local CABIN_RETURN = 0.25 -- seconds the first-person phone view must be gone before the chase returns
 
 local phase = "active" -- "active" | "out" | "game" | "in"
@@ -31,6 +32,8 @@ local by_phone = false -- the current handoff is for the phone (it always hands 
 local by_cabin = false -- that phone view is first person: the driver is hidden, so cut, never glide
 local by_nav = false -- Quick Navigation or cinematic: the game camera has to be free
 local by_focus = false -- Focus owns the view until its release delay expires
+local after_focus = false -- Focus or Dead Eye was part of this handoff, even if aim outlasted it
+local aimed = false -- so was aiming or shooting
 local by_loadout = false -- hold LB / Tab: the loadout wheel needs the game camera and right stick
 local function smoothstep(t: number): number
 	t = math.clamp(t, 0, 1)
@@ -85,6 +88,7 @@ local function reset()
 	by_nav = false
 	by_focus = false
 	by_loadout = false
+	after_focus, aimed = false, false
 end
 
 Combat.reset = reset
@@ -95,7 +99,6 @@ Combat.reset = reset
 --   arrow_factor: 0..1 multiplier for arrow alpha
 --   view_factor:  0..1 how much of the CineCam view is on screen (for the speed effects)
 function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number, number)
-	ctx.focus_return = false
 	if not ctx.in_vehicle then
 		reset()
 		return false, nil, 1.0, 1.0
@@ -115,7 +118,8 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number, number)
 		by_loadout = false
 	elseif ctx.focus then
 		hot, why = true, "focus"
-		by_focus = true
+		by_focus, after_focus = true, true
+		aimed = aimed or ctx.aim_cam == true or ctx.free_aim == true
 		by_phone, by_nav, by_loadout = false, false, false
 	elseif ctx.nav then
 		hot, why = true, "markers"
@@ -129,9 +133,10 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number, number)
 		by_phone = false
 		by_nav = false
 		by_focus = false
-	elseif cfg.combat_handoff or cfg.combat_hide_arrows then
+	elseif cfg.cam_framing_only or cfg.combat_handoff or cfg.combat_hide_arrows then
 		hot, why = detect_combat(ctx, cfg)
 		if hot then
+			aimed = true
 			by_phone = false
 			by_nav = false
 			by_focus = false
@@ -147,13 +152,17 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number, number)
 		by_nav = false
 		by_focus = false
 		by_loadout = false
+		after_focus, aimed = false, false
 	end
 
 	if not by_phone then
 		by_cabin = false
 	end
+	if by_phone or by_nav or by_loadout then
+		after_focus, aimed = false, false
+	end
 
-	local return_delay = if by_focus then math.min(cfg.return_delay, FOCUS_RETURN)
+	local return_delay = if after_focus then (if aimed then math.min(cfg.return_delay, FOCUS_AIM_RETURN) else 0)
 		elseif by_cabin then math.min(cfg.return_delay, CABIN_RETURN) else cfg.return_delay
 	local calm = not hot and ctx.clock - last_hot >= return_delay
 	local blend = cfg.blend_seconds
@@ -165,8 +174,8 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number, number)
 	end
 	local function start_in()
 		phase = "in"
-		ctx.focus_return = by_focus
-		ease_ms = math.max(MIN_EASE_MS, (1 - level) * blend * 1000)
+		ease_ms = if after_focus then math.min(FOCUS_EASE_MS, blend * 1000)
+			else math.max(MIN_EASE_MS, (1 - level) * blend * 1000)
 	end
 
 	if (by_cabin or by_focus) and hot then
@@ -202,7 +211,7 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number, number)
 		if hot then
 			start_out()
 		else
-			level += dt / blend
+			level += dt / (if after_focus then math.min(FOCUS_EASE_MS / 1000, blend) else blend)
 			if level >= 1 then
 				level = 1
 				phase = "active"
@@ -212,11 +221,13 @@ function Combat.tick(dt: number, ctx, cfg): (boolean, number?, number, number)
 
 	local stepping_aside = phase == "out" or phase == "game"
 	local hands_off = by_phone or by_nav or by_focus or by_loadout or cfg.combat_handoff
-	local suspended = hands_off and stepping_aside
+	-- Keep navigation fades independent of the lens. Framing only leaves
+	-- special views to the game immediately, without a preset return delay.
+	local suspended = if cfg.cam_framing_only then hot else hands_off and stepping_aside
 	local hide_arrows = by_phone or by_nav or by_focus or by_loadout or cfg.combat_hide_arrows
 	local arrow_factor = if hide_arrows then smoothstep(level) else 1.0
 	local view_factor = if hands_off then smoothstep(level) else 1.0
-	if not hands_off then
+	if cfg.cam_framing_only or not hands_off then
 		ease_ms = nil
 	end
 	return suspended, ease_ms, arrow_factor, view_factor

@@ -7,7 +7,7 @@ Navigation
 Presets
 Mehr
 Steuerung
-Kamera-Extras
+Kamerasteuerung
 Effekte
 Farben
 Kampf
@@ -16,7 +16,7 @@ Gespeicherte Einstellungen
 Über CineCam
 Debug
 Sprache
-Menüsprache. Englisch, Spanisch, Russisch, Ukrainisch, Französisch, Deutsch und Portugiesisch.
+Menüsprache. Englisch, Spanisch, Russisch, Ukrainisch, Französisch, Deutsch, Portugiesisch, Hebräisch, Arabisch, Persisch, Urdu, Japanisch, Koreanisch und traditionelles Chinesisch.
 Benanntes Preset
 Links und Rechts wechseln das Preset. Autos behalten diese Ansicht. Motorräder starten mit Motorrad fern. Motorboote und Jetskis starten mit Motorrad nah.
 Preset erzwingen
@@ -43,9 +43,9 @@ Links und Rechts wählen den Typ dieses Fahrzeugs, wenn die Erkennung falsch lie
 Preset
 Links und Rechts laden ein Preset. Autos behalten diese Ansicht. Motorräder starten mit Motorrad fern, E-Roller mit Scooter, Motorboote und Jetskis mit Motorrad nah.
 Abstand
-Abstand der Kamera zum Auto. Ansichten für Motorrad und Roller können näher als 10 ft heran.
+Abstand der Kamera zum Auto. Ansichten für Motorrad und Roller können näher als %s heran.
 Höhe
-Höhe der Kamera über dem Auto. Motorradansichten können bis zum Lenker herunter. Hubschrauberverfolgung bleibt zwischen 85 ft und 115 ft.
+Höhe der Kamera über dem Auto. Motorradansichten können bis zum Lenker herunter. Hubschrauberverfolgung bleibt zwischen %s und %s.
 Seite
 Verschiebt die Kamera nach links oder rechts, zum Beispiel für eine Lenker- oder Cockpitansicht.
 Neigung
@@ -77,27 +77,27 @@ Stärke des Neonlichts entlang der Chevrons. 0 schaltet es aus.
 Deckkraft der Linie
 Deckkraft der Routenlinie. Unter 100% zeichnet das Spiel sie gepunktet.
 Erscheinen ab
-Ab diesem Abstand zur Kurve erscheinen die Pfeile.
+Ab diesem Abstand zur Kurve erscheinen die Pfeile in voller Stärke.
 Ausblendstrecke
-Wie sanft die Pfeile beim Näherkommen verblassen.
+Die Pfeile bleiben in voller Farbe und vollem Leuchten, bis sie verschwinden. Diese Strecke bleibt für ältere Einstellungen erhalten.
 Verschwinden ab
-Die Pfeile bleiben voll sichtbar, bis Sie nah dran sind. Dann verblassen sie und sind ab diesem Abstand weg.
+Die Pfeile bleiben in voller Farbe und vollem Leuchten bis zu diesem Abstand und sind dann weg.
 Eigene Farben
 Regler für Rot, Grün und Blau der Missions- und Zielfarbe.
 Menü-Design
-Weihnachten ist seit 2.0 der Standard. Neujahr 2027 ist golden und nächtlich. CineCam nutzt die gewohnten Farben.
-Einheiten
-Einheit für alle Abstände im Menü.
-Kamera-Extras
-Modus, Garagen und Läden, Rückwärtsfahrt, Kollision, Umschauen, Drohnenzoom, automatisches Zentrieren und Burnout-Zoom.
+Wechsle das Design ohne Änderung des Layouts.
+Maßsystem
+Auto nutzt für Englisch ft, mi und mph, sonst m, km und km/h. Ein fest gewähltes System bleibt beim Sprachwechsel erhalten.
+Steuerung
+Aktivierung von CineCam, Blicksteuerung und Drohnenzoom einstellen.
 Steuerung
 Controller oder Maus und Tastatur. Das Umsehen steuert immer das Spiel. Mit MKB erscheint der Mauszeiger im Menü.
 Effekte
-Tempo, Nitro und Drift: weiteres Sichtfeld, Rütteln, Streifen und Driftkamera.
+Stelle die Unfallzeitlupe für alle Presets und die Effekte für Tempo, Drift und Nitro ein.
 Kampf
 Was CineCam macht, wenn Sie aus einem Fahrzeug zielen oder schießen.
 Tastenbelegung
-Menü- und Kameratasten neu belegen.
+Menü-, Kamera-, Preset- und Bildtasten neu belegen.
 Gespeicherte Einstellungen
 Speichert die aktuelle Ansicht, die Zooms, das Zentrieren und das Design.
 Über CineCam
@@ -157,9 +157,9 @@ Die Kamera fällt etwas zurück und sinkt ab, als würde das Auto ihr davonfahre
 Rütteln
 Ein starkes, schnelles Rütteln während Nitro.
 Streifen am Bildrand
-Weiße Tempolinien an den Bildrändern.
+Wähle weiße Linien, goldene Doppelstriche oder Neonlicht.
 Windstreifen in 3D
-Zarte weiße Windstreifen, die am Auto vorbeiziehen.
+Wähle das Aussehen der 3D-Streifen am Auto.
 Driftkamera
 Beim Driften folgt die Kamera der echten Fahrtrichtung und zeigt die Seite des Autos.
 Spielraum beim Driften
@@ -197,9 +197,9 @@ Enter drücken, dann die neue Taste oder den Pad-Knopf.
 CineCam an/aus
 Enter drücken, dann die neue Taste oder den Pad-Knopf.
 Taste zum Erzwingen
-Schaltet das erzwungene Preset an und aus. Nur Tastatur. Welches Preset gilt, wählen Sie im Tab Presets.
+Schaltet das erzwungene Preset an und aus. Nur Tastatur. Welches Preset gilt, wählen Sie im Tab Kamera.
 Tasten zurücksetzen
-F2 für das Menü, F3 für die Kamera, Pos1 für das erzwungene Preset.
+F2 für das Menü, F3 für die Kamera, Pos1 für das erzwungene Preset, Ende für die Bildsteuerung.
 Auch in VISE Menu
 Einstellungen speichern
 Speichert alle CineCam-Einstellungen, die aktuelle Ansicht, das aktive Preset, die Zooms, das Zentrieren und das Design.
@@ -244,10 +244,11 @@ Zuerst Sitzung aufnehmen drücken. Es wird nichts gesammelt, bis Sie das tun.
 Zuerst Aufnahme stoppen drücken.
 Bericht wird gesendet. Sie können weiterspielen.
 Weihnachten
-Neujahr 2027
-CineCam
-Imperial (ft)
-Metrisch (m)
+Neujahr
+Klassisch
+Auto (nach Sprache)
+Imperial (ft / mi)
+Metrisch (m / km)
 Controller
 MKB
 Per Taste
@@ -268,7 +269,6 @@ Filmverfolgung
 Flugdrohne
 Dynamische Drohne
 Hubschrauberverfolgung
-Tief und nah
 Eigenes %d
 Ungespeicherte Ansicht
 %s (geändert)
@@ -306,13 +306,18 @@ Rot
 Violett
 Gold
 Eigene
-Fahrkamera für GTA VI.
+Verfolgerkameras für den Story-Modus von GTA VI.
 ERSTELLT VON
-DANKE
+Ich bin Softwareentwickler und programmiere mit KI-Agenten. Ich bin auch Ehemann, Gamer und Nerd. Ich spiele Gitarre und Schlagzeug.
+Wenn dir CineCam gefällt, hilf mir, meine Frau davon zu überzeugen, dass sich die paar Dutzend Stunden gelohnt haben. Bleiben wir bei "ein paar Dutzend", okay?
+Ich freue mich über Feedback! Ein Bug? Schick zuerst einen Debug-Bericht. Schreib dann einen Kommentar auf der Downloadseite oder öffne ein Issue auf GitHub.
+Du magst CineCam? Erzähl deinen Freunden davon und gib der Mod 5 Sterne auf der Downloadseite, einen auf GitHub oder beides ;)
+Steuerung, Mitwirkende und Hinweis
+MITWIRKENDE
 HINWEIS
 VISE von letilav0 und Mitwirkenden
-ViceCam wurde von PEVsufferer erstellt. CineCam ist ein eigener Mod.
-CineCam ist eine Konsolen-Fahrkamera, zuerst für den Controller gedacht. Maus und Tastatur bleiben so oder so simuliert. Die MKB-Unterstützung kann vorerst noch fehlen. Eine bessere MKB-Unterstützung ist für später geplant.
+ViceCam ist ein eigenständiger Mod von PEVsufferer.
+CineCam läuft am besten mit Controller. Maus und Tastatur werden simuliert. Eine bessere Unterstützung ist geplant.
 Von Fans für den Einzelspieler gemacht. Keine Verbindung zu Rockstar Games, Take-Two Interactive oder einem Fahrzeughersteller.
 Taste oder Pad-Knopf drücken   Esc bricht ab
 Hexfarbe eingeben   Enter übernimmt   Esc bricht ab
@@ -402,7 +407,7 @@ Ein Schwanken im Stil von GTA IV für Autos und Motorräder.
 Stärke des Schwankens
 Tempo des Schwankens
 CineCam: Effekte
-Tempo-, Nitro- und Drifteffekte.
+Unfallzeitlupe und Fahreffekte.
 Die Nitroeffekte darunter wirken, solange Nitro läuft.
 Wie weit Nitro das Sichtfeld höchstens öffnet, bei jedem Preset.
 Die Kamera fällt etwas zurück und sinkt ab, wenn das Auto beschleunigt.
@@ -413,11 +418,11 @@ Neonpfeile für Kurven und die Linie auf Ihrer GPS-Route.
 Neon-Chevrons über der Spur an der nächsten Kurve.
 Wechselt durch die Farben. Eigene RGB-Farben stellen Sie im F2-Menü ein.
 Deckkraft der Routenlinie.
-Die Pfeile bleiben voll sichtbar, bis Sie nah dran sind. Dann verblassen sie und sind ab diesem Abstand weg, noch vor der Kurve.
+Die Pfeile bleiben in voller Farbe und vollem Leuchten bis zu diesem Abstand und sind dann weg, noch vor der Kurve.
 Stärke des Neonlichts entlang der Chevrons.
-Einheiten für jeden CineCam-Abstand.
-Einheiten: %s   ( > )
-Weihnachten ist seit 2.0 der Standard. Neujahr 2027 ist golden und nächtlich. CineCam nutzt die gewohnten Farben.
+Auto nutzt für Englisch ft, mi und mph, sonst m, km und km/h. Ein fest gewähltes System bleibt beim Sprachwechsel erhalten.
+Maßsystem: %s   ( > )
+Wechsle das Design ohne Änderung des Layouts.
 Menü-Design: %s   ( > )
 CineCam: Steuerung
 Controller oder Maus und Tastatur.
@@ -428,7 +433,7 @@ Drive-by-Übergabe und Tasten.
 Wechselt sanft zur Schusskamera des Spiels, solange Sie zielen oder schießen.
 Blendet die Pfeile aus, solange Sie zielen oder schießen.
 Öffnet die Seite Tastenbelegung im F2-Menü.
-Tasten neu belegen (Menü %s, Kamera %s, Zielen %s, Preset %s)
+Tasten neu belegen (Menü %s, Kamera %s, Zielen %s, Preset %s, Bild %s)
 Setzt alle CineCam-Einstellungen auf Filmverfolgung zurück.
 Alles auf Filmverfolgung zurücksetzen
 CineCam: Gespeicherte Einstellungen
@@ -468,8 +473,336 @@ Vergisst das gemerkte Preset fuer die Klasse in der Zuweisungszeile. Die Klasse 
 Werkswerte wiederherstellen
 Setzt das aktuelle eingebaute Preset auf die Werte zurueck, mit denen CineCam ausgeliefert wurde.
 Nur Bildausschnitt
-Nutzt nur Abstand, Hoehe, Neigung und FOV. Blick, Gelaende und Uebergaenge bleiben beim Spiel.
+Nur Abstand und Sichtfeld ändern sich. Das Spiel steuert Höhe und Bewegung. CineCam-Effekte sind aus.
 Werkswerte fuer %s wiederhergestellt
 %s der Klasse %s zugewiesen
 Zuweisung fuer %s geloescht
 %s zuweisen: %s
+Kurvenblick
+Wie weit die Kamera bei diesem Preset in die Kurve blickt. Bei null ist der Effekt aus.
+FOV beim Bremsen
+Bei starkem Bremsen nimmt die Kamera die Sichtfelderweiterung durch hohes Tempo zurück.
+Autopilot
+Setze im freien Spiel einen Wegpunkt. Lenke oder tritt auf ein Pedal, um selbst zu übernehmen.
+Fahrt starten
+Fahrt beenden
+Tempoprofil
+Wähle das Tempo. Faultier fährt am langsamsten und Mad Max am schnellsten.
+Am Ziel anhalten
+Ein: Das Auto hält am Wegpunkt. Aus: Du übernimmst kurz vor dem Ziel.
+Faultier
+Entspannt
+Standard
+Eilig
+Mad Max
+Autopilot aktiviert
+Autopilot deaktiviert
+Du hast dein Ziel erreicht
+Autopilot nicht verfügbar
+Autopilot unterbrochen. Übernimm das Steuer.
+Du hast wieder die Kontrolle
+Ziel in der Nähe. Übernimm das Steuer.
+Parkplatz suchen
+Rückwärts einparken
+Vorwärts einparken
+Rückwärts ausparken
+Fahre langsam an geparkten Autos vorbei. Halte am weißen Pfeil, um die nächste Lücke zu wählen.
+Fahre ein Stück zurück, wenn der Weg frei ist. Während der Fahrt erst nach längerer Blockade verfügbar.
+Keine freie Lücke in der Nähe
+Weg blockiert. Übernimm das Steuer.
+Eingeparkt
+Weg blockiert. Wähle Rückwärts ausparken.
+Original nah
+Original normal
+Original fern
+Spielkamera
+CineCam-Bildausschnitt
+Gemessener Bildausschnitt
+Bild
+Bild
+Farbe, Belichtung und Kontrast des Spielbilds. Keine Extra-Dateien.
+Bildsteuerung
+Schaltet die Bildanpassung von CineCam ein oder aus. Aus zeigt das Originalbild. Ende auf der Tastatur schaltet sie während des Spiels um.
+Preset
+Links und Rechts laden einen Bildlook. (geändert) heißt, die Regler passen nicht mehr zu diesem Preset und sind noch nicht darin gespeichert. Die Regler selbst landen trotzdem in der Einstellungsdatei.
+Original
+Vanilla Enhanced
+Filmmaker-Modus
+Sonnenuntergang
+Nachtfahrt
+Speichert die aktuellen Bildregler in diesem Preset.
+Als neues Bild speichern
+Behält dieses Bild als eigenes Preset. Bis zu 10.
+Setzt dieses eingebaute Bildpreset auf die Werkswerte zurück.
+Benennt dieses eigene Bildpreset um.
+Löscht dieses eigene Bildpreset und kehrt zu Original zurück.
+Farbtemperatur
+Lampenfarbe in Kelvin. 6500 K ist Natürlich. Kleinere Zahlen wärmen das Bild, größere kühlen es. Natürlich lässt das Spielbild.
+Sättigung
+Wie stark die Farben sind. 100% behält die Spielfarbe.
+Belichtung
+Heller oder dunkler als das Spiel. Anheben, um dunkle Straßen zu zeigen.
+Kontrast
+Stärkerer oder weicherer Kontrast als das Spielbild.
+Original zeigen
+Ein: das Originalbild, deine Werte bleiben. Aus: dein Bild wieder.
+Bild zurücksetzen
+Stellt das Originalbild in einem Schritt wieder her.
+Bild
+Neutral
+%d K
+%d K Warm
+%d K Natürlich
+%d K Kalt
+Bildsteuerung nicht verfügbar
+CineCam: Bild
+Bildpresets, Farbtemperatur, Sättigung, Belichtung und Kontrast. Ende auf der Tastatur schaltet die Bildsteuerung.
+Bildtaste
+Schaltet die Bildsteuerung ein und aus. Nur Tastatur.
+Die Bildsteuerung braucht eine Taste der Tastatur
+Bild an
+Bild aus
+Fahrzeugsteuerung
+Blinker, Warnblinker und der Schalter für das Fahrzeug-HUD.
+HUD-Instrumente
+Das Tempo bleibt sichtbar. Wähle die weiteren Anzeigen für unterstützte Fahrzeuge.
+Drehzahlmesser
+Kraftstoff
+Nitro
+HUD-Größe
+Ändert die Größe der Instrumente.
+HUD-Höhe
+Normal lässt unter den Instrumenten Platz. Tief setzt sie unten in die Ecke.
+Automatische Blinker
+Blinkt vor dem Abbiegen auf deiner GPS-Route. Beim Wenden wird links geblinkt.
+Warnblinker am Ziel
+Schaltet am GPS-Ziel den Warnblinker ein. Er bleibt an, wenn du aussteigst, und geht aus, wenn du weiterfährst.
+Fahrzeug-HUD
+Zeigt beim Fahren Tempo und Blinker an. Die Anzeige passt sich der Fahrzeugklasse an.
+Start
+Bild
+Einstellungen
+Seitenleiste
+Scheitelpunkt
+Kompakt
+Kontaktbogen
+Bauplan
+Klein
+Normal
+Groß
+Normal
+Tief
+PS5
+Xbox
+PC
+Layout
+Ändere die Anordnung der Tabs und Bedienelemente im Menü.
+Textgröße
+Bei größerem Text passen weniger Zeilen auf den Bildschirm.
+Bewegung reduzieren
+Öffne und schließe das Menü sofort. Seitenwechsel ohne Animation.
+Tastensymbole
+Auto folgt dem zuletzt genutzten Gerät. Deine Tastenbelegung bleibt gleich.
+Anzeige
+Passe das Aussehen und die Animationen des Menüs an.
+Anzeige zurücksetzen
+Setze nur die Anzeigeeinstellungen des Menüs zurück.
+Hilfe
+Hier findest du Infos zu CineCam, Diagnosen und Sitzungsberichte.
+Presets verwalten
+Öffne die Bibliothek für diese Einstellung.
+Filmmaker-Modus
+Schalte Bewegungsunschärfe und Linseneffekte aus, soweit das Spiel es zulässt.
+Fahrzeuge
+Lege fest, wie die Kamera verschiedenen Fahrzeugen folgt.
+Parken
+Suche einen Parkplatz oder fahre rückwärts aus der Lücke, wenn der Weg frei ist.
+Burnout-Zoom
+Wähle die Burnout-Ansicht für jede Fahrzeuggruppe.
+Drohnenzoom
+Stelle den automatischen Zoom und seine Grenzen für beide Drohnen ein.
+Betrunkene Kamera
+Stelle ein, wie stark und wie schnell die Kamera schwankt.
+Preset-Gruppe
+Wechsle zwischen mitgelieferten und eigenen Presets.
+Bibliothek
+Durchsuche die Kamera- oder Bild-Presets.
+Preset bearbeiten
+Bearbeite eine Kopie. Das Preset ändert sich erst beim Speichern.
+Preset anwenden
+Nutze diese Einstellungen jetzt. Das gespeicherte Preset bleibt unverändert.
+Preset-Vorschau
+Teste das Preset im Spiel, ohne es anzuwenden.
+Preset erstellen
+Speichere eine eigene Kopie unter Meine Presets.
+Preset erzwingen
+Verwende dieses Kamera-Preset für alle Fahrzeugklassen.
+Änderungen verwerfen
+Verwirf den Entwurf und behalte das gespeicherte Preset.
+Aktiv
+Geändert
+Ja
+Nein
+Auswählen
+Zurück
+Vorschau
+Zurücksetzen
+Anwenden
+Schließen
+Zurückkehren
+Speichern
+Bearbeiten
+Erstellen
+Löschen
+Umbenennen
+Wiederherstellen
+Abbrechen
+Bestätigen
+Leerzeichen
+Umschalt
+Löschen
+Verwalten
+Mitgeliefert
+Meine Presets
+%d / 10
+Gespeichert
+Aktuell
+Ungespeicherte Änderungen verwerfen?
+Geänderte aktuelle Einstellungen ersetzen?
+Ändert auch den Standard für andere Autos.
+Die Änderung betrifft alle Klassen, die dieses Preset verwenden.
+Zu entfernende Verweise
+Das Fahrzeug oder Preset hat sich geändert. Versuche es erneut.
+Hier nicht verfügbar
+Erzwungenes Preset
+Fahrzeugstandard
+Klassenzuweisung
+Spielkamera
+Steige in ein Fahrzeug, um eine Kamera zu testen oder anzuwenden.
+Tabs
+Vergleichen
+Aktionen
+Anpassen
+Blättern
+Ausgewählt
+Kameravorgabe
+Bildlook
+Sichtfeld
+Gilt für
+Änderungen werden für die Fahrt gespeichert. Deine Vorgabe bleibt unverändert.
+Bildausschnitt
+Position, Sichtfeld und Folgegeschwindigkeit der Kamera einstellen.
+Farbe und Licht
+Farben und Belichtung anpassen. Unter Bild mit dem Original vergleichen.
+Routenstil
+Pfeilanzahl, Leuchten und Helligkeit der Fahrbahnmarkierung einstellen.
+Abbiegeabstände
+Abstände für das Ein- und Ausblenden der Pfeile vor Kurven wählen.
+Sprache und Maße
+Menüsprache und Einheiten für Entfernung und Geschwindigkeit wählen.
+Bereich
+Werkzeug wechseln und Änderungen behalten. Speichern übernimmt alle Bereiche.
+Weitere Aktionen für das gewählte Preset.
+Driftspuren
+Beim Driften ziehen die Hinterräder farbige Spuren, auch ohne Driftkamera.
+Reifenrauch
+Zeigt bei Drifts und Burnouts Rauch an den durchdrehenden Rädern.
+Rauchfarben
+Färbe den Rauch der linken und rechten Reifen. Reifenrauch muss an sein.
+Farbanteil
+Wie viel von deiner Farbe im Rauch steckt. Der Rest ist weiß.
+Rauch links
+Rauch der Reifen auf der linken Seite.
+Rauch rechts
+Rauch der Reifen auf der rechten Seite.
+Farbvorlage
+Rot
+Grün
+Blau
+Hex-Farbe
+Gib eine Hex-Farbe ein, zum Beispiel 5AC8FA.
+Rauch zurücksetzen
+Weiß auf beiden Seiten, Farbanteil 60%.
+Klassisch
+Puls
+Neon
+Glut
+Dunst
+Dicht
+Unfallzeitlupe
+Verlangsamt das Spiel bei heftigen Aufprällen und Überschlägen im freien Spiel. Gilt für alle Kamera-Presets.
+Zeitlupenstärke
+Bei 95% läuft das Spiel mit 5% der normalen Geschwindigkeit.
+Maximale Dauer
+Höchstdauer pro Unfall in echten Sekunden, inklusive Rückkehr zum normalen Tempo.
+Tempoeffekte
+Passe Effektstärke, Sichtfeld und Vibrationen an.
+HUD-Studio
+HUD-Voreinstellung
+Wähle ein HUD und weise es dieser Klasse zu.
+Als neues HUD speichern
+Ebenen bearbeiten, Anzeigen verschieben und jeder Klasse ein HUD zuweisen.
+Dieses HUD speichern. Klassenzuweisungen bleiben erhalten.
+Blättere mit links und rechts. Anwenden gibt dieses HUD der Klasse, die du gerade fährst.
+Beginne mit einem anderen kompletten Satz Anzeigen. Deine Änderungen bleiben, wo sie passen.
+Tausche die aufgedruckten Zahlen und Striche.
+Wähle eine Anzeige oder ändere alle auf einmal.
+Blende diese Anzeige ein oder aus.
+Verschiebe diese Anzeige oder ändere ihre Größe. Die Vorschau folgt jedem Schritt.
+Jede Anzeige besteht aus Ebenen. Wähle die Ebene, die du ändern willst.
+Blende diese Ebene ein oder aus.
+Nimm diese Ebene aus einem anderen Set.
+Blättere durch die Farben oder drücke Auswählen und gib einen Hex-Code ein.
+Senke den Wert, dann scheint die Ebene darunter durch.
+Dieses HUD löschen und seine Klassenzuweisungen entfernen.
+HUD
+Satz
+Anzeige
+Ebene
+Basissatz
+Skalensatz
+Anzeige bearbeiten
+Anzeige zeigen
+Quer
+Runter
+Größe
+Ebene
+Ebene zeigen
+Teil
+Farbe
+Deckkraft
+Alle Anzeigen
+Tempo
+Drehzahl
+Kraftstoff
+NOS
+Leuchten
+Träger
+Zifferblatt
+Ring
+Striche
+Zahlen
+Einheit
+Roter Bereich
+Zeiger
+Nabe
+Ziffern
+Leuchten
+Glas
+Flecken
+Abnutzung
+Luftfahrt
+Analoges Motorrad
+OLED-Motorrad
+Formel Carbon
+Marine
+Roller LCD
+Limousine ABS
+Street Tuner
+Walnuss Klassik
+HUD erzwingen
+An: Das erzwungene HUD gilt für jedes Auto. Boote, Flugzeuge, Motorräder und Roller behalten das HUD ihrer Klasse.
+Erzwungenes HUD
+Links und Rechts wählen das HUD, das erzwungen wird. Eingebaute und eigene HUDs funktionieren beide.
+Wählen Sie das HUD, das auf jedem Auto gilt.
+Erzwungenes HUD: %s   ( > )

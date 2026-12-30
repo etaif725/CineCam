@@ -2,6 +2,7 @@
 local Presets = require("cinecam_presets")
 local Combat_ = require("cinecam_combat")
 local Collision = require("cinecam_collision")
+local Director = require("cinecam_director")
 world.in_vehicle, world.skip_hud = true, true
 Config.set("cam_mode", "auto")
 Config.set("drunk_enabled", false)
@@ -52,10 +53,17 @@ tick(80)
 				world.gp_yaw = car_yaw_deg()
 				for _ = 1, 240 do frame(17, false, turn, 45) end
 				local lx, ly, lz = frame(17, false, turn, 45)
+				local shot = Director.shot()
 				local worst, usual = 0, 0
 				local function step(x, y, z)
 					local distance = math.sqrt((x - lx)^2 + (y - ly)^2 + (z - lz)^2)
 					lx, ly, lz = x, y, z
+					-- A deliberate edit changes the boom in one frame. Measure
+					-- late-read jitter within each shot, including moving cutaways.
+					if shot ~= Director.shot() then
+						shot = Director.shot()
+						return 0
+					end
 					return distance
 				end
 				-- A turning flight shot swings by itself. Only count what the late reads add.

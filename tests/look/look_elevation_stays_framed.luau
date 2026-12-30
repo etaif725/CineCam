@@ -3,7 +3,7 @@ local Presets_ = require("cinecam_presets")
 local Config_ = require("cinecam_config")
 start_driving()
 
-local look_presets = { "b:street_chase", "b:low_tight", "b:cinematic" }
+local look_presets = { "b:street_chase", "b:cinematic" }
 local look_rides = {
 	{ name = "sedan", model = "stanier", vtype = "car", box = { -1.0, -2.3, -0.5, 1.0, 2.3, 1.4 } },
 	{ name = "van", model = "speedo", vtype = "car", box = { -1.15, -2.8, -0.55, 1.15, 2.7, 2.25 } },

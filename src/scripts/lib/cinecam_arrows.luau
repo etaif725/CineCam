@@ -8,8 +8,8 @@
 -- Once per turn: route detections (every 250 ms) feed a tracker. Once a turn is picked, its
 -- row is planted on the road at the corner (where the approach meets the exit, snapped to the
 -- nearest road node) and every chevron's pose is worked out once. From then on nothing moves
--- them: not the GPS wobbling, not the camera. They ease out before the car reaches the turn
--- (Hide closer than), and that turn is never shown again. A different turn has to be seen on
+-- them: not the GPS wobbling, not the camera. They stay in full colour and glow until
+-- Hide closer than, then they disappear, and that turn is never shown again. A different turn has to be seen on
 -- several refreshes in a row before the arrows switch, and a switch cross-fades.
 --
 -- The chevrons are real objects from cinecam_props, so the game draws them with depth: cars,
@@ -41,9 +41,6 @@ local PAST_START, PAST_END = -1.0, -5.0
 -- Neon look
 local LIGHT_INTENSITY = 9.0
 local BREATHE = 0.12
-local STRIKE_TIME = 0.7 -- a neon sign flickers on: seconds of flicker when the row lights up
-local STRIKE = { 0.9, 0.1, 0.7, 0.05, 1.0, 0.25, 0.85, 1.0 }
-
 -- Tracker
 local MATCH_DISTANCE = 15.0
 local ADOPT_REFRESHES = 2
@@ -78,11 +75,6 @@ local last_detection: any = nil
 
 local function approach(current: number, target: number, rate: number, dt: number): number
 	return current + (target - current) * (1 - math.exp(-rate * dt))
-end
-
-local function smoothstep(t: number): number
-	t = math.clamp(t, 0, 1)
-	return t * t * (3 - 2 * t)
 end
 
 -- Row -----------------------------------------------------------------------------------------
@@ -184,7 +176,7 @@ local function solve_row(arrows: number)
 		base += room
 		if base < ground_top + MIN_LIFT - 1e-3 then
 			row.hidden = true
-			row.why = string.format("no room under the bridge (%.1f m clear)", clear_at)
+			row.why = string.format("no room under the bridge (%s clear)", Config.format_distance(clear_at,nil,true))
 		end
 	end
 	for _, slot in slots do
@@ -295,30 +287,26 @@ local function deactivate()
 	track.miss_since = nil
 end
 
--- Visibility for the distance to the turn. Inside the show distance the row is fully on.
--- Fade-out starts later, over a short stretch before the hide distance, and finishes after
--- the car passes the turn.
+-- Visibility for the distance to the turn. Inside the show distance the row is fully on
+-- until the hide distance, then gone. Distance never thins the colour or the glow.
 local function distance_window(d: number, cfg): number
 	if d > cfg.show_distance then
 		return 0
 	end
-	local near = 1
-	if cfg.hide_distance > 0 then
-		local fade = math.max(1, cfg.fade_distance)
-		local out = math.max(4, math.min(fade, cfg.hide_distance) * 0.5)
-		near = smoothstep((d - cfg.hide_distance) / out)
+	if cfg.hide_distance > 0 and d <= cfg.hide_distance then
+		return 0
 	end
-	local past = smoothstep((d - PAST_END) / (PAST_START - PAST_END))
-	return near * past
+	if d < PAST_START then
+		return 0
+	end
+	return 1
 end
 
 -- Drawing ------------------------------------------------------------------------------------
 
-local function neon(clock: number, lit: number, cfg): number
-	local t = clock - lit
-	local flick = if t >= STRIKE_TIME then 1 else STRIKE[math.clamp(math.floor(t / STRIKE_TIME * #STRIKE) + 1, 1, #STRIKE)]
+local function neon(clock: number, cfg): number
 	local breathe = 1 - BREATHE + BREATHE * math.sin(clock * 2 * math.pi / (PULSE_PERIOD * 2))
-	return cfg.arrow_opacity * flick * breathe
+	return cfg.arrow_opacity * breathe
 end
 
 local function draw_light(x: number, y: number, z: number, color, range: number, intensity: number)
@@ -371,16 +359,15 @@ local function show_row(ctx, cfg, fade: number, color)
 	-- The props already glow, so there is no standing light between them.
 	local phase = ((ctx.clock - track.lit_at) / PULSE_PERIOD % 1) * #row.slots
 	local active = math.floor(phase) + 1
-	-- Full opacity while the row is on. Partial alpha is only for the short fade-out,
-	-- because the game dithers anything see-through.
-	local body = if fade > 0.97 then 1 else fade
+	-- Full opacity for the whole time the row is on. The game dithers anything see-through.
+	local body = if fade > 0.003 then 1 else 0
 	for i, slot in row.slots do
 		local h = slot.h
 		if h ~= nil then
 			Props.pose(h, slot.x, slot.y, slot.z, slot.tx, slot.ty, slot.tz, row.fx, row.fy, 0)
 			local shown = Props.show(h, body)
 			if shown and i == active and cfg.glow > 0 then
-				local brightness = neon(ctx.clock, track.lit_at, cfg)
+				local brightness = neon(ctx.clock, cfg)
 				local wave = math.sin(math.pi * (phase % 1)) ^ 2
 				local range = row.light_range
 				local ahead = 0.7 * range
@@ -432,7 +419,7 @@ function Arrows.build(dt: number, ctx, cfg, route, combat_factor: number)
 	local d = (track.x - ctx.px) * track.ax + (track.y - ctx.py) * track.ay
 	track.ahead = d
 
-	-- Inside the hide distance the arrows have done their job: they are faded out by now, and
+	-- Inside the hide distance the arrows have done their job: they disappear, and
 	-- this turn is not shown again even if the distance grows (slowing, reversing, rerouting).
 	if not track.done and cfg.hide_distance > 0 and d <= cfg.hide_distance then
 		track.done = true
@@ -457,16 +444,12 @@ function Arrows.build(dt: number, ctx, cfg, route, combat_factor: number)
 	elseif track.miss_since ~= nil and ctx.clock - track.miss_since > MISS_GRACE then
 		target, by_distance = 0, false
 	end
-	if by_distance and target >= 0.999 then
-		-- Appear in full. The animated glow starts on that same frame.
-		track.vis = 1
+	-- Appear and stay in full, at any distance, until the row is gone.
+	-- Switching and a started turn drop the row on the same frames.
+	if by_distance or target == 0 then
+		track.vis = target
 	else
 		track.vis = approach(track.vis, target, rate, dt)
-		if by_distance and track.vis > target then
-			-- Fading with distance follows the distance curve exactly (it is already smooth), so
-			-- the arrows are fully gone at the hide distance and never trail into the turn.
-			track.vis = target
-		end
 	end
 	if track.vis < 0.01 and target == 0 then
 		if track.switching and pending ~= nil then

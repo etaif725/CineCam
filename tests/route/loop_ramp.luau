@@ -55,13 +55,17 @@ check(done_at ~= nil and (done_at :: number) < 12, string.format("turn marked as
 check(inside_frames > 100 and max_inside < 0.02,
 	string.format("no arrows anywhere inside the loop after the first 15 m (max alpha %.3f over %d frames)", max_inside, inside_frames))
 -- Exit over the approach (the overpass crosses it 6 m higher).
-local max_exit = 0
+local max_exit, upper = 0, true
 for _ = 1, 300 do
 	world.car.x += 12 / 60
 	world.fwd.x, world.fwd.y = 1, 0
 	tick()
+	if math.abs(world.car.x) < 5 then
+		upper = upper and Route.current().s > 150 and Route.current().turn == nil
+	end
 	max_exit = math.max(max_exit, track.alpha)
 end
+check(upper, "the overpass never jumps to the approach below or reports its turn")
 check(max_exit < 0.05, string.format("no repeat on the exit or over the overpass (max alpha %.2f)", max_exit))
 world.fwd.x, world.fwd.y = 0, 1
 world.car.x, world.car.y, world.car.z = 0, 40, 30

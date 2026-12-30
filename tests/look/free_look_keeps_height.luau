@@ -25,11 +25,11 @@ Config.set("cam_look", true)
 Config.set("cam_input", "controller")
 Config.set("cam_autocenter", "console")
 tick(90)
-Presets.apply("b:low_tight")
+Presets.apply("b:street_chase")
 tick(90)
 for _, fps in { 30, 60, 120 } do
 	DT = 1 / fps
-	local tag = string.format("SUV low tight %d FPS", fps)
+	local tag = string.format("SUV street chase %d FPS", fps)
 	world.axes.RX, world.axes.RY, world.look_lr, world.look_ud = 0, 0, 0, 0
 	world.look, world.gp_hold = 0, false
 	world.gp_yaw, world.gp_pitch = 0, -4
@@ -84,7 +84,7 @@ for _, fps in { 30, 60, 120 } do
 end
 -- Descent: the chase shot lifts for the road behind. A sideways look must not drop that height in one frame.
 DT = 1 / 60
-Presets.apply("b:low_tight")
+Presets.apply("b:street_chase")
 world.fwd.x, world.fwd.y, world.fwd.z = 0, math.cos(math.rad(-14)), math.sin(math.rad(-14))
 world.speed, world.gas = 16, true
 for _ = 1, 90 do

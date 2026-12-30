@@ -27,6 +27,10 @@ local APEX_MAX_SHIFT = 25.0 -- metres the crossing may sit from the turn point
 local OFF_ROUTE_MAX = 40.0
 local GPS_CLEAR_RANGE = 25.0 -- the game can retire the GPS before the last road node
 local END_TOLERANCE = 6.0 -- ignore small changes to the same snapped destination
+local LEVEL_GAP = 5.0
+local MATCH_RANGE = 8.0
+local BRANCH_GAP = 12.0 -- adjacent segments of a bend count as the same branch
+local PREVIEW_SECONDS = 8.0
 local finished = {} -- GPS slot -> destination that was still in the slot at arrival
 Route.ARRIVAL_RANGE = 80.0
 local FULL_RED = 16.0
@@ -41,6 +45,11 @@ local ys: { number } = {}
 local zs: { number } = {}
 local cum: { number } = {}
 local n = 0
+local destination, snapshot, bend = nil, nil, nil
+local last_s, last_vehicle, last_clock = nil, nil, nil
+local last_x, last_y, last_z = 0, 0, 0
+local still = 0
+local launch_time = 0
 
 local state = {
 	source = nil :: string?, -- "mission" | "waypoint"
@@ -63,7 +72,7 @@ local function call_bool(name: string, sig: string, ...): boolean
 end
 
 local function finite(v: number): boolean
-	return v - v == 0
+	return type(v) == "number" and v - v == 0
 end
 
 local function wrap_pi(a: number): number
@@ -79,7 +88,7 @@ local function slot_points(slot: number): number
 		return 0
 	end
 	local ok, count = pcall(vise.native.call, "PATH::_GET_POINTS_COUNT_OF_ROUTE_IN_GPS_SLOT", "i32->i32", slot)
-	if ok and type(count) == "number" and count >= 2 then
+	if ok and finite(count) and count >= 2 and count <= 2147483647 and count % 1 == 0 then
 		return count
 	end
 	return 0
@@ -100,21 +109,28 @@ end
 
 local function read_points(slot: number, count: number)
 	n = 0
-	-- A duplicate point is fine, but a capped or broken read has no reliable destination.
-	state.complete = count <= MAX_POINTS
+	destination = nil
+	-- A capped prefix can predict bends, but never establishes distance to arrival.
+	local intact = true
 	local limit = math.min(count, MAX_POINTS)
 	for i = 0, limit - 1 do
 		local x, y, z, skip = read_point(slot, i)
 		if x == nil then
-			state.complete = false
+			intact = false
 			if skip then
 				continue
 			end
 			break
 		end
+		if i == count - 1 and intact then
+			destination = table.freeze({ x = x, y = y, z = z })
+		end
 		if n > 0 then
 			local dx, dy = x - xs[n], y - ys[n]
 			if dx * dx + dy * dy < MIN_POINT_GAP * MIN_POINT_GAP then
+				if math.abs(z - zs[n]) >= LEVEL_GAP then
+					intact, destination = false, nil
+				end
 				continue
 			end
 		end
@@ -128,6 +144,13 @@ local function read_points(slot: number, count: number)
 			cum[i] = cum[i - 1] + math.sqrt(dx * dx + dy * dy)
 		end
 	end
+	if intact and n >= 2 and count > MAX_POINTS then
+		local x, y, z = read_point(slot, count - 1)
+		if x ~= nil then
+			destination = table.freeze({ x = x, y = y, z = z })
+		end
+	end
+	state.complete = intact and n >= 2 and count <= MAX_POINTS
 	state.read = n
 end
 
@@ -289,6 +312,13 @@ local function find_turn(s0: number, show_distance: number)
 			end
 		end
 	end
+	local uturn = not long_curve and math.abs(swing) >= UTURN_RAD
+	-- A reversal's apex lies between the two arms. Projecting the exit
+	-- from that midpoint can sample a median instead of the return lane.
+	local exitX,exitY
+	if uturn then
+		exitX,exitY = point_at(s_end + SAMPLE_STEP)
+	end
 	return {
 		x = tx,
 		y = ty,
@@ -300,15 +330,22 @@ local function find_turn(s0: number, show_distance: number)
 		ex = ex,
 		ey = ey,
 		side = if swing > 0 then "left" else "right",
-		uturn = not long_curve and math.abs(swing) >= UTURN_RAD,
+		uturn = uturn,
+		exitX = exitX,
+		exitY = exitY,
+		long = long_curve,
 		angle = math.deg(swing),
 		ahead = s_t - s0,
+		entry = s_t,
+		start = s_start + ENTRY_MARGIN,
+		finish = s_end - WINDOW_SAMPLES * SAMPLE_STEP * 0.75,
 		-- The car is already in this curve: no arrows until it has driven out of it.
 		in_progress = s0 >= s_start + ENTRY_MARGIN,
 	}
 end
 
 local function clear()
+	destination, snapshot, bend, last_s = nil, nil, nil, nil
 	state.source = nil
 	state.slot = nil
 	state.count = 0
@@ -319,6 +356,14 @@ local function clear()
 	state.turn = nil
 	state.ignored = nil
 	n = 0
+end
+
+-- A scene can keep the frame loop out of the route reader for seconds.
+-- Don't let the next frame use a cached route or direction from before it.
+function Route.reset()
+	clear()
+	state.timer, still, launch_time = 0, 0, 0
+	last_vehicle, last_clock = nil, nil
 end
 
 -- A slot can outlive the route the minimap showed. Remember the destination, not
@@ -365,12 +410,17 @@ end
 
 local function refresh(ctx)
 	state.timer = REFRESH_SECONDS
+	bend, state.turn = nil, nil
 
 	-- The player's own waypoint wins, as on the minimap. A mission slot can hold a route the
 	-- minimap does not draw while a waypoint is set, so it is only used without one.
 	local slot, count, source = nil, 0, nil
 	local ignored = nil
-	local waypoint = call_bool("MAP::IS_WAYPOINT_ACTIVE", "->b")
+	local ok, waypoint = pcall(vise.native.call, "MAP::IS_WAYPOINT_ACTIVE", "->b")
+	if not ok or type(waypoint) ~= "boolean" then
+		clear()
+		return
+	end
 	if not waypoint then
 		finished[WAYPOINT_SLOT] = nil
 	end
@@ -397,7 +447,7 @@ local function refresh(ctx)
 					slot, count, source = s, c, "mission"
 					break
 				end
-				ignored = ignored or string.format("mission slot %d ignored, %s from the car", s, if off == math.huge then "no points" else string.format("%.0f m", off))
+				ignored = ignored or string.format("mission slot %d ignored, %s from the car", s, if off == math.huge then "no points" else Config.format_distance(off))
 			end
 		end
 	end
@@ -411,21 +461,108 @@ local function refresh(ctx)
 	state.version += 1
 end
 
-local function remaining(ctx, s: number, off: number): number
-	if not state.complete or n < 2 or off >= 12 then
-		return math.huge
+-- Rebase progress when the game trims the start of the route. Even with the
+-- same destination, a reroute must still pass through the old matched point.
+local function reread(ctx)
+	local slot, goal, s, complete = state.slot, destination, last_s, state.complete
+	last_s = nil
+	if s == nil or goal == nil then
+		refresh(ctx)
+		return
 	end
-	local _, _, z = point_at(s)
-	if math.abs(ctx.pz - z) >= 5 then
-		return math.huge -- a different road level
+	local x, y, z = point_at(s)
+	local back = cum[n] - s
+	refresh(ctx)
+	if state.slot ~= slot or destination == nil or n < 2
+		or (goal.x - destination.x)^2 + (goal.y - destination.y)^2 + (goal.z - destination.z)^2 > END_TOLERANCE^2
+	then
+		return
 	end
-	return cum[n] - s
+	local anchor = if complete and state.complete then cum[n] - back else s
+	if anchor >= -END_TOLERANCE and anchor <= cum[n] then
+		local ax, ay, az = point_at(anchor)
+		if (ax - x)^2 + (ay - y)^2 + (az - z)^2 <= END_TOLERANCE^2 and math.abs(az - z) < LEVEL_GAP then
+			last_s = anchor
+		end
+	end
+end
+
+local function segment(i: number, x: number, y: number, z: number)
+	local ax, ay = xs[i], ys[i]
+	local dx, dy = xs[i + 1] - ax, ys[i + 1] - ay
+	local t = math.clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1)
+	local qx, qy = ax + dx * t - x, ay + dy * t - y
+	local qz = zs[i] + (zs[i + 1] - zs[i]) * t - z
+	local len = cum[i + 1] - cum[i]
+	return cum[i] + len * t, qx * qx + qy * qy, qz, dx, dy, len
+end
+
+-- Only the player's match has memory. Keep arbitrary band lookups geometric.
+-- Direction can offset about one lane of lateral error. A jump to a distant
+-- part of the polyline must also beat the current branch by a clear margin.
+local function match(ctx)
+	local m = ctx.motion
+	-- Motion deliberately drops directional confidence in a queue. A sustained
+	-- stop still has a position, but no usable travel direction or turn time.
+	local launching = launch_time > 0 and last_s ~= nil and m and m.confident == false
+	local valid = type(m) == "table" and finite(m.speed) and m.speed >= 0
+		and finite(m.vx) and finite(m.vy) and finite(ctx.fx) and finite(ctx.fy)
+		and (m.confident == true or launching or (m.confident == false and still >= 0.2 and m.speed == 0 and m.vx == 0 and m.vy == 0))
+	local speed = if valid then m.speed else 0
+	local vx, vy, weight = 0, 0, 0
+	if speed >= 1 then
+		local len = math.sqrt(m.vx * m.vx + m.vy * m.vy)
+		local f = math.sqrt(ctx.fx * ctx.fx + ctx.fy * ctx.fy)
+		if len < 0.5 or f < 0.01 then
+			valid = false
+		else
+			vx, vy = m.vx / len, m.vy / len
+			local forward = (vx * ctx.fx + vy * ctx.fy) / f
+			valid = forward > 0.65 -- backing up or sliding: use proximity and history only
+			if valid then
+				weight = 20 * math.clamp((speed - 1) / 4, 0, 1) * math.clamp((forward - 0.65) / 0.25, 0, 1)
+			end
+		end
+	end
+	local best, s, off2, level, alignment = math.huge, 0, math.huge, false, 0
+	for i = 1, n - 1 do
+		local along, d2, dz, dx, dy, len = segment(i, ctx.px, ctx.py, ctx.pz)
+		local same_level = math.abs(dz) < LEVEL_GAP
+		local cost = d2 + dz * dz + (if same_level then 0 else MATCH_RANGE^2)
+		if cost >= best then
+			continue
+		end
+		local dot = (vx * dx + vy * dy) / len
+		cost += weight * math.max(0, 0.95 - dot)
+		if last_s ~= nil and math.abs(along - last_s) > BRANCH_GAP then
+			cost += 25
+		end
+		if cost < best then
+			best, s, off2, level, alignment = cost, along, d2, same_level, dot
+		end
+	end
+	state.s = s
+	state.remaining = if level and state.complete and off2 < 12^2 then cum[n] - s else math.huge
+	local close = level and off2 < MATCH_RANGE^2 and destination ~= nil
+	-- At launch, a confirmed stationary match bridges the two displacement
+	-- samples needed to recover heading. Never authorize a new branch here.
+	if launching and math.abs(s - last_s) > 4 then valid = false end
+	last_s = if close then s else nil
+	local aligned = speed < 1 or alignment > 0.5
+	if close and aligned and speed >= 1 then
+		-- An ignored turn can still project onto the endpoint of the approach.
+		local x, y = point_at(s)
+		aligned = (ctx.px - x) * vx + (ctx.py - y) * vy < 2
+	end
+	local mismatch = if not level then "level" elseif not close then "offset"
+		elseif not valid then "motion" elseif not aligned then "heading" else nil
+	return mismatch == nil, speed, mismatch
 end
 
 local function reached_end(ctx): boolean
-	local s, off = Route.project(ctx.px, ctx.py, ctx.pz)
-	state.s = s
-	state.remaining = remaining(ctx, s, off)
+	-- Keep the last metres available until the trip confirms an actual
+	-- stop. Removing the waypoint still invalidates it in refresh().
+	if ctx.autodrive then return false end
 	if state.remaining <= 0.5 then
 		finish(false)
 		return true
@@ -433,29 +570,179 @@ local function reached_end(ctx): boolean
 	return false
 end
 
--- The game shares one highlight across all chevrons. Update it from the car's position
--- every frame, even between GPS reads, so the last turn and the band fade together.
-function Route.tick(dt: number, ctx, cfg)
-	if not ctx.in_vehicle or not (cfg.arrows_enabled or cfg.road_enabled) then
+local function publish(ctx, confident: boolean, speed: number, scan: boolean, mismatch: string?)
+	local horizon = math.clamp(speed * PREVIEW_SECONDS, 90, 600)
+	if scan or (bend ~= nil and state.s > bend.finish) then
+		-- Include the end of a turn near the horizon, independently of arrow range.
+		bend = find_turn(state.s, horizon + 40)
+	end
+	local turn = nil
+	if confident and bend ~= nil and bend.entry - state.s <= horizon then
+		turn = table.clone(bend)
+		turn.ahead = math.max(0, bend.entry - state.s)
+		turn.in_progress = state.s >= bend.start
+		turn.eta = if speed >= 1 then turn.ahead / speed else math.huge
+		table.freeze(turn)
+	end
+	-- An uncertain branch cannot predict turns. The native can still drive to
+	-- the verified waypoint. Keep its estimate separate from camera guidance.
+	local fallbackRemaining = nil
+	if not confident and state.complete and destination then
+		local dx, dy, dz = ctx.px - destination.x, ctx.py - destination.y, ctx.pz - destination.z
+		-- A loop can pass the destination early. Conversely, a car well off
+		-- the road can project onto the last node while still far from it.
+		fallbackRemaining = math.max(cum[n] - state.s, math.sqrt(dx * dx + dy * dy + dz * dz))
+	end
+	-- A full, intact prefix and a separately read final node are enough
+	-- for navigation. Never let the last cached sample stand in for arrival.
+	local prefixRemaining, estimate
+	if state.count > MAX_POINTS and destination and n >= 2 then
+		prefixRemaining = cum[n] - state.s
+		local dx,dy = destination.x-xs[n],destination.y-ys[n]
+		local direct = math.sqrt((ctx.px-destination.x)^2 + (ctx.py-destination.y)^2)
+		estimate = math.max(36, direct, prefixRemaining + math.sqrt(dx*dx+dy*dy))
+	end
+	snapshot = table.freeze({
+		source = state.source, slot = state.slot, destination = destination, complete = state.complete,
+		prefixRemaining = prefixRemaining, driveEstimate = estimate,
+		age = REFRESH_SECONDS - state.timer, fresh = destination ~= nil and n >= 2,
+		confident = confident, progress = state.s, remaining = if confident then state.remaining else math.huge,
+		fallbackRemaining = fallbackRemaining, mismatch = mismatch,
+		turn = turn,
+	})
+end
+
+function Route.preview()
+	return snapshot
+end
+
+-- Start can be pressed between a waypoint change and the next overlay
+-- refresh. Refresh on the next shared tick, without a second GPS reader.
+function Route.requestRefresh()
+	state.timer = 0
+end
+
+-- Auto Drive only. Walk the matched branch by road distance, never a
+-- straight ray from the nose or a second read of the live GPS slot.
+local PLAN_STEP = 7.62 -- 25 ft
+function Route.drivePlan(preview, speed, profile)
+	if not preview or preview ~= snapshot or not preview.confident or not (preview.complete or preview.prefixRemaining)
+		or not preview.fresh or preview.age > 0.5 then return nil end
+	local s = preview.progress
+	-- Allow for acceleration during the motion filter's response time.
+	-- Reserve that extra stopping distance once for the whole approach.
+	local brakingSpeed = speed + (profile.pull or 0)*0.2
+	local braking = brakingSpeed^2 / (2 * profile.brake)
+	local extraRoom = (brakingSpeed^2 - speed^2) / (2 * profile.brake)
+	-- Include the whole return-slot search before authorizing a pass.
+	local runway = if profile.unrestricted then math.clamp(speed*7,125,240) else math.max(80, speed * 4)
+	local horizon = math.min(preview.prefixRemaining or preview.remaining, math.max(runway, braking + speed * 1.5 + PLAN_STEP))
+	if horizon <= 0 then return nil end
+	local plan = { horizon = horizon, straight = horizon, cap = profile.max }
+	local x, y = point_at(s)
+	local startX, startY = x, y
+	local d, lastX, lastY, lastSpan = 0, nil, nil, 0
+	local cap2 = profile.max ^ 2
+	while d < horizon do
+		-- Split the nearest 25 ft so a turn inside it cannot be reduced
+		-- to a diagonal chord. Farther out use the full spacing.
+		local nextD = math.min(d + (if d < PLAN_STEP then PLAN_STEP/2 else PLAN_STEP), horizon)
+		local nx, ny = point_at(s + nextD)
+		local dx, dy = nx - x, ny - y
+		local len = math.sqrt(dx*dx + dy*dy)
+		if len < 0.01 then
+			plan.straight = math.min(plan.straight, d)
+			break
+		end
+		local fx, fy = dx / len, dy / len
+		if d == 0 then
+			plan.fx, plan.fy = fx, fy
+		elseif nextD - d >= 1 then
+			-- A long shallow bend can leave the passing lane even when
+			-- no single GPS corner meets the arrow detector's threshold.
+			local offset = math.abs((nx-startX)*plan.fy - (ny-startY)*plan.fx)
+			if offset > 1.5 or fx*plan.fx + fy*plan.fy < 0.97 then
+				plan.straight = math.min(plan.straight, d)
+			end
+			local angle = math.abs(math.atan2(lastX*fy - lastY*fx, lastX*fx + lastY*fy))
+			if angle > math.rad(3) then
+				-- Propagate each bend's speed back to the current position.
+				-- A square GPS corner represents an intersection, not a
+				-- zero-radius driving line. Tight turns retain the turn cap.
+				local radius = math.max(14, (lastSpan + nextD - d) / (2 * angle))
+				local bend2 = 6 * profile.corner^2 * radius
+				local room = math.max(0, d - PLAN_STEP * 0.5 - speed * 0.1 - extraRoom)
+				cap2 = math.min(cap2, bend2 + 2 * profile.brake * room)
+			end
+		end
+		lastSpan = nextD - d
+		d, x, y, lastX, lastY = nextD, nx, ny, fx, fy
+	end
+	if not plan.fx then return nil end
+	plan.cap = math.sqrt(cap2)
+	return plan
+end
+
+function Route.tick(dt: number, ctx, cfg, needPreview: boolean?)
+	local draw = cfg.arrows_enabled or cfg.road_enabled
+	if not ctx.in_vehicle or not (finite(ctx.px) and finite(ctx.py) and finite(ctx.pz) and finite(dt)) or dt < 0
+	then
+		Route.reset()
+		return
+	end
+	local moved = (ctx.px - last_x)^2 + (ctx.py - last_y)^2 + (ctx.pz - last_z)^2
+	local reset = ctx.veh ~= last_vehicle or dt > 0.5 or (last_clock and ctx.clock and ctx.clock < last_clock) or moved > 20^2
+	if reset or (ctx.motion and ctx.motion.confident) then
+		launch_time = 0
+	elseif still >= 0.2 and moved > 1e-8 and moved <= 4^2 and snapshot and snapshot.confident then
+		launch_time = 0.12
+	else
+		launch_time = math.max(0, launch_time - dt)
+	end
+	still = if reset or moved > 1e-8 then 0 else still + dt
+	last_x, last_y, last_z = ctx.px, ctx.py, ctx.pz
+	last_vehicle, last_clock = ctx.veh, ctx.clock
+	if reset or not (draw or needPreview) then
 		clear()
 		state.timer = 0
-		return
+		if not (draw or needPreview) then
+			return
+		end
 	end
 	-- Check the previous path before a refresh can replace it with a different
 	-- slot on the very frame we reach the destination.
 	local fresh = state.source == nil
 	state.timer -= dt
-	if state.timer <= 0 then
-		if state.remaining <= Route.ARRIVAL_RANGE and reached_end(ctx) then
-			return
+	local scan = state.timer <= 0
+	if scan then
+		if state.remaining <= Route.ARRIVAL_RANGE then
+			match(ctx)
+			if reached_end(ctx) then
+				return
+			end
 		end
-		refresh(ctx)
-		if state.source == nil or reached_end(ctx) then
-			return
-		end
-		state.turn = find_turn(state.s, cfg.show_distance)
-	elseif fresh or reached_end(ctx) then
+		reread(ctx)
+	end
+	if state.source == nil then
 		return
+	end
+	local prior = last_s
+	local confident, speed, mismatch = match(ctx)
+	if reached_end(ctx) then
+		return
+	end
+	scan = scan or (prior ~= nil and math.abs(state.s - prior) > BRANCH_GAP)
+	if needPreview then
+		publish(ctx, confident, speed, scan or snapshot == nil or (confident and not snapshot.confident), mismatch)
+	else
+		snapshot, bend = nil, nil
+	end
+	if not draw then
+		state.turn = nil
+		return
+	end
+	if scan then
+		state.turn = find_turn(state.s, cfg.show_distance)
 	end
 	-- Ease changes to the configured colour over time. The red blend follows distance
 	-- directly so even a fast approach reaches full red before the last piece fades.
@@ -505,19 +792,11 @@ function Route.project(x: number, y: number, z: number, s_lo: number?, s_hi: num
 	end
 	local best_d, best_s = math.huge, 0
 	for i = first, last do
-		local ax, ay = xs[i], ys[i]
-		local dx, dy = xs[i + 1] - ax, ys[i + 1] - ay
-		local len2 = dx * dx + dy * dy
-		local t = 0
-		if len2 > 1e-6 then
-			t = math.clamp(((x - ax) * dx + (y - ay) * dy) / len2, 0, 1)
-		end
-		local qx, qy = ax + dx * t - x, ay + dy * t - y
-		local qz = zs[i] + (zs[i + 1] - zs[i]) * t - z
-		local d = qx * qx + qy * qy + qz * qz
+		local s, d2, dz = segment(i, x, y, z)
+		local d = d2 + dz * dz
 		if d < best_d then
 			best_d = d
-			best_s = cum[i] + (cum[i + 1] - cum[i]) * t
+			best_s = s
 		end
 	end
 	local px, py = point_at(best_s)

@@ -1,7 +1,7 @@
 -- Look behind on every body and preset
 start_driving()
 
-local rs_presets = { "b:coil_v15", "b:street_chase", "b:rider_close", "b:rider_far", "b:scooter", "b:cinematic", "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase", "b:low_tight" }
+local rs_presets = { "b:coil_v15", "b:street_chase", "b:rider_close", "b:rider_far", "b:scooter", "b:cinematic", "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase" }
 local rs_bodies = {
 	{ name = "super", model = "ragno", vtype = "car", box = { -1.0, -2.35, -0.45, 1.0, 2.3, 1.25 } },
 	{ name = "sports", model = "akane", vtype = "car", box = { -1.0, -2.3, -0.5, 1.0, 2.3, 1.35 } },

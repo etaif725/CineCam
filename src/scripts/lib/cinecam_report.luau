@@ -7,6 +7,8 @@ local Config = require("cinecam_config")
 local Presets = require("cinecam_presets")
 local I18n = require("cinecam_i18n")
 local Diagnostics = require("cinecam_diagnostics")
+local Features = require("cinecam_features")
+local HudPresets = require("cinecam_hud_presets")
 
 local Report = {}
 
@@ -19,7 +21,7 @@ local REPORT_BUDGET = 47000
 local STORAGE_KEY = "bug_report"
 local SEND_KEY = "bug_send"
 
-local version = "2.1.2"
+local version = "3.0.0"
 local started_at = 0.0
 local clock = 0.0
 local sample_accum = 0.0
@@ -27,6 +29,7 @@ local samples = {}
 local events = {}
 local errors = {}
 local last_error = ""
+local discarded = {}
 local recording = false
 local saved = false
 local send_requested = false
@@ -45,11 +48,12 @@ end
 -- Only the fixed header and row sizes are visited on Stop. Recursively sizing
 -- a whole drive in that callback can kill the shared camera and menu tick.
 local json_size
-local function push_limited(list, item, limit: number)
+local function push_limited(list, item, limit: number, key)
 	item._bytes = json_size(item)
 	table.insert(list, item)
 	while #list > limit do
 		table.remove(list, 1)
+		discarded[key] = (discarded[key] or 0) + 1
 	end
 end
 
@@ -66,6 +70,8 @@ end
 
 local function clear_buffers()
 	Diagnostics.reset(nil, json_size)
+	Features.stop()
+	discarded = {}
 	clock = 0
 	sample_accum = 0
 	samples = {}
@@ -92,7 +98,9 @@ function Report.begin(mod_version: string, restored: any?)
 		events = if type(restored.events) == "table" then restored.events else {}
 		errors = if type(restored.errors) == "table" then restored.errors else {}
 		last_error = tostring(restored.last_error or "")
+		discarded = restored.discarded or {}
 		recording = restored.recording == true
+		if recording then Features.start(json_size, restored.feature_session, clock) else Features.stop() end
 		saved = restored.saved == true
 		send_requested = restored.send_requested == true
 		return
@@ -107,6 +115,8 @@ end
 function Report.export()
 	return {
 		diagnostics = Diagnostics.export(),
+		feature_session = Features.export(),
+		discarded = discarded,
 		started_at = started_at,
 		clock = clock,
 		sample_accum = sample_accum,
@@ -132,18 +142,40 @@ function Report.note(kind: string, text: string)
 		t = math.round(clock * 1000) / 1000,
 		kind = tostring(kind or "event"),
 		text = string.sub(text, 1, 240),
-	}, MAX_EVENTS)
+	}, MAX_EVENTS, "events")
+end
+
+-- Exceptions can echo a player-entered value or absolute path. Retain the
+-- failing component, script location and error category, not the raw message.
+local error_kinds = { "attempt to index", "attempt to call", "attempt to perform", "invalid argument",
+	"stack overflow", "instruction limit", "out of memory", "timeout", "unavailable" }
+local function error_code(text)
+	local component = string.match(text, "^%a+")
+	if component ~= "hud" and component ~= "tick" and component ~= "diagnostics" and component ~= "readings"
+		and component ~= "picture" then component = "script" end
+	local location = string.match(text, "(cinecam[%w_]*%.luau:%d+)") or string.match(text, "(cinecam[%w_]*:%d+)")
+	local kind = "exception"
+	for _, label in error_kinds do
+		if string.find(text, label, 1, true) then kind = label break end
+	end
+	return component .. " " .. (location or "") .. " " .. kind
 end
 
 function Report.error(text: string)
-	if not recording or type(text) ~= "string" or text == "" or text == last_error then
+	if not recording or type(text) ~= "string" or text == "" then return end
+	text = error_code(text)
+	if text == last_error and #errors > 0 then
+		local row = errors[#errors]
+		row.count = (row.count or 1) + 1
+		row._bytes = nil
+		row._bytes = json_size(row)
 		return
 	end
 	last_error = text
 	push_limited(errors, {
 		t = math.round(clock * 1000) / 1000,
 		text = string.sub(text, 1, 400),
-	}, MAX_ERRORS)
+	}, MAX_ERRORS, "errors")
 	Report.note("error", text)
 end
 
@@ -166,12 +198,17 @@ function Report.recording(): boolean
 	return recording
 end
 
+function Report.frame_start(dt)
+	Features.time(clock + math.max(0, dt or 0))
+end
+
 function Report.tick(dt: number, ctx)
 	if not recording then
 		return
 	end
 	dt = math.max(0, dt or 0)
 	clock += dt
+	Features.time(clock)
 	if ctx then
 		Diagnostics.frame(dt, clock, ctx)
 	end
@@ -183,14 +220,14 @@ function Report.tick(dt: number, ctx)
 	local debug = I18n.using("en", live_debug)
 	push_limited(samples, {
 		t = math.floor(clock * 10 + 0.5) / 10,
-		preset = Presets.active_key() or "",
+		preset = Features.preset(Presets.active_key()),
 		camera = debug.camera or "",
 		collision = debug.collision or "",
 		combat = debug.combat or "",
 		motion = debug.motion or "",
 		scene = debug.scene or "",
 		route = debug.route or "",
-	}, MAX_SAMPLES)
+	}, MAX_SAMPLES, "samples")
 end
 
 -- Upper bound for the compact JSON emitted by send_report.js. Count UTF-8
@@ -223,39 +260,69 @@ local function fit_report(payload, budget)
 	end
 	-- Give transitions priority over repeated debug rows. Keep the newest
 	-- evidence and the whole-session counters even on a very long drive.
+	local d = payload.diagnostics
 	local rows, samples_before = #payload.timeline, #payload.samples
+	local changed, noted, failed = #payload.changes, #payload.events, #payload.errors
 	trim(payload.samples, 1)
 	trim(payload.events, 2)
+	trim(payload.changes, 24)
 	trim(payload.timeline, 4)
+	trim(payload.changes, 4)
 	trim(payload.errors, 1)
 	trim(payload.samples, 0)
 	trim(payload.events, 0)
 	trim(payload.timeline, 0)
+	trim(payload.changes, 0)
 	trim(payload.errors, 0)
-	payload.diagnostics.dropped_rows += rows - #payload.timeline
-	payload.diagnostics.trimmed_samples = (payload.diagnostics.trimmed_samples or 0) + samples_before - #payload.samples
-	for _, list in { payload.timeline, payload.samples, payload.events, payload.errors } do
+	d.dropped_rows += rows - #payload.timeline
+	d.trimmed_samples = (discarded.samples or 0) + samples_before - #payload.samples
+	d.trimmed_events = (discarded.events or 0) + noted - #payload.events
+	d.trimmed_errors = (discarded.errors or 0) + failed - #payload.errors
+	d.trimmed_changes += changed - #payload.changes
+	for _, list in { payload.timeline, payload.samples, payload.events, payload.errors, payload.changes } do
 		for _, item in list do item._bytes = nil end
 	end
 	return payload
+end
+
+local function report_settings()
+	local values = Config.snapshot()
+	values.profile_autoload = Config.get("profile_autoload")
+	values.picture_compare = Config.get("picture_compare")
+	values.ui_lang = Config.get("ui_lang")
+	-- Text settings may be inherited from an older or hand-edited store.
+	values.override_preset = Features.preset(Presets.override_choice().key)
+	values.hud_override_preset = Features.preset(HudPresets.override_choice().key)
+	return values
 end
 
 function Report.build()
 	local player_lang = I18n.lang()
 	return I18n.using("en", function()
 		local capture = Diagnostics.export()
+		local session = Features.export()
+		local features = {}
+		if session then
+			for key, row in session.features do features[key] = table.clone(row) end
+		end
+		local stats = table.clone(capture.stats)
+		stats.trimmed_changes = if session then session.dropped else 0
+		local preset = Features.preset(Presets.active_key())
 		return fit_report({
-			diagnostics = table.clone(capture.stats),
+			report_schema = 3,
+			features = features,
+			changes = if session then copy_list(session.changes, 512) else {},
+			diagnostics = stats,
 			timeline = copy_list(capture.timeline, 2000),
 			version = version,
 			lang = player_lang,
 			input = tostring(Config.get("cam_input") or ""),
-			preset = Presets.active_key() or "",
+			preset = preset,
 			started_at = started_at,
 			submitted_at = now_stamp(),
 			session_seconds = math.floor(clock + 0.5),
-			settings = Config.snapshot(),
-			preset_name = Presets.label(),
+			settings = report_settings(),
+			preset_name = if preset == "custom" then "Custom" else Presets.label(),
 			debug = live_debug(),
 			samples = copy_list(samples, 10000),
 			events = copy_list(events, 2000),
@@ -264,22 +331,21 @@ function Report.build()
 	end)
 end
 
+function Report.state(): string
+	if recording then return "armed" end
+	if send_requested then return "sent" end
+	if saved then return "saved" end
+	return "idle"
+end
+
 function Report.status(): string
-	if recording then
-		return I18n.t("report.armed")
-	end
-	if send_requested then
-		return I18n.t("report.sent")
-	end
-	if saved then
-		return I18n.t("report.saved")
-	end
-	return I18n.t("report.idle")
+	return I18n.t("report." .. Report.state())
 end
 
 function Report.start(): (boolean, string)
 	clear_saved()
 	clear_buffers()
+	Features.start(json_size)
 	started_at = if type(vise.time) == "table" and type(vise.time.now) == "function" then (vise.time.now() or 0) else 0
 	recording = true
 	Report.note("session", "Recording started")
@@ -294,6 +360,7 @@ function Report.stop(): (boolean, string)
 	recording = false
 	Diagnostics.finish()
 	local payload = Report.build()
+	Features.stop()
 	-- A saved send request must never apply to the new recording.
 	local cleared, send = pcall(vise.storage.set, SEND_KEY, nil)
 	if not cleared or send == false then
@@ -308,13 +375,18 @@ function Report.stop(): (boolean, string)
 			local drop = math.max(0, #list - n)
 			return table.move(list, drop + 1, #list, 1, {}), drop
 		end
-		local dropped, trimmed
+		local dropped, trimmed, changes, eventsLost, errorsLost
 		payload.timeline, dropped = keep_last(payload.timeline, 4)
 		payload.samples, trimmed = keep_last(payload.samples, 1)
-		payload.events = keep_last(payload.events, 2)
-		payload.errors = keep_last(payload.errors, 1)
+		payload.changes, changes = keep_last(payload.changes, 4)
+		payload.events, eventsLost = keep_last(payload.events, 2)
+		payload.errors, errorsLost = keep_last(payload.errors, 1)
 		payload.diagnostics.dropped_rows += dropped
 		payload.diagnostics.trimmed_samples += trimmed
+		payload.diagnostics.trimmed_changes += changes
+		payload.diagnostics.trimmed_events += eventsLost
+		payload.diagnostics.trimmed_errors += errorsLost
+		payload.diagnostics.reduced = true
 		stored, result = pcall(vise.storage.set, STORAGE_KEY, payload)
 	end
 	if not stored or result == false then

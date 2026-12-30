@@ -1,5 +1,6 @@
 -- Look around, recentring and the hidden gameplay camera
 start_driving()
+world.hold_chase = true -- measures the steady shot between cutaways
 
 world.fwd.x, world.fwd.y = 0, 1
 world.gp_yaw = car_yaw_deg()

@@ -33,7 +33,7 @@ do
 		{ name = "van", model = "speedo", vtype = "car", box = { -1.15, -2.8, -0.55, 1.15, 2.7, 2.25 } },
 		{ name = "large", model = "bus2", vtype = "car", box = { -1.3, -4.2, -0.6, 1.3, 3.8, 3.2 } },
 	}
-	for pi, key in { "b:cinematic", "b:street_chase", "b:low_tight" } do
+	for pi, key in { "b:cinematic", "b:street_chase" } do
 		for bi, body in bodies do
 			for si, speed in { 0, 30 } do
 				world.vmodel, world.vtype, world.boat = body.model, body.vtype, false

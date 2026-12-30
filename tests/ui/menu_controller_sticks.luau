@@ -17,19 +17,24 @@ local function stick_tap(name: string, v: number)
 	world.axes[name] = 0
 	tick()
 end
+Config.set("ui_layout","sidepanel")
 press(0x78) -- open
-stick_tap("LY", 1) -- up onto the tab row
-stick_tap("LX", 1) -- Navigation
-stick_tap("LY", -1) -- Turn arrows
+stick_tap("LY", 1) -- up onto the tab rail
+for _ = 1, 4 do stick_tap("LY", -1) end -- Home to HUD Studio
+stick_tap("LX", 1)
+for _ = 1, 7 do stick_tap("LY", -1) end
+press(0x0D) -- Navigation opens on Turn arrows
 local arrows_before = Config.get("arrows_enabled")
 stick_tap("LX", 1)
 check(Config.get("arrows_enabled") ~= arrows_before, "pushing a stick right changes the setting (Arrows > Turn arrows)")
 stick_tap("RX", -1)
 check(Config.get("arrows_enabled") == arrows_before, "and the right stick works the same way")
 stick_tap("LY", -0.5) -- inside the dead zone of the menu: nothing happens
-for _ = 1, 8 do
-	stick_tap("LY", -1) -- down to Appear within
-end
+stick_tap("LY", -1) -- Road line
+stick_tap("LY", -1) -- Route style
+stick_tap("LY", -1) -- Turn distances
+press(0x0D)
+check(select(2,Menu.view()).page == "visibility","stick follows the left tool column to Turn distances")
 local function hold_steps(v: number): number
 	local start = Config.get("show_distance")
 	world.axes.LX = v

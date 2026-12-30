@@ -1,0 +1,193 @@
+CINECAM V3
+OUT NOW!
+GTA VI 1.0.2.1 story mode  |  Windows x64  |  VISE 1.x or later
+
+INSTALL OR UPDATE
+=================
+
+1. Close the game. Extract the entire CineCam ZIP. Keep this folder so you
+   can run the uninstaller later. Don't run setup from inside the ZIP.
+
+2. Already using VISE 1.x or later with Luau scripts enabled? Skip to step 3.
+   Otherwise, open https://github.com/letilav0/VISE/releases/latest
+   Under Assets, choose the Windows x64 Runner Bundle. The file name starts
+   with VISE-Runner-Bundle- and ends in -windows-x64.zip.
+   Extract it, run Install-VISE.cmd and choose the game folder your launcher
+   actually uses. Keep VISE Menu and Luau scripts enabled.
+
+3. Updating? Back up scripts\.data\cinecam.json in your VISE folder first.
+   Double-click Install CineCam.cmd. Check the folder shown at the top.
+   Use Change folder or drag your VISE scripts folder into the window.
+
+4. Choose your language. For a new mouse and keyboard setup, set Controls
+   to Mouse and keyboard. On an upgrade, leave Keep my current settings
+   on to preserve your setup. You can change input mode in the game later.
+   Choose Next, review the options and click Install.
+
+5. Start story mode through the same launcher. Get into a car in free roam.
+   F2 opens CineCam Studio. F3 switches between CineCam and the game camera.
+   If F2 also locks or releases your mouse, see the setup below.
+
+Setup automatically shares basic installer answers and installs a background
+report helper. Sending a recorded bug report is a separate choice.
+
+UNINSTALL
+=========
+
+Close GTA VI. Double-click Uninstall CineCam.cmd beside the installer. Check the
+VISE folder, click Review, then Uninstall. VISE and your other mods stay put.
+
+Keep settings and presets starts on. Leave it on for a future reinstall.
+Switch it off before Review to permanently delete your CineCam settings,
+custom presets and local reports too.
+
+MOUSE AND KEYBOARD (MKB)
+========================
+
+Start with one source of mouse input. CineCam follows the game's camera.
+Its MKB setting also gives you a pointer in Studio. Some launchers simulate
+a controller, so the same mouse can feel different across setups.
+
+1. Your launcher and VISE
+
+   Use the same launcher profile you picked during installation. If it has
+   its own working mouse and keyboard support, keep that active. Leave
+   vise-mnk in standby. Avoid running two mouse-to-stick mappers at once.
+
+   To check which system is active, open VISE Menu with F4 or Insert.
+   Go to Extensions & Custom Menus > PC Mouse & Keyboard (vise-mnk).
+   Check Status before changing anything:
+
+   - Native Runner MnK (Standby): your launcher handles input. Leave VISE
+     in standby if mouse look already works.
+   - Physical Controller Active: disconnect the controller for this test.
+     VISE gives a connected controller priority over its mouse controls.
+   - XInput or SDL3: VISE is providing the virtual controller. Close VISE
+     Menu and return focus to the game before testing mouse look.
+
+   If your launcher has no mouse support, turn on Enable PC Mouse & Keyboard
+   in that menu. Close VISE Menu before you test it.
+
+   IMPORTANT: VISE Mouse Look Lock and CineCam Studio both default to F2.
+   If you use vise-mnk, separate the two keys before you tune sensitivity:
+
+   Open Studio with F2. Use Tab and the arrow keys if the mouse is stuck.
+   Go to Settings > Input > Hotkeys > Open menu. Press Enter, then press
+   an unused key. Close Studio with Esc. Use your new key for Studio from
+   now on. With the game focused and menus closed, F2 now toggles mouse
+   look in VISE. If the mouse won't turn the camera, check Look: ON.
+
+   Can't open Studio with F2? In VISE Menu, try Extensions & Custom Menus
+   > CineCam: Combat & Keys > Rebind keys. Select Open menu there.
+
+2. GTA VI
+
+   Set Vehicle camera auto-center to Off if you want to hold a side view.
+   Prefer the camera to return behind you? Leave the game setting on.
+   CineCam waits for at least 1.5 seconds of mouse inactivity before it
+   follows the game's return in MKB mode.
+
+   For fewer camera cuts, open Settings > Camera > Cinematic. Try Idle
+   Camera = Off and Cinematic Vehicle Crash Frequency = 0.
+
+3. CineCam Studio
+
+   Open Studio with your menu key. Set Settings > Input > Input mode to
+   MKB. Button prompts > PC changes the icons only. It won't enable MKB.
+   On Home, select Street chase and press Enter. Go to Camera >
+   Camera controls > Look around. Make sure Look around is on. Close Studio.
+
+   If an old setup returns on restart, go to Settings > Saved settings.
+   Choose Save settings to replace the startup copy, or switch off Load
+   saved settings on start to keep your latest changes.
+
+4. Try a short drive
+
+   Look down a side street, steer through the turn and then reverse slowly.
+   The mouse should still control the angle. Use Street chase for this test.
+   The drones and Chopper chase control their own angles.
+
+   Press F3 and repeat the same move with the game camera. If both views
+   feel wrong, check the launcher or VISE first. With vise-mnk, try one
+   Mouse Sensitivity step at a time. If small movements barely register,
+   try one step up in Deadzone Comp. Undo it if the view starts to jump.
+   Leave Mouse Wheel -> D-Pad Up/Down off if scrolling opens the phone.
+
+   With default vise-mnk controls, A/D steer, left mouse accelerates and
+   right mouse brakes or reverses. If braking switches to the aiming view,
+   check Camera > Combat > Aim intent key. Try turning it off and repeat
+   the brake test. If you use a separate aim button, set Aim key to match.
+
+   VISE controls: https://github.com/letilav0/VISE/blob/main/docs/mnk-controls.md
+
+HELP US IMPROVE MKB
+===================
+
+If it only happens with CineCam on, tell us exactly what your hands were
+doing. A short repeatable example helps more than a long recording.
+
+1. Open Studio > Settings > Help > Debug. Check Last key for a missed
+   shortcut, or open Camera to check camera and combat state.
+   If you use vise-mnk, press Enter on its Status row in VISE Menu to
+   write a diagnostic entry to vise.log beside your launcher executable.
+
+2. Go to Studio > Settings > Help > Bug report > Record session. Close
+   Studio, reproduce the issue once, then return and choose Stop recording.
+   This saves diagnostics locally, not video. A new recording replaces
+   the last one. Choose Send report if you want to share it.
+
+3. Search https://github.com/etaif725/CineCam/issues for the same problem.
+   Add your results there or open a new issue. Sending a report in the
+   game won't create a GitHub issue. If Studio won't open, post one anyway.
+
+   Example title: [MKB] Street chase snaps forward when I reverse
+
+   Copy these lines into your issue:
+   - CineCam, GTA VI and VISE versions:
+   - Launcher name/version and input method (native, vise-mnk or other):
+   - Controller connected? Any other input or camera mods?
+   - Vehicle, camera preset and game auto-center setting:
+   - Exact keys and mouse movements, in order:
+   - Expected result / actual result:
+   - Does it happen with the game camera after F3?
+   - What helped? If you sent a report, roughly when and in what time zone?
+
+   GitHub issues are public. Remove personal paths or account details from
+   any screenshots and log excerpts. Don't post your whole settings file.
+
+THINGS TO TRY IN V3
+===================
+
+Blinkers without Auto Drive
+  Set a waypoint and drive past the first turn. Watch the signal cancel.
+  Stop at the pin, get out and check the hazards. They clear as you leave.
+  Both switches live in HUD Studio > Navigation > Vehicle controls.
+
+Night drive
+  Park under a streetlight. In Picture, try Night drive and Neon After Dark.
+  Use Show original to compare. End toggles Picture while you drive.
+  If nothing changes, turn off Camera > Framing > Framing only.
+
+A different dash for each ride
+  Try Street tuner in a sports car and Walnut classic in a sedan. Open
+  HUD Studio > Manage presets > Edit preset to move a gauge. Choose
+  Save as new HUD to keep your version without replacing the original.
+
+A rolling camera shot
+  On Home, highlight Cinematic chase. Space previews, Backspace cancels
+  and Enter applies. Cruise on a clear straight to give cutaways room.
+  Look around or brake to bring the shot back behind the car.
+
+Let the car drive, then take over
+  If the Auto Drive tab is available, set a nearby waypoint in free roam.
+  Sit in the driver's seat of a road car. Choose Chill, release the controls
+  and select Start drive. Close Studio. Steer or brake to take over.
+  For parking alone, try Find parking below 25 km/h (15 mph). Stop beside
+  a marked space, release the pedals and select Reverse park.
+
+Two-tone burnouts
+  In Camera > Effects > Drift cam, set Tire smoke to Mist or Dense.
+  Open Smoke colors, choose a different color for each side and turn
+  Color mix above 0%. At zero, both sides stay white.
+
+See Changelog.txt for the full update history and README.md for more tips.

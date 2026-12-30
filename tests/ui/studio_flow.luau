@@ -1,0 +1,112 @@
+start_driving("auto")
+local Preview = require("cinecam_menu_preview")
+local Picture = require("cinecam_picture_presets")
+local function state()
+	local _, model = Menu.view()
+	return model
+end
+local function choose(id)
+	for _ = 1, #state().rows do
+		local m = state()
+		if m.rows[m.sel].id == id then return end
+		press(0x28)
+	end
+	error("missing " .. id)
+end
+local function pad(name)
+	world.pads[name] = true
+	tick()
+	world.pads[name] = nil
+	tick()
+end
+local function yes()
+	check(state().confirm and state().confirm.sel == 2, "confirmation defaults to No")
+	press(0x25)
+	press(0x0D)
+end
+for _, overlay in {true,false} do
+	world.ui_overlay = overlay
+	for _, layout in Config.schema("ui_layout").options do
+		Config.set("ui_layout",layout)
+		Presets.apply("b:cinematic")
+		tick(4)
+		local initial, height = Presets.active_key(),Config.get("cam_height")
+		press(0x71)
+		check(state().page == "home" and state().rows[1].active,layout .. " starts on the current preset")
+		for _ = 1, 4 do press(0x25) end
+		check(state().rows[1].value == "Street chase" and Presets.active_key() == initial, "browse is isolated")
+		press(0x20)
+		tick(65)
+		local cfg, key = Preview.camera()
+		check(Preview.active() and cfg ~= Config.values and key == "b:street_chase" and cfg.cam_fov == 80, "preview uses the candidate camera")
+		Config.flush(0,true)
+		Profile.save()
+		check(Config.get("cam_height") == height and world.storage.saved_profile.values.cam_height == height
+			and world.storage.saved_profile.preset == initial and Config.snapshot().cam_height == height, "profile and flush exclude preview")
+		press(0x08)
+		check(not Preview.active() and Preview.camera() == Config.values and state().rows[1].value == "Street chase", "Back restores view and browser")
+		press(0x20)
+		press(0x0D)
+		check(not state().confirm and not state().strip, "Enter applies the preview without a modal")
+		check(Presets.active_key() == "b:street_chase" and Presets.class_key("vehicle.sedan") == "b:street_chase", "Apply commits for the displayed class")
+		choose("cam_height")
+		local saved = Config.get("cam_height")
+		press(0x20)
+		press(0x27)
+		local raised = Config.get("cam_height")
+		check(raised > saved and Presets.modified() and Presets.find("b:street_chase").values.cam_height == saved, "Height changes live only")
+		press(0x52)
+		check(Config.get("cam_height") == saved, "Reset uses saved height")
+		press(0x27)
+		press(0x08)
+		press(0x1B)
+		Config.set("profile_autoload",false)
+		Config.flush(0,true)
+		Config.load()
+		Profile.startup()
+		tick(2)
+		check(Config.get("cam_height") == raised and Presets.modified(), "live Height survives unpinned startup")
+		Menu.open("picture")
+		choose("picture_preset")
+		local old = Picture.active_key()
+		pad("DPAD_RIGHT")
+		pad("Y")
+		tick(35)
+		check(Preview.active() and Preview.picture(true).picture_enabled and Picture.active_key() == old, "temporary picture on controller")
+		pad("B")
+		check(not Preview.active() and Preview.picture(true) == Config.values, "cancel picture")
+		choose("picture_compare")
+		pad("A")
+		check(Preview.picture(true).picture_compare and not Config.get("picture_compare"), "compare only affects the render view")
+		pad("B")
+		check(not Preview.active() and not Preview.picture(true).picture_compare, "Back ends comparison")
+		Menu.close()
+	end
+end
+world.ui_overlay = true
+Menu.open("presets")
+choose("edit")
+pad("A")
+pad("DPAD_RIGHT")
+pad("Y")
+check(Preview.active(), "a draft has its own render preview")
+local before = Config.get("cam_distance")
+Config.set("units","metric")
+tick(70)
+Config.flush(0,true)
+assert(Profile.save())
+check(Preview.active() and world.storage.units == "metric" and world.storage.saved_profile.values.cam_distance == before,
+	"draft preview survives autosave and saves only committed fields")
+world.veh_handle = "STUDIO_DIFFERENT_VEHICLE"
+tick(2)
+check(not Preview.active() and state().strip == nil, "changing vehicles cancels the draft preview")
+press(0x1B)
+yes()
+check(not Menu.is_open(), "confirmed discard closes F2")
+Menu.open("presets")
+choose("new")
+pad("A")
+pad("A")
+for _ = 1, #state().typing.keys - 2 do pad("DPAD_RIGHT") end
+pad("A")
+check(Presets.find("u:1") and Presets.find("u:1").name == "a" and Presets.active_key() ~= "u:1", "controller grid creates an inactive copy")

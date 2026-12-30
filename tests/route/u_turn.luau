@@ -47,3 +47,24 @@ end)
 check(#one == 2 and one[1].tx < -0.9 and one[2].tx < -0.9 and one[1].tz > 0 and one[2].tz < 0,
 	string.format("one arrow on a U-turn sits at the top of the arc, pointing over (%d chevrons)", #one))
 Config.reset("arrow_count")
+
+local last = 0
+local follows = true
+for i = 11, #u do
+	local a, b = u[i - 1], u[i]
+	local dx, dy = b[1] - a[1], b[2] - a[2]
+	local len = math.sqrt(dx * dx + dy * dy)
+	local ctx = {
+		in_vehicle = true, veh = "hairpin", px = b[1], py = b[2], pz = b[3], fx = dx / len, fy = dy / len,
+		motion = { confident = true, speed = len, vx = dx, vy = dy },
+	}
+	Route.tick(0.1, ctx, Config.values, true)
+	local p = Route.preview()
+	if i < #u then
+		follows = follows and p ~= nil and p.progress > last and (last == 0 or p.progress - last <= 8.01)
+		last = p and p.progress or last
+	else
+		follows = follows and p == nil and Route.current().ignored == "arrived"
+	end
+end
+check(follows, "the real U-turn follows both arms and finishes only at the end of the return road")

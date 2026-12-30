@@ -7,12 +7,28 @@
 
 local Config = require("cinecam_config")
 local Presets = require("cinecam_presets")
+local PicturePresets = require("cinecam_picture_presets")
+local HudPresets = require("cinecam_hud_presets")
 local Scenarios = require("cinecam_scenarios")
+local Features = require("cinecam_features")
 
 local Profile = {}
+local outcome, source = "idle", "live"
+local function note(state, reason)
+	outcome, source = state, reason
+	Features.set("profile", state, reason, Config.get("profile_autoload"), true)
+end
+
+function Profile.observe()
+	note(outcome, source)
+end
+local revision = 0
+function Profile.revision()
+	return revision
+end
 
 local STORAGE_KEY = "saved_profile"
-local VERSION = 2
+local VERSION = 3 -- Explicit choices can equal historical defaults.
 
 local function read()
 	local ok, v = pcall(vise.storage.get, STORAGE_KEY)
@@ -43,6 +59,13 @@ function Profile.save(): (boolean, string)
 			preset = Presets.persist_key(),
 			class_presets = Presets.class_map(),
 			builtin_overrides = Presets.builtin_overrides(),
+			picture_preset = PicturePresets.active_key(),
+			picture_presets = PicturePresets.user_presets(),
+			picture_builtin_overrides = PicturePresets.builtin_overrides(),
+			hud_preset = HudPresets.active_key(),
+			hud_presets = HudPresets.user_presets(),
+			hud_builtin_overrides = HudPresets.builtin_overrides(),
+			hud_class_presets = HudPresets.class_map(),
 			values = (function()
 				local snap = Config.snapshot()
 				if Presets.ride_auto() then
@@ -55,13 +78,16 @@ function Profile.save(): (boolean, string)
 		}
 	end)
 	if not ok or type(snap) ~= "table" then
+		note("failed", "snapshot")
 		vise.log("cinecam: could not build the saved settings (" .. tostring(snap) .. ")")
 		return false, require("cinecam_i18n").t("toast.save_fail")
 	end
-	local stored = pcall(vise.storage.set, STORAGE_KEY, snap)
-	if not stored then
+	local stored, result = pcall(vise.storage.set, STORAGE_KEY, snap)
+	if not stored or result == false then
+		note("failed", "save")
 		return false, require("cinecam_i18n").t("toast.save_fail")
 	end
+	note("active", "saved")
 	if not Config.get("profile_autoload") then
 		return true, require("cinecam_i18n").t("toast.saved_manual")
 	end
@@ -73,41 +99,84 @@ end
 function Profile.load(): (boolean, string)
 	local snap = read()
 	if snap == nil then
+		note("blocked", "no_saved_profile")
 		return false, require("cinecam_i18n").t("toast.no_saved")
 	end
-	local n = Config.apply_snapshot(snap.values)
-	-- A newer class map in storage wins over an older snapshot that never stored one.
-	if type(snap.class_presets) == "table" then
-		Presets.load_class_map(snap.class_presets)
+	local resolved = Config.resolve_snapshot(snap.values, snap.version == VERSION)
+	-- Before Studio the profile could pin a seasonal default indefinitely.
+	-- Keep the theme already migrated from the player's current preferences.
+	if snap.version ~= VERSION then resolved.ui_theme = nil end
+	if next(resolved) == nil then
+		note("failed", "invalid_profile")
+		return false, require("cinecam_i18n").t("toast.load_fail")
 	end
-	if type(snap.builtin_overrides) == "table" then
-		Presets.load_builtin_overrides(snap.builtin_overrides)
+	-- A saved Picture from before split tone must not inherit the current grade.
+	if resolved.picture_enabled ~= nil then
+		for _, key in { "picture_tint", "picture_shadows", "picture_highlights", "picture_hdr" } do
+			if resolved[key] == nil then resolved[key] = 0 end
+		end
 	end
-	Presets.set_active(snap.preset)
-	return n > 0, if n > 0 then require("cinecam_i18n").t("toast.loaded") else require("cinecam_i18n").t("toast.load_fail")
+	-- Stage both libraries before replacing either live view. Missing fields in
+	-- old snapshots keep the player's newer settings and assignments.
+	local camera, picture, hud = Presets.profile_state(snap), PicturePresets.profile_state(snap), HudPresets.profile_state(snap)
+	local changes = table.clone(resolved)
+	changes.camera_preset, changes.camera_class_presets = camera.fallback, camera.classes
+	changes.camera_builtin_overrides = camera.overrides
+	changes.camera_live_preset = { key = camera.active, fallback = camera.fallback }
+	changes.picture_preset, changes.picture_live_preset = picture.active, picture.active
+	changes.picture_presets, changes.picture_builtin_overrides = picture.users, picture.overrides
+	changes.hud_preset = hud.active
+	changes.hud_presets, changes.hud_builtin_overrides, changes.hud_class_presets = hud.users, hud.overrides, hud.classes
+	if not require("cinecam_preset_actions").write(changes) then
+		note("failed", "restore")
+		return false, require("cinecam_i18n").t("toast.load_fail")
+	end
+	revision += 1
+	Presets.publish(camera)
+	PicturePresets.publish(picture)
+	HudPresets.publish(hud)
+	Presets.sync_height_mode()
+	Config.apply_snapshot(resolved, true)
+	Presets.validate_forced()
+	note("active", "loaded")
+	return true, require("cinecam_i18n").t("toast.loaded")
 end
 
 function Profile.clear(): (boolean, string)
 	if read() == nil then
 		return false, require("cinecam_i18n").t("toast.no_delete_saved")
 	end
-	pcall(vise.storage.set, STORAGE_KEY, false)
+	local ok, result = pcall(vise.storage.set, STORAGE_KEY, false)
+	if not ok or result == false then
+		note("failed", "clear")
+		return false, require("cinecam_i18n").t("toast.save_fail")
+	end
+	note("idle", "cleared")
 	return true, require("cinecam_i18n").t("toast.cleared")
 end
 
--- A fresh start (call after Config.load): the saved settings when they should load, otherwise
--- the last loaded or saved camera preset over whatever was left unsaved.
+-- A pinned profile takes priority over the last live settings.
 function Profile.startup(): boolean
 	Presets.load()
+	PicturePresets.load()
+	HudPresets.load()
 	Scenarios.startup()
 	if Config.get("profile_autoload") and read() ~= nil then
 		local ok = Profile.load()
 		if ok then
+			note("active", "autoload")
 			vise.log("cinecam: started with the saved settings")
 			return true
 		end
 	end
-	Presets.startup()
+	-- A Studio save pairs the autosaved sliders with their source even when
+	-- a ride has borrowed a different camera. Older saves lack that marker.
+	local ok, source = pcall(vise.storage.get, "camera_live_preset")
+	if not ok or type(source) ~= "table" or source.key ~= Presets.active_key() or source.fallback ~= Presets.persist_key() then
+		Presets.startup()
+	end
+	local pictureOK, picture = pcall(vise.storage.get, "picture_live_preset")
+	if not pictureOK or picture ~= PicturePresets.active_key() then PicturePresets.startup() end
 	return false
 end
 

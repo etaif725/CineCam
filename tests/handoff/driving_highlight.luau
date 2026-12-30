@@ -98,8 +98,8 @@ check(world.coord_calls == writes and not world.cam.exists and #world.render_log
 drive(130, false)
 check(Camera.settled_pose() and #world.render_log == switches + 2, "one return after a partial slowdown")
 
--- Leave Focus looking almost backwards. A short blend would whip the
--- lens around the car. Measure the actual return, not the solver target.
+-- Leave Focus looking almost backwards. The return takes the same 250 ms as the way in
+-- and still curves around the car. Measure the actual return, not the solver target.
 DT, world.frame_time = 1 / 60, 1 / 60
 Config.set("blend_seconds", 0.6)
 world.interactive_focus = true
@@ -108,7 +108,7 @@ world.gp_yaw = 165
 tick(15)
 world.interactive_focus = false
 local previous, worst, min_radius = 165, 0, math.huge
-local first, count = false, 0
+local first, count, home = false, 0, nil
 for _ = 1, 150 do
 	world.car.y += world.speed * DT
 	tick()
@@ -123,7 +123,57 @@ for _ = 1, 150 do
 		worst = math.max(worst, math.abs((c.yaw - previous + 180) % 360 - 180))
 		min_radius = math.min(min_radius, math.sqrt((c.x - world.car.x)^2 + (c.y - world.car.y)^2))
 		previous = c.yaw
+		if not home and math.abs(c.yaw) < 1 then home = count end
 	end
 end
 check(first and Camera.settled_pose() and math.abs(previous) < 1, "return matches the visible Focus shot before settling behind the car")
-check(worst < 3.6 and min_radius >= 5.99, string.format("wide Focus return: %.2f deg max step, %.2f m closest approach", worst, min_radius))
+check(home and home <= 17 and min_radius >= 5.99, string.format("wide Focus return: home in %d frames, %.2f deg max step, %.2f m closest approach", home or -1, worst, min_radius))
+
+-- Time from the end of the slowdown to the first CineCam frame and to the finished glide, at an uneven frame rate.
+Config.reset("combat_handoff")
+Config.reset("combat_hide_arrows")
+Config.set("return_delay", 0.8)
+world.gp_yaw = 0
+local function come_back()
+	local started, settled
+	local ms = 0
+	for i = 1, 240 do
+		DT = if i % 4 == 1 then 0.012 elseif i % 4 == 2 then 0.022 else 0.017
+		world.frame_time = DT
+		world.car.y += world.speed * DT
+		tick()
+		ms += DT * 1000
+		if world.cam.rendering and not started then started = ms end
+		if started and Combat.status() == "clear" then settled = ms break end
+	end
+	return started or 9999, settled or 9999
+end
+drive(150, false)
+world.pads.LS, world.pads.RS = true, true
+drive(4, false)
+world.pads.LS, world.pads.RS = false, false
+drive(60, true)
+local started, settled = come_back()
+check(started <= 260 and settled <= 530, string.format("a highlight returns at once (starts at %d ms, done at %d ms)", started, settled))
+
+-- Dead Eye inside a drive-by: aim can outlast it. The return is just as quick once aim ends.
+drive(150, false)
+world.driveby, world.free_aim = true, true
+drive(60, false)
+world.pads.LS, world.pads.RS = true, true
+drive(4, false)
+world.pads.LS, world.pads.RS = false, false
+drive(60, true)
+drive(60, false)
+check(not world.cam.rendering, "still aiming after Dead Eye keeps the game view")
+world.driveby, world.free_aim = false, false
+started, settled = come_back()
+check(started <= 140 and settled <= 410, string.format("Dead Eye in a drive-by returns at once (starts at %d ms, done at %d ms)", started, settled))
+
+-- Plain aiming keeps the player's own return delay.
+drive(150, false)
+world.driveby = true
+drive(60, false)
+world.driveby = false
+started = come_back()
+check(started >= 780, string.format("aim without Dead Eye keeps the Return delay setting (%d ms)", started))

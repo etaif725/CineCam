@@ -11,6 +11,19 @@ start_driving()
 
 	local en = I18n.table("en")
 	for _, code in I18n.LANGS do
+		if TEST_V3 then
+			Config.set("ui_lang", code)
+			Hud.set_language(code)
+			local lines = I18n.table(code)
+			local missing = {}
+			for _, key in {"row.debug_calibration","row.debug_director","row.debug_sensors","row.debug_offer",
+				"row.debug_traffic","row.debug_studio","report.sent","toast.bug_sent"} do
+				if not lines[key] or not Hud.covers(lines[key]) then table.insert(missing,key) end
+			end
+			check(#missing == 0, code .. " debug and queue glyph coverage " .. table.concat(missing,", "))
+			check(lines["toast.bug_sent"]:find(lines["report.sent"],1,true) == 1,
+				code .. " toast and status use the same queue wording")
+		end
 		if code ~= "en" then
 			local other = I18n.table(code)
 			local missing = 0
@@ -23,6 +36,7 @@ start_driving()
 			check(other["tab.camera"] ~= en["tab.camera"], code .. " translates the Camera tab")
 		end
 	end
+	Hud.set_language("en")
 
 	local ru = I18n.table("ru")
 	local held = ru["tab.camera"]
@@ -74,6 +88,23 @@ start_driving()
 	check(Hud.covers("Русский Камера") and Hud.covers("Українська Камера"), "kit glyphs cover Russian and Ukrainian")
 	check(Hud.covers("¿Cámara áéíóúñ¡") and Hud.covers("Français âêîôûù"), "kit glyphs cover Spanish and French accents")
 	check(Hud.covers("Deutsch ßÄÖÜ") and Hud.covers("Português ãõâê"), "kit glyphs cover German and Portuguese accents")
+	Config.set("ui_lang", "he")
+	Hud.set_language("he")
+	check(I18n.rtl() and Hud.covers("עברית"), "kit glyphs cover Hebrew")
+	Config.set("ui_lang", "ar")
+	Hud.set_language("ar")
+	check(I18n.rtl() and Hud.covers("العربية"), "kit glyphs cover Arabic")
+	Config.set("ui_lang", "ja")
+	Hud.set_language("ja")
+	check(Hud.covers("日本語"), "kit glyphs cover Japanese")
+	Config.set("ui_lang", "ko")
+	Hud.set_language("ko")
+	check(Hud.covers("한국어"), "kit glyphs cover Korean")
+	Config.set("ui_lang", "zh")
+	Hud.set_language("zh")
+	check(Hud.covers("繁體中文"), "kit glyphs cover Traditional Chinese")
+	Config.set("ui_lang", "en")
+	Hud.set_language("en")
 
 	Menu.close()
 	world.ui_overlay = false
@@ -122,7 +153,7 @@ start_driving()
 	end
 	local pages = {
 		"camera", "navigation", "presets", "more", "input", "camera_extras",
-		"effects", "colors", "combat", "hotkeys", "saved", "about",
+		"effects", "picture", "colors", "combat", "hotkeys", "saved", "about",
 	}
 	for _, code in I18n.LANGS do
 		Config.set("ui_lang", code)
@@ -152,4 +183,40 @@ start_driving()
 	Config.set("ui_lang", "en")
 	Presets.apply("b:cinematic")
 	tick()
+
+	-- Cycling left from English lands on Chinese, then Korean, Japanese,
+	-- Urdu, Persian, Arabic and Hebrew. Each one has to draw, and the
+	-- previous language's pictures have to leave or the next load runs out.
+	world.ui_overlay = false
+	local function sheet_loaded(token: string): boolean
+		for _, name in world.pic_name do
+			if string.find(tostring(name), token, 1, true) ~= nil then
+				return true
+			end
+		end
+		return false
+	end
+	for _, code in { "zh", "ko", "ja", "ur", "fa", "ar", "he", "en" } do
+		Config.set("ui_lang", code)
+		Hud.set_language(code)
+		Menu.open("home")
+		tick(8)
+		check(draws.texts > 5, code .. " still draws the menu when reached from English")
+		if code == "zh" then
+			check(sheet_loaded("cinecam_words_zh") or sheet_loaded("cinecam_text_zh"),
+				"Chinese loads its own sheets")
+		elseif code == "ko" then
+			check(not sheet_loaded("cinecam_words_zh") and not sheet_loaded("cinecam_text_zh"),
+				"leaving Chinese releases its sheets")
+			check(sheet_loaded("cinecam_words_ko") or sheet_loaded("cinecam_text_ko"),
+				"Korean loads its own sheets")
+		elseif code == "en" then
+			check(not sheet_loaded("cinecam_words_he") and not sheet_loaded("cinecam_text_he"),
+				"returning to English releases the Hebrew sheets")
+		end
+		Menu.close()
+	end
+	world.ui_overlay = true
+	Config.set("ui_lang", "en")
+	Hud.set_language("en")
 end)()

@@ -48,9 +48,14 @@ world.fwd.x, world.fwd.y, world.fwd.z = 0, 1, 0
 Presets.apply("b:fly_drone")
 tick(90)
 local fly_open = world.cam.z - world.car.z
+check(fly_open > 2 and fly_open < 2.6, "Flying drone has shed the previous Chopper height before the bridge")
 -- A deck lower than the drone shot: it drops only as far as that underside forces.
-world.boxes = { { world.car.x - 30, world.car.y + 14, world.car.z + 2.9, world.car.x + 30, world.car.y + 34, world.car.z + 4.5 } }
+local deck = 2.9
+world.boxes = { { world.car.x - 30, world.car.y + 14, world.car.z + deck, world.car.x + 30, world.car.y + 34, world.car.z + 4.5 } }
 tick(36)
-check(world.cam.z - world.car.z < fly_open - 0.15, string.format("Flying drone starts lowering before a low bridge (%.2f -> %.2f m)", fly_open, world.cam.z - world.car.z))
+local covered = world.cam.z - world.car.z
+local target = deck - .75 -- prescribed drone clearance below the deck
+check(fly_open > target and covered >= target-.01 and covered <= target + .2*(fly_open-target),
+	string.format("Flying drone closes at least 80%% of the gap to deck clearance (%.2f -> %.2f m)", fly_open, covered))
 world.boxes = {}
 tick(50)

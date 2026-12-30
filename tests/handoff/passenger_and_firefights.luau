@@ -40,7 +40,7 @@ do
 	local camera = require("cinecam_camera")
 	local held = Presets.active_key()
 	Config.set("passenger_cam", true)
-	Config.set("override_preset", "b:low_tight")
+	Config.set("override_preset", "b:street_chase")
 	Config.set("override_enabled", true)
 	world.driver_ped, world.player_seat = "NPC_DRIVER_00001", 0
 	world.vtype, world.boat = "car", false

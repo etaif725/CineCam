@@ -578,6 +578,9 @@ function normalizeReport(report) {
     if (report.diagnostics) {
         report.timeline = asList(report.timeline);
     }
+    if (report.report_schema === 3) {
+        report.changes = asList(report.changes);
+    }
     return report;
 }
 
@@ -618,6 +621,9 @@ function postReport(report) {
         return false;
     }
     var canonical = canonicalJson(report);
+    if (report.report_schema === 3 && utf8Bytes(canonical).length > 48000) {
+        return false;
+    }
     var ticketRes = httpPost(base + "/token", "");
     if (ticketRes.status < 200 || ticketRes.status >= 300) {
         return false;
@@ -688,6 +694,10 @@ function lockFresh(path) {
 function watchReports(target) {
     var lockPath = fso.BuildPath(here, "watch.lock");
     var stamp = readStamp();
+    // Uninstall may have removed the stamp while Windows was starting this helper.
+    if (!stamp) {
+        return;
+    }
     var waited = 0;
     while (lockFresh(lockPath) && waited < 12) {
         WScript.Sleep(1000);
@@ -764,7 +774,7 @@ function main() {
 
     var settings = settingsFile(target);
     if (!fso.FileExists(settings)) {
-        say("No CineCam settings file was found. Open the game, record a session in Debug, stop it, then press Send report.");
+        say("No CineCam settings file was found. Open F2 > Settings > Help > Bug report in the game.");
         quit(1);
     }
 
@@ -777,7 +787,7 @@ function main() {
     }
 
     if (!report) {
-        say("No bug report is waiting. In the game, open More > Debug, press Record session, then Stop recording, then Send report.");
+        say("No bug report is waiting. Open F2 > Settings > Help > Bug report. Record a session, stop it, then press Send report.");
         quit(0);
     }
 
@@ -788,16 +798,20 @@ function main() {
         say("Frames observed: " + String(report.diagnostics.frames || 0));
         say("Diagnostic frames saved: " + String(report.timeline.length));
     }
+    if (report.report_schema === 3) {
+        say("Feature changes saved: " + String(report.changes.length));
+        say("Feature changes dropped: " + String(report.diagnostics.trimmed_changes || 0));
+    }
     say("Errors logged: " + String(errorCount(report)));
     say("");
-    say("Sending settings and recorded diagnostics, including camera and vehicle visibility changes.");
+    say("Sending the saved settings and recorded feature diagnostics.");
 
     try {
         if (!sendQueued(target)) {
             throw new Error("send");
         }
     } catch (err3) {
-        say("The bug report could not be sent. Press Send report in the game again.");
+        say("The report is still queued. The installed helper will retry automatically.");
         quit(1);
     }
 

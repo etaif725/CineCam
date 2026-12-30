@@ -162,7 +162,7 @@ local own_pos = { x = 0.0, y = 0.0, z = 0.0 }
 local body_gap = BODY_GAP
 local min_boom = MIN_BOOM
 local lean_box = false -- motorcycles: keep-out follows lean
-local keep_out_of_body: (any, number, number, number, number, number, number, number?) -> (number, number, number)
+local keep_out_of_body: (any, number, number, number, number, number, number, number?, number?, number?) -> (number, number, number)
 local read_body: (string?) -> ()
 -- Local car box, refreshed when the vehicle changes.
 local body = { veh = nil :: string?, lo = { -1.0, -2.3, -0.5 }, hi = { 1.0, 2.3, 1.5 } }
@@ -178,7 +178,7 @@ function Collision.note_body(kind: string?)
 		body_gap = BODY_GAP
 	end
 	-- Closer bike and cart shots sit inside the car boom floor. A shorter floor keeps
-	-- Low and tight and Rider close from rising over a small body when a wall pulls in.
+	-- Rider close and other low shots from rising over a small body when a wall pulls in.
 	if kind == "motorcycle" or kind == "offroad_motorcycle" or kind == "scooter" or kind == "bicycle" or kind == "quad" or kind == "cart" then
 		min_boom = 1.35
 	else
@@ -291,6 +291,7 @@ local s = {
 	canopy_r = new_ray(true),
 	chop_live = new_ray(false), -- chopper: line from the car to the live heli
 	chop_other = new_ray(false), -- and the mirrored side
+	movie = { new_ray(false), new_ray(false), new_ray(false) },
 	flight_frac = 1.0,
 	flight_x = nil :: number?,
 	flight_y = nil :: number?,
@@ -997,6 +998,18 @@ local function poll(ray): boolean
 			return true
 		end
 		local hx, hy, hz = buffer.readf32(end_buf, 0), buffer.readf32(end_buf, 4), buffer.readf32(end_buf, 8)
+		-- An optional cut needs a clean picture. Traffic and poles that a chase
+		-- boom would pass through count here. The driver in view is a success.
+		if ray.movie then
+			local ent = buffer.readstring(ent_buf, 0, 16)
+			if ent == ray.driver or ent == ray.vehicle then
+				settle(ray, nil, "clear")
+			else
+				local dist = math.sqrt((hx - ray.ox)^2 + (hy - ray.oy)^2 + (hz - ray.oz)^2)
+				settle(ray, if dist - dist == 0 then dist else 0, "blocked")
+			end
+			return true
+		end
 		if not (hx - hx == 0 and hy - hy == 0 and hz - hz == 0) then
 			settle(ray, nil, "clear")
 			return true
@@ -2063,6 +2076,54 @@ function Collision.clear_chopper_views()
 	end
 end
 
+-- Keep these separate from the continuously solved home boom, even when
+-- ordinary collision is off. A new angle always starts without an answer.
+function Collision.clear_movie()
+	for _, ray in s.movie do
+		forget(ray)
+		ray.movie, ray.count_trees = true, true
+		ray.clearance = nil
+	end
+end
+
+-- Look from the proposed lens to the body and the driver, then check the
+-- line a short way down the road to cover asynchronous probe latency.
+-- A pending initial probe has no clear fraction, unlike a confirmed miss.
+function Collision.movie_clearance(ctx, rig, x: number, y: number, z: number): number?
+	clock = ctx.clock
+	if s.lens_limit and z > s.lens_limit then return 0 end
+	local pending, fraction = false, 1
+	for i, ray in s.movie do
+		local lead = if i == 3 then math.min(7, rig.speed * 0.12) else 0
+		local dx, dy = lead * rig.hx, lead * rig.hy
+		local height = Collision.focus_height(rig.top)
+		if i == 2 then
+			height = if rig.bike or rig.bicycle then RIDER_HEAD else rig.top * 0.86
+		end
+		local tx, ty, tz = rig.ax + dx, rig.ay + dy, rig.az + height
+		local ox, oy = x + dx, y + dy
+		local lx, ly, lz = ox - tx, oy - ty, z - tz
+		if poll(ray) then
+			ray.clearance, ray.sample = clear_frac(ray), ray.t
+			ray.lx, ray.ly, ray.lz = ray.ox - ray.ex, ray.oy - ray.ey, ray.oz - ray.ez
+			ray.tx, ray.ty = ray.ex, ray.ey
+		end
+		-- Keep the last answer while its replacement is pending, but never
+		-- let a stalled probe or an old camera angle authorize a cut.
+		if ray.clearance == nil or clock - ray.sample > 0.18 or clock < ray.sample
+			or (lx - ray.lx)^2 + (ly - ray.ly)^2 + (lz - ray.lz)^2 > 1.5^2
+			or (tx - ray.tx)^2 + (ty - ray.ty)^2 > 10^2 then
+			pending = true
+		else
+			fraction = math.min(fraction, ray.clearance)
+		end
+		ray.driver, ray.vehicle = ctx.ped, ctx.veh
+		aim(ray, ox, oy, z, tx, ty, tz, math.sqrt(lx^2 + ly^2 + lz^2), own_ignore(ctx))
+	end
+	if fraction < 1 then return fraction end
+	return if pending then nil else 1
+end
+
 -- A pending replacement probe is not a hit. Keep the last completed line
 -- separately: aim() overwrites the pending ray's endpoints every launch.
 -- Flight cameras do not ride a boom from a pivot above the car. Probe the flight
@@ -2312,7 +2373,8 @@ read_body = function(veh: string?)
 	body.lo, body.hi = { -1.0, -2.3, -0.5 }, { 1.0, 2.3, 1.5 }
 end
 
-keep_out_of_body = function(ctx, ax: number, ay: number, az: number, cx: number, cy: number, cz: number, final_gap: number?): (number, number, number)
+keep_out_of_body = function(ctx, ax: number, ay: number, az: number, cx: number, cy: number, cz: number,
+	final_gap: number?, backX: number?, backY: number?): (number, number, number)
 	read_body(ctx.veh)
 	-- Use the car's real pose. The follow anchor lags on a bump, and a flat box misses
 	-- a roof that has pitched up into the lens.
@@ -2383,7 +2445,26 @@ keep_out_of_body = function(ctx, ax: number, ay: number, az: number, cx: number,
 		end
 		return kx + vx * far, ky + vy * far, kz + vz * far
 	end
-	if outside(lx, ly, lz) >= gap then
+	local clearance = outside(lx, ly, lz)
+	if backX and backY then
+		-- Framing only: a horizontal ray grazing the roof can go from a
+		-- metre of pushback to none in a millimetre. Use the box's farthest
+		-- projection along the boom, then taper off only in the clear space.
+		local band = .32
+		if clearance >= gap + band then return cx, cy, cz end
+		local bx, by, bz = backX*rx + backY*ry, backX*fx + backY*fy, backX*ux + backY*uy
+		local edge = (mx-lx)*bx + (my-ly)*by + (mz-lz)*bz
+			+ wx*math.abs(bx) + wy*math.abs(by) + wz*math.abs(bz)
+		local t = math.clamp((clearance-gap)/band, 0, 1)
+		local push = math.max(0, edge+gap) * (1-t)^2 * (1+2*t)
+		-- An off-centre native lens can approach a corner from the side.
+		-- Never move a clear lens into that corner during the taper.
+		if t > 0 and outside(lx+bx*push, ly+by*push, lz+bz*push) < gap then
+			return cx, cy, cz
+		end
+		return cx + backX*push, cy + backY*push, cz
+	end
+	if clearance >= gap then
 		return cx, cy, cz
 	end
 	-- Leave straight away from the car's spine. The nearest face can change from one frame to
@@ -2418,6 +2499,10 @@ keep_out_of_body = function(ctx, ax: number, ay: number, az: number, cx: number,
 	return px + rx * lx + fx * ly + ux * lz,
 		py + ry * lx + fy * ly + uy * lz,
 		pz + rz * lx + fz * ly + uz * lz
+end
+
+function Collision.framing_lens(ctx, x, y, z, near, backX, backY)
+	return keep_out_of_body(ctx, ctx.px, ctx.py, ctx.pz, x, y, z, near + 0.13, backX, backY)
 end
 
 -- A blend or a late camera adjustment can cross the mesh even when both

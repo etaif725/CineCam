@@ -1,6 +1,7 @@
 -- Replay the final lens through repeated passes, with the game's speed and
 -- the car's measured movement in sync. No NOS, crashes or manual look.
 start_driving()
+world.hold_chase = true -- measures the steady shot between cutaways
 world.skip_hud = true
 Presets.apply("b:cinematic")
 Config.set("speed_rumble", false)

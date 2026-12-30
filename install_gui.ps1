@@ -1,7 +1,4 @@
-﻿# CineCam installer window. Dot-sourced by install.ps1.
-# Segoe UI draws every installer language, including Russian and Ukrainian.
-
-function Get-CineCamLanguages {
+﻿function Get-CineCamLanguages {
     return @(
         @{ code = "en"; name = "English" },
         @{ code = "es"; name = "Español" },
@@ -9,984 +6,1005 @@ function Get-CineCamLanguages {
         @{ code = "uk"; name = "Українська" },
         @{ code = "fr"; name = "Français" },
         @{ code = "de"; name = "Deutsch" },
-        @{ code = "pt"; name = "Português" }
+        @{ code = "pt"; name = "Português" },
+        @{ code = "he"; name = "עברית" },
+        @{ code = "ar"; name = "العربية" },
+        @{ code = "fa"; name = "فارسی" },
+        @{ code = "ur"; name = "اردو" },
+        @{ code = "ja"; name = "日本語" },
+        @{ code = "ko"; name = "한국어" },
+        @{ code = "zh"; name = "繁體中文" }
     )
 }
 
-function Get-GuiThemes {
-    return @(
-        @{
-            id = "xmas"; name = "Christmas"
-            night = @(5, 19, 16); panel = @(16, 45, 37); pink = @(255, 98, 104)
-            gold = @(255, 218, 153); aqua = @(150, 239, 197); ink = @(20, 9, 25)
-            copy = @(213, 228, 220); sil = @(2, 8, 6); sky = @(4, 22, 18)
-            glowA = @(255, 98, 104); glowB = @(255, 218, 153)
-            logo = "CineCam_xmas_logo.png"
-        },
-        @{
-            id = "newyear"; name = "New Year"
-            night = @(7, 16, 24); panel = @(18, 36, 51); pink = @(255, 213, 106)
-            gold = @(155, 231, 255); aqua = @(184, 243, 255); ink = @(8, 14, 22)
-            copy = @(214, 230, 238); sil = @(4, 10, 16); sky = @(6, 18, 28)
-            glowA = @(155, 231, 255); glowB = @(255, 213, 106)
-            logo = "CineCam_ny_logo.png"
-        },
-        @{
-            id = "cinecam"; name = "CineCam"
-            night = @(10, 8, 20); panel = @(32, 23, 47); pink = @(255, 41, 149)
-            gold = @(117, 239, 255); aqua = @(102, 245, 231); ink = @(18, 8, 28)
-            copy = @(220, 210, 230); sil = @(8, 6, 18); sky = @(12, 8, 22)
-            glowA = @(255, 41, 149); glowB = @(117, 239, 255)
-            logo = "CineCam_logo.png"
-        }
+$script:DefaultCameraPreset = "b:vanilla_close"
+
+# These installer controls have a previous default in cinecam_config.luau.
+# Studio distinguishes an intentional selection from that old default by value.
+$script:SetupOldDefaults = @{
+    cam_mode = 'hotkey'
+    passenger_cam = $false
+    drive_hud_enabled = $false
+    arrows_enabled = $false
+    drunk_enabled = $false
+    brake_fov = $false
+    speed_rumble = $true
+}
+
+function Get-GuiDefaults {
+    $defaults = @{
+        cam_enabled = $true
+        cam_mode = "auto"
+        garage_off = $true
+        passenger_cam = $true
+        override_enabled = $false
+        override_preset = "b:fly_drone_dyn"
+        drone_autozoom = $true
+        drone_fov_min = 55.0
+        drone_fov_max = 70.0
+        cam_framing_only = $false
+        cam_input = "controller"
+        cam_autocenter = "console"
+        burnout_zoom = "auto"
+        burnout_zoom_close = "close"
+        burnout_zoom_mid = "mid"
+        burnout_zoom_far = "far"
+        cam_collision = $true
+        cam_probe_foliage = $true
+        drunk_enabled = $true
+        drunk_intensity = 0.6
+        drunk_speed = 1.0
+        crash_slowmo = $true
+        crash_strength = 0.65
+        crash_seconds = 1
+        speed_fov = 3.0
+        brake_fov = $true
+        speed_rumble = $false
+        nos_enabled = $true
+        nos_fov = 2.0
+        nos_kick = $true
+        nos_rumble = $true
+        nos_streaks = $true
+        nos_streak_style = "pulse"
+        nos_wind = $true
+        nos_wind_style = "pulse"
+        nos_tint = $true
+        nos_palette = "street"
+        drift_enabled = $true
+        spin_roof = $false
+        drift_trails = "off"
+        tire_smoke = "off"
+        smoke_left_color = "#3E6AE1"
+        smoke_right_color = "#A4FF3C"
+        smoke_mix = 0
+        drive_profile = "hurry"
+        drive_arrival = $true
+        arrows_enabled = $true
+        mission_color = "#FF69B4"
+        waypoint_color = "#5AC8FA"
+        arrow_count = 1
+        arrow_opacity = 1.0
+        show_distance = 201.168
+        fade_distance = 3.048
+        hide_distance = 9.144
+        glow = 1.5
+        road_enabled = $true
+        signals_enabled = $true
+        hazards_enabled = $true
+        drive_hud_enabled = $true
+        drive_hud_size = "normal"
+        drive_hud_height = "low"
+        hud_override_enabled = $false
+        hud_override_preset = "b:Sedan-ABS"
+        hud_rpm = $true
+        hud_fuel = $true
+        hud_nos = $true
+        road_opacity = 0.75
+        units = "auto"
+        combat_handoff = $true
+        combat_hide_arrows = $true
+        blend_seconds = 0.6
+        return_delay = 0.8
+        aim_key_enabled = $true
+        aim_key = @{ kind = "key"; code = 2 }
+        menu_key = @{ kind = "key"; code = 113 }
+        cam_key = @{ kind = "key"; code = 114 }
+        override_key = @{ kind = "key"; code = 36 }
+        picture_key = @{ kind = "key"; code = 35 }
+        profile_autoload = $true
+        ui_layout = "sidepanel"
+        ui_theme = "newyear"
+        ui_text_size = "small"
+        ui_reduce_motion = $false
+        ui_welcome = $true
+        ui_button_style = "auto"
+        ui_lang = "en"
+        picture_enabled = $false
+        picture_temp = 6500
+        picture_sat = 1.0
+        picture_exposure = 0.0
+        picture_contrast = 1.0
+        picture_filmmaker = $false
+        picture_compare = $false
+    }
+    $camera = Get-GuiCameraPresets | Where-Object { $_.key -eq $script:DefaultCameraPreset }
+    return $defaults + $camera.values
+}
+
+function Get-GuiCameraPresets([switch]$BuiltInOnly) {
+    $ft = 3.28084
+    $list = @(
+        @{ key = "b:coil_v15"; name = "Coil V15"; values = @{ cam_distance = 9.0; cam_height = 5.5; cam_side = 0.0; cam_pitch = -18; cam_fov = 62; cam_smoothing = 4.0; corner_strength = 0.65; cam_reverse_flip = $true; cam_look = $true; fx_strength = 0.7; drift_freedom = 0.35 } },
+        @{ key = "b:street_chase"; name = "Street chase"; values = @{ cam_distance = 4.0; cam_height = 6 / $ft; cam_side = 0.0; cam_pitch = -13; cam_fov = 80; cam_smoothing = 4.0; corner_strength = 0.65; cam_reverse_flip = $true; cam_look = $true; fx_strength = 1.0; drift_freedom = 0.6 } },
+        @{ key = "b:rider_close"; name = "Rider close"; values = @{ cam_distance = 9 / $ft; cam_height = 4 / $ft; cam_side = -0.2 / $ft; cam_pitch = -10; cam_fov = 45; cam_smoothing = 8.0; corner_strength = 0.65; cam_reverse_flip = $true; cam_look = $true; fx_strength = 1.0; drift_freedom = 0.3 } },
+        @{ key = "b:rider_far"; name = "Rider far"; values = @{ cam_distance = 18 / $ft; cam_height = 4.5 / $ft; cam_side = 0.0; cam_pitch = 0; cam_fov = 55; cam_smoothing = 8.0; corner_strength = 0.65; cam_reverse_flip = $true; cam_look = $true; fx_strength = 1.0; drift_freedom = 0.3 } },
+        @{ key = "b:scooter"; name = "Scooter"; values = @{ cam_distance = 7 / $ft; cam_height = 5 / $ft; cam_side = 0.0; cam_pitch = -4; cam_fov = 62; cam_smoothing = 7.0; corner_strength = 0.65; cam_reverse_flip = $true; cam_look = $true; fx_strength = 1.0; drift_freedom = 0.3 } },
+        @{ key = "b:cinematic"; name = "Cinematic chase"; values = @{ cam_distance = 7.5; cam_height = 1.9; cam_side = 0.0; cam_pitch = -6; cam_fov = 50; cam_smoothing = 2.5; corner_strength = 0.65; cam_reverse_flip = $true; cam_look = $true; fx_strength = 1.5; drift_freedom = 0.85 } },
+        @{ key = "b:fly_drone"; name = "Flying drone"; values = @{ cam_distance = 6.5; cam_height = 2.5; cam_side = 0.0; cam_pitch = -12; cam_fov = 64; cam_smoothing = 3.5; corner_strength = 0.65; cam_reverse_flip = $true; cam_look = $true; fx_strength = 0.45; drift_freedom = 0.35 } },
+        @{ key = "b:fly_drone_dyn"; name = "Dynamic drone"; values = @{ cam_distance = 6.5; cam_height = 2.5; cam_side = 0.0; cam_pitch = -12; cam_fov = 64; cam_smoothing = 3.5; corner_strength = 0.65; cam_reverse_flip = $true; cam_look = $true; fx_strength = 0.45; drift_freedom = 0.35 } },
+        @{ key = "b:chopper_chase"; name = "Chopper chase"; values = @{ cam_distance = 16.0; cam_height = 100 / $ft; cam_side = 0.0; cam_pitch = -38; cam_fov = 62; cam_smoothing = 2.2; corner_strength = 0.65; cam_reverse_flip = $true; cam_look = $true; fx_strength = 0.4; drift_freedom = 0.3 } },
+        @{ key = "b:vanilla_close"; name = "Vanilla close"; values = @{ cam_distance = 17 / $ft; cam_height = 6 / $ft; cam_side = 0.0; cam_pitch = -12; cam_fov = 50; cam_smoothing = 6; corner_strength = 0; cam_reverse_flip = $true; cam_look = $true; fx_strength = 0; drift_freedom = 0 } },
+        @{ key = "b:vanilla_normal"; name = "Vanilla normal"; values = @{ cam_distance = 19 / $ft; cam_height = 7.5 / $ft; cam_side = 0.0; cam_pitch = -10; cam_fov = 58; cam_smoothing = 6; corner_strength = 0; cam_reverse_flip = $true; cam_look = $true; fx_strength = 0; drift_freedom = 0 } },
+        @{ key = "b:vanilla_far"; name = "Vanilla far"; values = @{ cam_distance = 22 / $ft; cam_height = 8.5 / $ft; cam_side = 0.0; cam_pitch = -13; cam_fov = 64; cam_smoothing = 6; corner_strength = 0; cam_reverse_flip = $true; cam_look = $true; fx_strength = 0; drift_freedom = 0 } }
     )
-}
-
-function Get-GuiColor([int[]]$Rgb) {
-    return [System.Drawing.Color]::FromArgb($Rgb[0], $Rgb[1], $Rgb[2])
-}
-
-function Draw-GuiGlow($Graphics, [int]$Cx, [int]$Cy, [int]$Width, [int]$Height, $Color, [int]$Alpha) {
-    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $path.AddEllipse(($Cx - [int]($Width / 2)), ($Cy - [int]($Height / 2)), $Width, $Height)
-    $glow = New-Object System.Drawing.Drawing2D.PathGradientBrush $path
-    $glow.CenterPoint = New-Object System.Drawing.PointF $Cx, $Cy
-    $glow.CenterColor = [System.Drawing.Color]::FromArgb($Alpha, $Color.R, $Color.G, $Color.B)
-    $glow.SurroundColors = [System.Drawing.Color[]]@([System.Drawing.Color]::FromArgb(0, $Color.R, $Color.G, $Color.B))
-    $Graphics.FillPath($glow, $path)
-    $glow.Dispose()
-    $path.Dispose()
-}
-
-function Get-GuiTheme {
-    foreach ($theme in (Get-GuiThemes)) {
-        if ($theme.id -eq $script:Gui.theme) { return $theme }
+    if (!$BuiltInOnly) {
+        foreach ($custom in $script:Gui.customCameras) { $list += $custom }
     }
-    return (Get-GuiThemes)[0]
+    return $list
 }
 
-function Set-GuiDarkTitle($Form) {
+function Get-GuiPicturePresets($Saved) {
+    # Match cinecam_picture_presets.luau. The game reapplies the named look
+    # at startup, so Original is the off choice, not just a disabled flag.
+    $looks = @(
+        @{ key='b:original'; name='Original (Off)'; values=@{ picture_enabled=$false; picture_temp=6500; picture_sat=1.0; picture_exposure=0.0; picture_contrast=1.0; picture_tint=0; picture_shadows=0; picture_highlights=0; picture_hdr=0; picture_filmmaker=$false } }
+        @{ key='b:vanilla_enhanced'; name='Vanilla Enhanced'; values=@{ picture_enabled=$true; picture_temp=5500; picture_sat=1.25; picture_exposure=-0.3; picture_contrast=1.1; picture_tint=0; picture_shadows=0; picture_highlights=0; picture_hdr=0; picture_filmmaker=$false } }
+        @{ key='b:night_drive'; name='Night drive'; values=@{ picture_enabled=$true; picture_temp=7800; picture_sat=1.05; picture_exposure=0.8; picture_contrast=0.92; picture_tint=0; picture_shadows=0; picture_highlights=0; picture_hdr=0; picture_filmmaker=$false } }
+        @{ key='b:the_one'; name='The One'; values=@{ picture_enabled=$true; picture_temp=6500; picture_sat=0.80; picture_exposure=-0.20; picture_contrast=1.22; picture_tint=-1.0; picture_shadows=0; picture_highlights=0; picture_hdr=0; picture_filmmaker=$false } }
+        @{ key='b:saturday_hue'; name='Saturday Hue'; values=@{ picture_enabled=$true; picture_temp=5200; picture_sat=1.90; picture_exposure=0.3; picture_contrast=1.05; picture_tint=0.20; picture_shadows=-0.20; picture_highlights=0.30; picture_hdr=0.5; picture_filmmaker=$false } }
+        @{ key='b:quarter_mile'; name='Quarter Mile'; values=@{ picture_enabled=$true; picture_temp=5900; picture_sat=1.35; picture_exposure=-0.2; picture_contrast=1.45; picture_tint=-0.10; picture_shadows=-0.95; picture_highlights=0.90; picture_hdr=0.25; picture_filmmaker=$false } }
+        @{ key='b:cape_hour'; name='Cape Hour'; values=@{ picture_enabled=$true; picture_temp=6600; picture_sat=1.65; picture_exposure=0.1; picture_contrast=1.35; picture_tint=0.15; picture_shadows=-0.50; picture_highlights=0.60; picture_hdr=0.45; picture_filmmaker=$false } }
+        @{ key='b:neon_after_dark'; name='Neon After Dark'; values=@{ picture_enabled=$true; picture_temp=8900; picture_sat=1.60; picture_exposure=0.4; picture_contrast=1.25; picture_tint=0.65; picture_shadows=-0.80; picture_highlights=-0.10; picture_hdr=0.60; picture_filmmaker=$false } }
+    )
+    $fallback = $looks[0].values.Clone()
+    foreach ($custom in @($Saved.picture_presets)) {
+        if ($custom.id -gt 0 -and $custom.name -and $custom.values) {
+            $looks += @{ key="u:$($custom.id)"; name=$custom.name; values=$fallback.Clone(); saved=$custom.values }
+        }
+    }
+    foreach ($look in $looks) {
+        $raw = $look.saved
+        if (!$raw -and $Saved.picture_builtin_overrides) {
+            $raw = $Saved.picture_builtin_overrides.($look.key)
+            if ($raw.values) { $raw = $raw.values }
+        }
+        if (!$raw) { continue }
+        foreach ($key in $fallback.Keys) {
+            if ($null -ne $raw.$key) { $look.values[$key] = $raw.$key }
+        }
+        if ($look.key -eq 'b:original' -and $look.values.picture_enabled) { $look.name = 'Original' }
+    }
+    return $looks
+}
+
+# Only installer rows belong on the wire. Never derive this list from a save,
+# preset contents, or the currently visible rows (the HUD can hide its gauges).
+$script:SetupSwitches = @(
+    'cam_enabled','passenger_cam','garage_off','drive_hud_enabled','hud_rpm','hud_fuel','hud_nos',
+    'arrows_enabled','road_enabled','signals_enabled','hazards_enabled','crash_slowmo','drunk_enabled',
+    'nos_enabled','drift_enabled','speed_rumble','brake_fov','drone_autozoom'
+)
+$script:SetupOptions = @{
+    ui_lang = @((Get-CineCamLanguages).code)
+    cam_input = @('controller','mkb')
+    cam_mode = @('auto','hotkey')
+    camera_preset = @((Get-GuiCameraPresets -BuiltInOnly).key)
+    picture_preset = @((Get-GuiPicturePresets $null).key)
+}
+$script:SetupOptions.override_preset = @('off') + $script:SetupOptions.camera_preset
+
+function Get-SetupControlValue($Key, $Value) {
+    if ($Key -in $script:SetupSwitches) {
+        if ($Value -is [bool]) { return $Value }
+    } elseif ($Value -is [string] -and $script:SetupOptions.ContainsKey($Key)) {
+        if ([array]::IndexOf($script:SetupOptions[$Key], $Value) -ge 0) { return $Value }
+        if ($Key -in 'camera_preset','picture_preset','override_preset' -and $Value.StartsWith('u:')) {
+            return 'custom'
+        }
+    }
+}
+
+function Get-SetupBaseline([hashtable]$Saved) {
+    $values = Get-SetupDefaults
+    $inherited = @{}
+    foreach ($key in @($values.Keys)) {
+        $value = $Saved[$key]
+        if ($null -eq $value) { continue }
+        if ($script:SetupOldDefaults.ContainsKey($key) -and $value -eq $script:SetupOldDefaults[$key] -and
+            $Saved.studio_choices.$key -ne $value) { continue }
+        if ($key -in $script:SetupSwitches -or $script:SetupOptions.ContainsKey($key)) {
+            if ($null -eq (Get-SetupControlValue $key $value)) { continue }
+            $inherited[$key] = $true
+        }
+        $values[$key] = $value
+    }
+    # Off is a choice on the same row. An inactive preset alone doesn't select it.
+    if (!$values.override_enabled) {
+        $inherited.override_preset = $Saved.override_enabled -is [bool]
+    }
+    return @{ values=$values; inherited=$inherited }
+}
+
+function Get-SetupAnswers($Mode, $Lang, $Inherited, $Edits) {
+    $kept = $Mode -in 'keep','quiet_keep'
+    $sources = @{}
+    $choices = @{}
+    foreach ($key in ($script:SetupSwitches + $script:SetupOptions.Keys)) {
+        $sources[$key] = if ($Inherited[$key]) { 'inherited' } else { 'default' }
+        if ($kept -or !$Edits.ContainsKey($key)) { continue }
+        $value = Get-SetupControlValue $key $Edits[$key]
+        if ($null -eq $value) { continue }
+        $sources[$key] = 'explicit'
+        $choices[$key] = $value
+    }
+    $language = Get-SetupControlValue 'ui_lang' $Lang
+    if (!$language) { $language = 'en' }
+    return @{
+        version = $script:UiVersion; lang = $language
+        input = [string]$choices.cam_input; cars = [string]$choices.cam_mode; preset = [string]$choices.camera_preset
+        kept_settings = $kept; answered_setup = $choices.Count -gt 0
+        setup = @{ schema=3; mode=$Mode; sources=$sources; choices=$choices }
+    }
+}
+
+# Windows PowerShell 5.1, STA. The window owns all visual state. Worker
+# runspaces only receive snapshots and publish progress through one mailbox.
+function Start-SetupTask($Body, $Data) {
+    $shell = [PowerShell]::Create()
+    [void]$shell.AddScript($Body.ToString()).AddArgument($script:Gui.root).AddArgument($Data)
+    return @{ shell = $shell; handle = $shell.BeginInvoke() }
+}
+
+function Receive-SetupTask($Task) {
     try {
-        if (-not ("CineCamDwm" -as [type])) {
-            Add-Type -Namespace CineCam -Name Dwm -MemberDefinition @"
-[DllImport("dwmapi.dll")]
-public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
-"@
-        }
-        $on = 1
-        [void][CineCam.Dwm]::DwmSetWindowAttribute($Form.Handle, 20, [ref]$on, 4)
-    } catch { }
+        $result = $Task.shell.EndInvoke($Task.handle)
+        if ($Task.shell.Streams.Error.Count) { throw $Task.shell.Streams.Error[0] }
+        return $result
+    } finally { $Task.shell.Dispose() }
 }
 
-function Add-GuiArtType {
-    if ("CineCamArt" -as [type]) { return }
-    Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
-using System;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
-
-public static class CineCamArt {
-    static Bitmap To32(string path) {
-        using (Bitmap src = new Bitmap(path)) {
-            Bitmap dst = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
-            using (Graphics g = Graphics.FromImage(dst)) {
-                g.DrawImage(src, 0, 0, src.Width, src.Height);
-            }
-            return dst;
+function Start-Detection {
+    $script:Gui.scan = Start-SetupTask {
+        param($root, $specified)
+        $ErrorActionPreference = 'Stop'
+        . (Join-Path $root 'install.ps1') -Quiet
+        if ($specified) {
+            $resolved = Resolve-ScriptsPath $specified
+            if ($resolved) { return $resolved }
+            return
         }
-    }
-
-    public static Bitmap Mask(string path, Color tint) {
-        // Release packages store the final opacity in one grayscale channel.
-        // A source checkout still uses the original full-colour artwork.
-        string maskPath = System.IO.Path.ChangeExtension(path, "mask.png");
-        bool baked = System.IO.File.Exists(maskPath);
-        if (baked) path = maskPath;
-        else if (!System.IO.File.Exists(path)) return null;
-        using (Bitmap src = To32(path)) {
-            Bitmap dst = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
-            Rectangle rect = new Rectangle(0, 0, src.Width, src.Height);
-            BitmapData sd = src.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-            BitmapData dd = dst.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
-            int bytes = Math.Abs(sd.Stride) * src.Height;
-            byte[] sp = new byte[bytes];
-            byte[] dp = new byte[bytes];
-            Marshal.Copy(sd.Scan0, sp, 0, bytes);
-            for (int i = 0; i < bytes; i += 4) {
-                int b = sp[i], gch = sp[i + 1], r = sp[i + 2], a = sp[i + 3];
-                int bright = (r * 3 + gch * 6 + b) / 10;
-                int alpha = 0;
-                if (baked) {
-                    alpha = r;
-                } else if (a > 12 && bright > 16) {
-                    alpha = Math.Min(255, (bright - 16) * 255 / 170);
-                    if (alpha > a) alpha = a;
-                }
-                dp[i] = tint.B;
-                dp[i + 1] = tint.G;
-                dp[i + 2] = tint.R;
-                dp[i + 3] = (byte)alpha;
-            }
-            Marshal.Copy(dp, 0, dd.Scan0, bytes);
-            src.UnlockBits(sd);
-            dst.UnlockBits(dd);
-            return dst;
+        $known = foreach ($name in 'VODKA','VISE') {
+            $path = Resolve-ScriptsPath (Join-Path $env:LOCALAPPDATA $name)
+            if ($path) { $path }
         }
-    }
-
-    public static Bitmap Punch(string path, int threshold) {
-        using (Bitmap src = To32(path)) {
-            Bitmap dst = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
-            Rectangle rect = new Rectangle(0, 0, src.Width, src.Height);
-            BitmapData sd = src.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-            BitmapData dd = dst.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
-            int bytes = Math.Abs(sd.Stride) * src.Height;
-            byte[] sp = new byte[bytes];
-            byte[] dp = new byte[bytes];
-            Marshal.Copy(sd.Scan0, sp, 0, bytes);
-            for (int i = 0; i < bytes; i += 4) {
-                int bright = (sp[i + 2] * 3 + sp[i + 1] * 6 + sp[i]) / 10;
-                dp[i] = sp[i];
-                dp[i + 1] = sp[i + 1];
-                dp[i + 2] = sp[i + 2];
-                dp[i + 3] = (byte)((bright <= threshold) ? 0 : sp[i + 3]);
-            }
-            Marshal.Copy(dp, 0, dd.Scan0, bytes);
-            src.UnlockBits(sd);
-            dst.UnlockBits(dd);
-            return dst;
-        }
-    }
-}
-"@
+        if ($known) { return $known }
+        Find-ViseScripts
+    } $script:Gui.startTarget
 }
 
-function Get-GuiTextHeight([string]$Text, $Font, [int]$Width) {
-    if ([string]::IsNullOrWhiteSpace($Text)) { return 0 }
-    $flags = [System.Windows.Forms.TextFormatFlags]::WordBreak -bor [System.Windows.Forms.TextFormatFlags]::TextBoxControl
-    $size = [System.Windows.Forms.TextRenderer]::MeasureText($Text, $Font, (New-Object System.Drawing.Size ([Math]::Max(40, $Width), 0)), $flags)
-    return [Math]::Max(22, $size.Height + 6)
-}
-
-function Clear-GuiBody {
-    while ($script:GuiInner.Controls.Count -gt 0) {
-        $child = $script:GuiInner.Controls[0]
-        $script:GuiInner.Controls.RemoveAt(0)
-        $child.Dispose()
-    }
-    $script:GuiPathBox = $null
-    $script:GuiScroll = 0
-}
-
-function Set-GuiFooter([bool]$ShowBack, [string]$NextText, [bool]$ShowNext) {
-    $script:GuiBack.Visible = $ShowBack
-    $script:GuiBack.Text = T "back"
-    $script:GuiNext.Visible = $ShowNext
-    $script:GuiNext.Text = $NextText
-}
-
-function Get-GuiContentWidth {
-    $width = $script:GuiBody.ClientSize.Width
-    if ($script:GuiMaxScroll -gt 0) { $width -= 16 }
-    return [Math]::Max(240, $width)
-}
-
-function Set-GuiScroll([int]$Offset) {
-    $max = [Math]::Max(0, $script:GuiMaxScroll)
-    if ($Offset -lt 0) { $Offset = 0 }
-    if ($Offset -gt $max) { $Offset = $max }
-    $script:GuiScroll = $Offset
-    $script:GuiInner.Top = -$Offset
-    if ($script:GuiTrack) { $script:GuiTrack.Invalidate() }
-}
-
-function Update-GuiScroll {
-    $view = $script:GuiBody.ClientSize.Height
-    $bottom = 0
-    for ($i = 0; $i -lt $script:GuiInner.Controls.Count; $i++) {
-        $child = $script:GuiInner.Controls[$i]
-        $edge = $child.Top + $child.Height
-        if ($edge -gt $bottom) { $bottom = $edge }
-    }
-    $script:GuiMaxScroll = [Math]::Max(0, $bottom + 8 - $view)
-    $script:GuiInner.Width = Get-GuiContentWidth
-    for ($i = 0; $i -lt $script:GuiInner.Controls.Count; $i++) {
-        $child = $script:GuiInner.Controls[$i]
-        if ($child.Tag -is [string] -and $child.Tag -eq "stretch") {
-            $child.Width = $script:GuiInner.Width
-            if ($child -is [System.Windows.Forms.Label] -and -not $child.Dock) {
-                $child.Height = Get-GuiTextHeight $child.Text $child.Font $child.Width
-            }
-        }
-    }
-    $bottom = 0
-    for ($i = 0; $i -lt $script:GuiInner.Controls.Count; $i++) {
-        $child = $script:GuiInner.Controls[$i]
-        $edge = $child.Top + $child.Height
-        if ($edge -gt $bottom) { $bottom = $edge }
-    }
-    $script:GuiMaxScroll = [Math]::Max(0, $bottom + 8 - $view)
-    $script:GuiInner.Width = Get-GuiContentWidth
-    $script:GuiInner.Height = [Math]::Max($view, $bottom + 8)
-    $script:GuiTrack.Visible = $script:GuiMaxScroll -gt 0
-    $script:GuiTrack.Height = $script:GuiBody.Height
-    $script:GuiTrack.Left = $script:GuiBody.Right + 6
-    $script:GuiTrack.Top = $script:GuiBody.Top
-    $script:GuiTrack.BringToFront()
-    Set-GuiScroll $script:GuiScroll
-}
-
-function New-GuiChoice([string]$Text, [int]$Top, [string]$Value, [bool]$Selected = $false) {
-    $width = Get-GuiContentWidth
-    $btn = New-Object System.Windows.Forms.Button
-    $btn.Location = New-Object System.Drawing.Point 0, $Top
-    $btn.Size = New-Object System.Drawing.Size $width, 46
-    $btn.FlatStyle = "Flat"
-    $btn.FlatAppearance.BorderSize = 1
-    $btn.FlatAppearance.BorderColor = $(if ($Selected) { $script:GuiAqua } else { $script:GuiLine })
-    $btn.BackColor = $script:GuiPanel
-    $btn.ForeColor = $(if ($Selected) { $script:GuiAqua } else { $script:GuiWhite })
-    $btn.Font = $script:GuiFontLang
-    $btn.TextAlign = "MiddleLeft"
-    $btn.Padding = New-Object System.Windows.Forms.Padding 16, 0, 12, 0
-    $btn.Text = $Text
-    $btn.Tag = "stretch"
-    $btn.AccessibleName = $Value
-    $btn.AccessibleDescription = $(if ($Selected) { "selected" } else { "" })
-    $btn.Add_Click({
-        try {
-            Invoke-GuiChoice ([string]$this.AccessibleName)
-        } catch {
-            $script:Gui.error = $_.Exception.Message
-            Go-GuiStep "error"
-        }
-    })
-    $btn.Add_MouseEnter({
-        $this.FlatAppearance.BorderColor = $script:GuiAqua
-        $this.ForeColor = $script:GuiAqua
-    })
-    $btn.Add_MouseLeave({
-        if ($this.AccessibleDescription -eq "selected") {
-            $this.FlatAppearance.BorderColor = $script:GuiAqua
-            $this.ForeColor = $script:GuiAqua
-        } else {
-            $this.FlatAppearance.BorderColor = $script:GuiLine
-            $this.ForeColor = $script:GuiWhite
-        }
-    })
-    $btn.Add_MouseWheel({
-        param($sender, $e)
-        Set-GuiScroll ($script:GuiScroll - [Math]::Sign($e.Delta) * 48)
-    })
-    $script:GuiInner.Controls.Add($btn)
-}
-
-function New-GuiLabel([string]$Text, [int]$Top, $Color, $Font) {
-    $width = Get-GuiContentWidth
-    $label = New-Object System.Windows.Forms.Label
-    $label.Location = New-Object System.Drawing.Point 0, $Top
-    $label.Size = New-Object System.Drawing.Size $width, (Get-GuiTextHeight $Text $Font $width)
-    $label.ForeColor = $Color
-    $label.Font = $Font
-    $label.Text = $Text
-    $label.Tag = "stretch"
-    $label.Add_MouseWheel({
-        param($sender, $e)
-        Set-GuiScroll ($script:GuiScroll - [Math]::Sign($e.Delta) * 48)
-    })
-    $script:GuiInner.Controls.Add($label)
-    return $label
-}
-
-function Invoke-GuiChoice([string]$Value) {
-    switch ($script:Gui.step) {
-        "lang" {
-            $script:Gui.lang = $Value
-            $script:UiLang = $Value
-            Find-GuiVise
-        }
-        "folder" {
-            $script:Gui.target = $Value
-            Show-GuiStep
-        }
-        "keep" {
-            if ($Value -eq "keep_yes") {
-                $script:Gui.kept = $true
-                $script:Gui.askSetup = $false
-                Start-GuiInstall
-            } else {
-                $script:Gui.kept = $false
-                $script:Gui.askSetup = $true
-                Go-GuiStep "input"
-            }
-        }
-        "input" {
-            $script:Gui.input = $Value
-            Go-GuiStep "cars"
-        }
-        "cars" {
-            $script:Gui.cars = $Value
-            Go-GuiStep "view"
-        }
-        "view" {
-            $script:Gui.preset = $Value
-            Start-GuiInstall
+function Get-DetectedFolders($Results) {
+    # Resolve-ScriptsPath can emit an explicit null for a missing location.
+    # A missing path must never count as another installation.
+    $seen = @{}
+    foreach ($path in $Results) {
+        if ([string]::IsNullOrWhiteSpace($path)) { continue }
+        $folder = $path.TrimEnd('\','/')
+        if (!$seen.ContainsKey($folder)) {
+            $seen[$folder] = $true
+            $folder
         }
     }
 }
 
-function Go-GuiStep([string]$Step) {
-    $script:Gui.step = $Step
-    Show-GuiStep
-}
-
-function Set-GuiFolder([string]$Path) {
-    $resolved = Resolve-ScriptsPath $Path
-    if (-not $resolved) {
-        [System.Windows.Forms.MessageBox]::Show((T "bad_folder"), "CineCam") | Out-Null
-        return $false
-    }
-    $script:Gui.target = $resolved
-    if ($script:Gui.hits -notcontains $resolved) {
-        $script:Gui.hits = @($script:Gui.hits) + @($resolved)
-    }
-    Show-GuiStep
-    return $true
-}
-
-function Find-GuiVise {
-    $script:GuiTitle.Text = T "looking"
-    $script:GuiLead.Text = T "looking"
-    $script:GuiForm.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
-    $script:GuiForm.Refresh()
-    [System.Windows.Forms.Application]::DoEvents()
-    $hits = New-Object System.Collections.Generic.List[string]
-    if (-not [string]::IsNullOrWhiteSpace($script:Gui.startTarget)) {
-        $resolved = Resolve-ScriptsPath $script:Gui.startTarget
-        if ($resolved) { $hits.Add($resolved) }
-    }
-    foreach ($hit in @(Find-ViseScripts)) {
-        if (-not $hits.Contains($hit)) { $hits.Add($hit) }
-    }
-    $legacy = Join-Path $env:LOCALAPPDATA "VODKA\scripts"
-    if ((Test-ViseScripts $legacy) -and -not $hits.Contains((Resolve-Path -LiteralPath $legacy).Path)) {
-        $hits.Add((Resolve-Path -LiteralPath $legacy).Path)
-    }
-    $script:Gui.hits = @($hits)
-    if ($hits.Count -ge 1 -and [string]::IsNullOrWhiteSpace($script:Gui.target)) {
-        $script:Gui.target = $hits[0]
-    } elseif ($hits.Count -eq 1) {
-        $script:Gui.target = $hits[0]
-    }
-    $script:GuiForm.Cursor = [System.Windows.Forms.Cursors]::Default
-    Go-GuiStep "folder"
-}
-
-function Start-GuiInstall {
-    $script:GuiLead.Text = T "installing"
-    $script:GuiForm.Refresh()
-    [System.Windows.Forms.Application]::DoEvents()
+function Set-SetupTarget([string]$Path) {
+    $g = $script:Gui
+    if ($g.review -or $g.phase -ne 'edit') { return }
     try {
-        Install-CineCamFiles -Scripts $script:Gui.target -Setup @{
-            lang = $script:Gui.lang
-            input = $script:Gui.input
-            cars = $script:Gui.cars
-            preset = $script:Gui.preset
-        } -AskSetup $script:Gui.askSetup -HadSettings $script:Gui.hadSettings
-        $script:Gui.cancelled = $false
-        [void](Send-InstallAnswers @{
-            version = $script:UiVersion
-            lang = $script:Gui.lang
-            input = $(if ($script:Gui.askSetup) { $script:Gui.input } else { "" })
-            cars = $(if ($script:Gui.askSetup) { $script:Gui.cars } else { "" })
-            preset = $(if ($script:Gui.askSetup) { $script:Gui.preset } else { "" })
-            kept = [bool]$script:Gui.kept
-            answered = [bool]$script:Gui.askSetup
-        })
-        Go-GuiStep "finish"
+        $resolved = Resolve-ScriptsPath $Path
+        if (!$resolved) { throw (T 'bad_folder') }
+        if ($g.uninstall) {
+            # Removal must still work with a corrupt settings file or missing Luau plugin.
+            $plan = Get-CineCamRemoval $resolved
+            $g.target = $resolved
+            $g.keep = $true
+            $g.hadSettings = $plan.saves.Count -gt 0
+            $g.installed = $plan.files.Count -gt 0
+            $g.problem = ''
+            Update-SetupPage
+            return
+        }
+        if ($resolved -eq $g.target) { return }
+        $saved = @{}
+        $data = Join-Path $resolved '.data'
+        $source = $null
+        foreach ($name in 'cinecam.json','vicecam.json','coilcam.json') {
+            $file = Join-Path $data $name
+            if (Test-Path -LiteralPath $file -PathType Leaf) {
+                $saved = Read-SettingsMap $file
+                $source = $file
+                break
+            }
+        }
+        $g.customCameras = @()
+        foreach ($custom in @($saved.camera_presets)) {
+            if (!$custom.name) { continue }
+            $look = @{}
+            foreach ($p in $custom.values.PSObject.Properties) { $look[$p.Name] = $p.Value }
+            $g.customCameras += @{ key = "u:$($custom.id)"; name = $custom.name; values = $look }
+        }
+        $g.cameras = @(Get-GuiCameraPresets)
+        $g.pictures = @(Get-GuiPicturePresets $saved)
+        $baseline = Get-SetupBaseline $saved
+        $g.original = $baseline.values
+        $g.inherited = $baseline.inherited
+        # Edits made before detection are pending for the first target only.
+        foreach ($key in @($g.edits.Keys)) {
+            if (!$g.pending.ContainsKey($key)) { $g.edits.Remove($key) }
+        }
+        $g.target = $resolved
+        $g.hadSettings = [bool]$source
+        $g.keep = $g.hadSettings
+        $g.values = $g.original.Clone()
+        foreach ($key in $g.pending.Keys) { $g.values[$key] = $g.pending[$key]; $g.keep = $false }
+        $g.pending = @{}
+        $g.problem = ''
+        $g.luau = Test-Path -LiteralPath (Join-Path (Split-Path -Parent $resolved) 'plugins\vise-luau.asi') -PathType Leaf
+        $script:UiLang = $g.values.ui_lang
     } catch {
-        $script:Gui.error = $_.Exception.Message
-        Go-GuiStep "error"
+        $g.problem = $_.Exception.Message
+        $g.target = ''
+        if ($g.uninstall) { $g.hadSettings = $g.installed = $false }
+    }
+    Update-SetupPage
+}
+
+function Choose-SetupFolder {
+    $dialog = [Windows.Forms.FolderBrowserDialog]::new()
+    $dialog.Description = T 'folder_hint'
+    $dialog.ShowNewFolderButton = $false
+    if ($script:Gui.target) { $dialog.SelectedPath = $script:Gui.target }
+    try {
+        if ($dialog.ShowDialog() -eq 'OK') {
+            $script:Gui.manual = $true
+            Set-SetupTarget $dialog.SelectedPath
+        }
+    } finally { $dialog.Dispose() }
+}
+
+function Get-SetupDefaults {
+    $values = Get-GuiDefaults
+    $values.camera_preset = $script:DefaultCameraPreset
+    $values.picture_preset = 'b:original'
+    $values.hud_preset = 'b:Sedan-ABS'
+    return $values
+}
+
+function Get-SetupSnapshot {
+    $g = $script:Gui
+    $values = $g.values.Clone()
+    # Preserve unrelated settings (including custom presets) on upgrades.
+    if ($g.hadSettings) {
+        foreach ($key in @($values.Keys)) {
+            if ($values[$key] -eq $g.original[$key]) { $values.Remove($key) }
+        }
+    }
+    $values.ui_lang = $g.values.ui_lang
+    $explicit = @{}
+    foreach ($key in $script:SetupOldDefaults.Keys) {
+        if ($values.ContainsKey($key) -and $values[$key] -eq $script:SetupOldDefaults[$key]) {
+            $explicit[$key] = $values[$key]
+        }
+    }
+    $mode = if ($g.keep) { 'keep' } elseif ($g.hadSettings) { 'upgrade' } else { 'fresh' }
+    return @{
+        folder = $g.target; existing = $g.hadSettings; keep = $g.keep
+        setup = @{ lang = $g.values.ui_lang; values = $values; explicit = $explicit }
+        answers = Get-SetupAnswers $mode $g.values.ui_lang $g.inherited $g.edits
+        progress = [hashtable]::Synchronized(@{ current = @(0,'Preparing CineCam') })
     }
 }
 
-function Complete-GuiVise {
-    $dataDir = Join-Path $script:Gui.target ".data"
-    New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-    $settings = Join-Path $dataDir "cinecam.json"
-    foreach ($oldName in @("vicecam.json", "coilcam.json")) {
-        $oldSettings = Join-Path $dataDir $oldName
-        if ((Test-Path -LiteralPath $oldSettings) -and -not (Test-Path -LiteralPath $settings)) {
-            Copy-Item -LiteralPath $oldSettings -Destination $settings
+function Start-SetupCopy {
+    $g = $script:Gui
+    if ($g.phase -ne 'edit') { return }
+    if ($g.uninstall) {
+        if (!$g.review -or !$g.target -or (!$g.installed -and (!$g.hadSettings -or $g.keep))) { return }
+        $g.request = @{
+            folder=$g.target; keep=$g.keep
+            progress=[hashtable]::Synchronized(@{current=@(0,'Checking CineCam files')})
+        }
+    } else {
+        if ($g.page -eq 0) { return }
+        if (!(Test-ViseScripts $g.target)) {
+            $g.target = ''
+            $g.problem = T 'bad_folder'
+            $script:View.Tabs.SelectedIndex = 0
+            return
+        }
+        $plugin = Join-Path (Split-Path -Parent $g.target) 'plugins\vise-luau.asi'
+        if (!(Test-Path -LiteralPath $plugin -PathType Leaf)) {
+            $warning = (T 'luau_missing') + "`n`n" + (T 'continue_anyway')
+            if ([Windows.MessageBox]::Show($script:View.Window,$warning,'CineCam','YesNo','Warning','No') -ne 'Yes') { return }
+        }
+        $g.request = Get-SetupSnapshot
+    }
+    $g.request.uninstall = $g.uninstall
+    Show-SetupStatus 'copy'
+    try {
+        $g.copy = Start-SetupTask {
+            param($root,$request)
+            $ErrorActionPreference = 'Stop'
+            . (Join-Path $root 'install.ps1') -Quiet
+            if (!(Test-ViseScripts $request.folder)) { throw 'VISE folder is no longer available.' }
+            $script:InstallProgress = {
+                param($percent,$text)
+                $request.progress.current = @($percent,$text)
+            }
+            if ($request.uninstall) {
+                Uninstall-CineCamFiles -Scripts $request.folder -KeepSettings $request.keep
+            } else {
+                Install-CineCamFiles -Scripts $request.folder -Setup $request.setup -AskSetup (!$request.keep) -HadSettings $request.existing
+            }
+        } $g.request
+    } catch { Show-SetupStatus 'error' $_.Exception.Message }
+}
+
+function Get-SetupImage($Key) {
+    $g = $script:Gui
+    if (!$g.images.ContainsKey($Key)) {
+        $g.images[$Key] = Read-CineCamWebP (Join-Path $g.studio "$Key.webp")
+    }
+    return $g.images[$Key]
+}
+
+function New-SetupItem($Id,$Label,$Icon,$Help,$Kind='switch',$Options=@()) {
+    $g = $script:Gui
+    $value = $g.values[$Id]
+    if ($Id -eq 'override_preset' -and !$g.values.override_enabled) { $value = 'off' }
+    $dark = $light = $null
+    if ($Kind -eq 'switch') {
+        if ($Id -eq 'keep') { $value = $g.keep }
+        $state = if ($value) { 'on' } else { 'off' }
+        $reading = if ($value) { 'On' } else { 'Off' }
+        $dark = Get-SetupImage "common/black_switch_$state"
+        $light = Get-SetupImage "common/white_switch_$state"
+    } elseif ($Kind -eq 'folder') {
+        $reading = if ($g.target) { Split-Path -Leaf (Split-Path -Parent $g.target) }
+                   elseif ($g.scan) { 'Searching...' } else { 'Choose folder' }
+        if ($g.hits.Count -gt 1) {
+            $index = [array]::IndexOf($g.hits,$g.target)
+            if ($index -ge 0) { $reading = "$reading   $($index+1)/$($g.hits.Count)" }
+        }
+    } else {
+        $reading = [string]$value
+        foreach ($option in $Options) {
+            if ($option.key -ne $value) { continue }
+            $reading = $option.name
             break
         }
     }
-    $script:Gui.hadSettings = Test-Path -LiteralPath $settings
-    if ($script:Gui.hadSettings) {
-        Go-GuiStep "keep"
-    } else {
-        $script:Gui.askSetup = $true
-        $script:Gui.kept = $false
-        Go-GuiStep "input"
+    return [pscustomobject]@{
+        Id=$Id; Label=$Label; Help=$Help; Kind=$Kind; Options=$Options; Reading=$reading; Value=$value
+        BrowseOnly=($Kind -eq 'folder' -and $g.hits.Count -lt 2)
+        Black=(Get-SetupImage "icons/black/$Icon"); White=(Get-SetupImage "icons/white/$Icon")
+        DarkSwitch=$dark; LightSwitch=$light
     }
 }
 
-function Confirm-GuiFolder {
-    if ([string]::IsNullOrWhiteSpace($script:Gui.target) -or -not (Test-ViseScripts $script:Gui.target)) {
-        [System.Windows.Forms.MessageBox]::Show((T "bad_folder"), "CineCam") | Out-Null
+function Get-SetupRows {
+    $g = $script:Gui
+    if ($g.uninstall) {
+        New-SetupItem folder 'VISE folder' pin 'Select the VISE installation you want to remove CineCam from.' folder
+        if ($g.hadSettings) {
+            New-SetupItem keep 'Keep settings and presets' save 'Leave your saved setup on this PC for the next time you install CineCam.'
+        }
         return
     }
-    $runner = Split-Path -Parent $script:Gui.target
-    $viseOk = Test-Path -LiteralPath (Join-Path $runner "vise_core.dll")
-    $luauOk = Test-Path -LiteralPath (Join-Path $runner "plugins\vise-luau.asi")
-    if ($viseOk -and $luauOk) {
-        Complete-GuiVise
-    } else {
-        Go-GuiStep "vise"
+    switch ($g.page) {
+        0 {
+            $languages = foreach ($lang in Get-CineCamLanguages) { @{ key=$lang.code; name=$lang.name } }
+            $inputs = @(@{key='controller';name=(T 'input_pad')},@{key='mkb';name=(T 'input_mkb')})
+            $modes = @(@{key='auto';name='Automatic'},@{key='hotkey';name='Camera key'})
+            New-SetupItem folder 'VISE folder' pin (T 'folder_hint') folder
+            New-SetupItem ui_lang 'Language' settings (T 'lang_title') choice $languages
+            if ($g.hadSettings) {
+                New-SetupItem keep (T 'keep_yes') save 'Keep your saved choices. New features and untouched older defaults use the V3 defaults.'
+            }
+            New-SetupItem cam_input 'Controls' gamepad (T 'input_title') choice $inputs
+            New-SetupItem cam_mode 'Start in every car' power (T 'cars_title') choice $modes
+            New-SetupItem camera_preset 'Starting camera' camera (T 'view_title') choice $g.cameras
+            New-SetupItem cam_enabled 'Camera' eye 'Enable the CineCam driving camera.'
+        }
+        1 {
+            $overrides = @(@{key='off';name='Off'}) + $g.cameras
+            New-SetupItem passenger_cam 'Passenger camera' camera 'Use the driving camera when you ride as a passenger.'
+            New-SetupItem garage_off 'Off in garages and shops' home 'Hand control back to the game inside garages and shops.'
+            New-SetupItem override_preset 'Override preset' presets 'Use one camera for every vehicle class. "Off" restores your usual vehicle cameras.' choice $overrides
+            New-SetupItem picture_preset 'Picture preset' picture 'Choose a picture look. "Original" keeps the game colors.' choice $g.pictures
+        }
+        2 {
+            New-SetupItem drive_hud_enabled 'Vehicle HUD' eye 'Show speed and instruments while driving. Turning this off keeps your gauge choices.'
+            if ($g.values.drive_hud_enabled) {
+                New-SetupItem hud_rpm 'Tachometer' settings 'Show engine speed on supported instrument clusters.'
+                New-SetupItem hud_fuel 'Fuel gauge' settings 'Show fuel on supported instrument clusters.'
+                New-SetupItem hud_nos 'Nitrous gauge' settings 'Show nitrous on supported instrument clusters.'
+            }
+        }
+        3 {
+            New-SetupItem arrows_enabled 'Turn arrows' navigation 'Show chevrons before the next turn on your GPS route.'
+            New-SetupItem road_enabled 'Road line' pin 'Draw your GPS route on the road ahead.'
+            New-SetupItem signals_enabled 'Auto turn signals' next 'Signal before turns on your GPS route.'
+            New-SetupItem hazards_enabled 'Hazards on arrival' warning 'Switch on the hazard lights at your destination.'
+        }
+        4 {
+            New-SetupItem crash_slowmo 'Crash slow-mo' warning 'Slow time on hard impacts and rollovers in free roam.'
+            New-SetupItem drunk_enabled 'Drunk cam' eye 'Add camera sway when the driver is drunk.'
+            New-SetupItem nos_enabled 'Nitro effects' power 'Apply camera and picture effects when nitro fires.'
+            New-SetupItem drift_enabled 'Drift cam' camera 'Follow the direction of travel during a slide.'
+            New-SetupItem speed_rumble 'Speed rumble' gamepad 'Add a light rumble at high speed.'
+            New-SetupItem brake_fov 'Braking FOV' fov 'Reduce the extra field of view when you brake hard.'
+            New-SetupItem drone_autozoom 'Drone auto-zoom' distance 'Adjust the drone camera zoom with speed.'
+        }
     }
 }
 
-function Set-GuiCopy([string]$Title, [string]$Lead) {
-    $width = $script:GuiTitle.Width
-    $script:GuiTitle.Text = $Title
-    $script:GuiTitle.Height = Get-GuiTextHeight $Title $script:GuiFontTitle $width
-    $script:GuiLead.Text = $Lead
-    $script:GuiLead.Top = $script:GuiTitle.Bottom + 8
-    $leadHeight = Get-GuiTextHeight $Lead $script:GuiFontUi $width
-    $script:GuiLead.Height = $(if ($leadHeight -eq 0) { 0 } else { [Math]::Max(28, $leadHeight) })
-    $bodyTop = $script:GuiLead.Bottom + 14
-    $bodyBottom = $script:GuiBack.Top - 16
-    $script:GuiBody.Top = $bodyTop
-    $script:GuiBody.Height = [Math]::Max(180, $bodyBottom - $bodyTop)
-    $script:GuiInner.Height = $script:GuiBody.Height
+function Update-SetupDetail {
+    $v = $script:View
+    $g = $script:Gui
+    $item = $v.Rows.SelectedItem
+    if (!$item -or $g.phase -ne 'edit') { return }
+    $v.DetailTitle.Text = $item.Label
+    $v.Help.Text = $item.Help
+    $v.Fact.Text = 'Selected'
+    $v.FactValue.Text = $item.Reading
+    if ($g.uninstall) {
+        $v.Hint.Text = if ($item.Id -eq 'keep') { 'This also applies to any local bug report stored with your settings.' }
+                       elseif ($g.target) { $g.target } else { T 'folder_hint' }
+        if ($item.Id -eq 'folder') {
+            $v.Fact.Text = 'CineCam'
+            $v.FactValue.Text = if (!$g.target) { 'Unchecked' } elseif ($g.installed) { 'Detected' }
+                                elseif ($g.hadSettings) { 'Settings only' } else { 'Not found' }
+        }
+        return
+    }
+    $v.Hint.Text = 'You can change this later in CineCam Studio with F2.'
+    if ($item.Id -eq 'folder') {
+        if ($g.hits.Count -gt 1) { $v.Help.Text = 'Use the arrows to switch between detected folders. Select Change folder to browse.' }
+        $v.Fact.Text = 'Luau scripts'
+        $v.FactValue.Text = if (!$g.target) { 'Unchecked' } elseif ($g.luau) { 'Enabled' } else { 'Missing' }
+        $v.Hint.Text = if ($g.target) { $g.target } else { $v.Context.Text }
+    } elseif ($item.Id -eq 'cam_input') {
+        $v.Hint.Text = (T 'input_help') -f $script:UiVersion
+    } elseif ($item.Id -eq 'cam_mode') {
+        $v.Hint.Text = T 'cars_help'
+    } elseif ($item.Id -eq 'keep') {
+        $v.Hint.Text = 'Editing a setting turns this off. Turn it back on to undo your setup edits.'
+    } elseif ($item.Id -eq 'ui_lang') {
+        $v.Hint.Text = 'Setup installs the chosen menu language with English as a fallback.'
+    }
 }
 
-function Add-GuiBrowseButton([int]$Top, [string]$Caption) {
-    $browse = New-Object System.Windows.Forms.Button
-    $browse.Location = New-Object System.Drawing.Point 0, $Top
-    $browse.Size = New-Object System.Drawing.Size 240, 42
-    $browse.FlatStyle = "Flat"
-    $browse.FlatAppearance.BorderSize = 1
-    $browse.FlatAppearance.BorderColor = $script:GuiLine
-    $browse.BackColor = $script:GuiPanel
-    $browse.ForeColor = $script:GuiWhite
-    $browse.Font = $script:GuiFontBtn
-    $browse.Text = $Caption
-    $browse.Add_Click({
-        try {
-            $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-            $dlg.Description = T "folder_hint"
-            $dlg.ShowNewFolderButton = $false
-            if (-not [string]::IsNullOrWhiteSpace($script:Gui.target)) {
-                $dlg.SelectedPath = Split-Path -Parent $script:Gui.target
-            }
-            $answer = $dlg.ShowDialog($script:GuiForm)
-            if ($answer -eq [System.Windows.Forms.DialogResult]::OK) {
-                [void](Set-GuiFolder $dlg.SelectedPath)
-            }
-        } catch {
-            [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "CineCam") | Out-Null
-        }
-    })
-    $script:GuiInner.Controls.Add($browse)
+function Update-RemovalPage {
+    $g = $script:Gui
+    $v = $script:View
+    $v.Heading.Text = if ($g.review) { 'Confirm removal' } else { 'Uninstall CineCam' }
+    $v.Removal.Visibility = 'Visible'
+    $v.ChangeFolder.Visibility = if ($g.review) { 'Collapsed' } else { 'Visible' }
+    $v.Back.Visibility = if ($g.review) { 'Visible' } else { 'Collapsed' }
+    $v.Rows.IsHitTestVisible = !$g.review
+    [Windows.Input.KeyboardNavigation]::SetTabNavigation($v.Rows, $(if ($g.review) { 'None' } else { 'Once' }))
+    $v.Primary.IsEnabled = !$g.target -or $g.installed -or ($g.hadSettings -and !$g.keep)
+    $v.Primary.Content = if (!$g.target) { T 'browse' } elseif (!$g.review) { 'Review' }
+                         elseif ($g.installed) { 'Uninstall' } else { 'Delete settings' }
+    $v.Primary.Background = if ($g.review) { '#A33819' } else { '#FFD26A' }
+    $v.Primary.Foreground = if ($g.review) { 'White' } else { '#171A1D' }
+    $v.Footer.Text = if ($g.review) { 'Select Back to change your choices.' } else { 'Close GTA VI before removing CineCam.' }
+    $v.RemovalTitle.Text = if (!$g.target) { 'Choose your VISE folder' }
+                           elseif ($g.installed) { 'What will be removed' }
+                           elseif ($g.hadSettings) { 'Only saved data remains' } else { 'CineCam was not found' }
+    $v.RemovalInfo.Text = if (!$g.target) { T 'folder_hint' }
+                          elseif ($g.installed) { 'CineCam scripts, Studio artwork, fonts and the report helper for this folder. VISE and other mods stay installed.' }
+                          elseif ($g.hadSettings) { 'CineCam is already uninstalled. Turn off Keep settings and presets to delete the remaining data.' }
+                          else { 'Select Change folder to check another VISE installation.' }
+    $v.RemovalSave.Text = if (!$g.hadSettings) { '' }
+                          elseif ($g.keep) { 'Your settings, presets and local reports will stay on this PC.' }
+                          else { 'Your CineCam settings, presets and local reports will be permanently deleted.' }
+    $v.RemovalSave.Foreground = if ($g.keep) { '#16685A' } else { '#A33819' }
 }
 
-function Add-GuiDropZone([int]$Top) {
-    $drop = New-Object System.Windows.Forms.Panel
-    $drop.Location = New-Object System.Drawing.Point 0, $Top
-    $drop.Size = New-Object System.Drawing.Size (Get-GuiContentWidth), 86
-    $drop.BackColor = $script:GuiPanel
-    $drop.Tag = "stretch"
-    $drop.AllowDrop = $true
-    $drop.Add_Paint({
-        $pen = New-Object System.Drawing.Pen $script:GuiAqua, 1.5
-        $pen.DashStyle = [System.Drawing.Drawing2D.DashStyle]::Dash
-        $rect = New-Object System.Drawing.Rectangle 1, 1, ($this.Width - 3), ($this.Height - 3)
-        $_.Graphics.DrawRectangle($pen, $rect)
-        $pen.Dispose()
-    })
-    $drop.Add_DragEnter({
-        if ($_.Data.GetDataPresent([System.Windows.Forms.DataFormats]::FileDrop)) {
-            $_.Effect = [System.Windows.Forms.DragDropEffects]::Copy
-        }
-    })
-    $drop.Add_DragDrop({
-        $files = $_.Data.GetData([System.Windows.Forms.DataFormats]::FileDrop)
-        if ($files -and $files.Count -gt 0) { [void](Set-GuiFolder ([string]$files[0])) }
-    })
-    $hint = New-Object System.Windows.Forms.Label
-    $hint.Dock = "Fill"
-    $hint.TextAlign = "MiddleCenter"
-    $hint.ForeColor = $script:GuiAqua
-    $hint.Font = $script:GuiFontBtn
-    $hint.Text = T "drop_zone"
-    $hint.AllowDrop = $true
-    $hint.Add_DragEnter({
-        if ($_.Data.GetDataPresent([System.Windows.Forms.DataFormats]::FileDrop)) {
-            $_.Effect = [System.Windows.Forms.DragDropEffects]::Copy
-        }
-    })
-    $hint.Add_DragDrop({
-        $files = $_.Data.GetData([System.Windows.Forms.DataFormats]::FileDrop)
-        if ($files -and $files.Count -gt 0) { [void](Set-GuiFolder ([string]$files[0])) }
-    })
-    $drop.Controls.Add($hint)
-    $script:GuiInner.Controls.Add($drop)
+function Update-SetupPage([int]$Index=0) {
+    $v = $script:View
+    $g = $script:Gui
+    if ($g.phase -ne 'edit') { return }
+    $g.page = [Math]::Max(0,$v.Tabs.SelectedIndex)
+    $v.Heading.Text = $v.Tabs.SelectedItem.Label
+    $v.Context.Text = if ($g.problem) { $g.problem }
+        elseif (!$g.target -and $g.scan) { T 'looking' }
+        elseif (!$g.target) { T 'folder_pick' }
+        elseif (!$g.uninstall -and !$g.luau) { T 'luau_missing' }
+        else { $g.target }
+    $v.Context.ToolTip = $v.Context.Text
+    $v.Context.Foreground = if ($g.problem -or (!$g.uninstall -and $g.target -and !$g.luau)) { '#A33819' } else { '#484D51' }
+    $v.Primary.Content = if (!$g.target) { T 'browse' } elseif (!$g.page) { 'Next' } else { 'Install' }
+    $v.Primary.ToolTip = if ($g.page -and $g.target) { T 'privacy' } else { $null }
+    $v.Back.Content = T 'back'
+    $v.CancelLabel.Text = T 'close'
+    $v.Help.FlowDirection = $v.Hint.FlowDirection = if ($script:UiLang -in 'he','ar','fa','ur') { 'RightToLeft' } else { 'LeftToRight' }
+    $v.Back.Visibility = if ($g.page) { 'Visible' } else { 'Collapsed' }
+    $v.Footer.Text = if ($g.page) { 'Setup shares anonymous installer answers.' }
+                     elseif ($g.target) { "CineCam   /   V$script:UiVersion   /   Review features next" }
+                     else { "CineCam   /   V$script:UiVersion" }
+    $v.Footer.ToolTip = if (!$g.uninstall) { T 'privacy' }
+    if ($g.uninstall) { Update-RemovalPage }
+    $v.Rows.ItemsSource = @(Get-SetupRows)
+    $v.Rows.SelectedIndex = $Index
+    Update-SetupDetail
 }
 
-function Show-GuiFolderStep {
-    Set-GuiFooter $true (T "use_folder") $true
-    if ($script:Gui.hits.Count -gt 0) {
-        if ($script:Gui.hits.Count -gt 1) {
-            Set-GuiCopy (T "found_many") (T "folder_help")
+function Set-SetupChoice($Item,$Choice) {
+    $g = $script:Gui
+    if ($g.phase -ne 'edit') { return }
+    $index = $script:View.Rows.SelectedIndex
+    if ($Item.Id -eq 'keep') {
+        $g.keep = !$g.keep
+        if ($g.keep -and !$g.uninstall) {
+            $g.values = $g.original.Clone()
+            $g.edits = @{}
+            $g.pending = @{}
+        }
+    } else {
+        $g.keep = $false
+        if ($Item.Kind -eq 'switch') {
+            $g.values[$Item.Id] = !$g.values[$Item.Id]
+        } elseif ($Item.Id -eq 'override_preset') {
+            # Override is independent of the starting camera and its framing.
+            $g.values.override_enabled = $Choice.key -ne 'off'
+            if ($g.values.override_enabled) { $g.values.override_preset = $Choice.key }
+            if (!$g.target) { $g.pending.override_enabled = $g.values.override_enabled }
         } else {
-            Set-GuiCopy (T "found_one") (T "folder_help")
-        }
-        $top = 0
-        foreach ($hit in $script:Gui.hits) {
-            $selected = ($hit -eq $script:Gui.target)
-            New-GuiChoice $hit $top $hit $selected
-            $top += 52
-        }
-        [void](New-GuiLabel (T "folder_other") ($top + 8) $script:GuiCopy $script:GuiFontUi)
-        $otherTop = $top + 16 + (Get-GuiTextHeight (T "folder_other") $script:GuiFontUi (Get-GuiContentWidth))
-        Add-GuiBrowseButton $otherTop (T "browse_other")
-        return
-    }
-
-    Set-GuiCopy (T "drag") (T "folder_hint")
-    Add-GuiDropZone 0
-    Add-GuiBrowseButton 98 (T "browse")
-}
-
-function Show-GuiStep {
-    Clear-GuiBody
-    $script:UiLang = $script:Gui.lang
-    $script:GuiBack.Text = T "back"
-    $script:GuiNext.Text = T "next"
-
-    switch ($script:Gui.step) {
-        "lang" {
-            Set-GuiCopy (T "choose_lang") (T "lang_help")
-            Set-GuiFooter $false "" $false
-            $top = 0
-            foreach ($lang in (Get-CineCamLanguages)) {
-                New-GuiChoice $lang.name $top $lang.code
-                $top += 52
-            }
-            [void](New-GuiLabel (T "privacy") ($top + 8) $script:GuiAqua $script:GuiFontSmall)
-        }
-        "folder" { Show-GuiFolderStep }
-        "vise" {
-            Set-GuiCopy (T "vise_title") (T "vise_help")
-            Set-GuiFooter $true (T "yes") $true
-            $runner = Split-Path -Parent $script:Gui.target
-            $viseOk = Test-Path -LiteralPath (Join-Path $runner "vise_core.dll")
-            $luauOk = Test-Path -LiteralPath (Join-Path $runner "plugins\vise-luau.asi")
-            $lines = @()
-            if ($viseOk) { $lines += (T "vise_ok") } else { $lines += (T "vise_missing") }
-            if ($luauOk) { $lines += (T "luau_ok") } else { $lines += (T "luau_missing") }
-            $color = if ($viseOk -and $luauOk) { $script:GuiAqua } else { $script:GuiPink }
-            [void](New-GuiLabel ($lines -join "`r`n`r`n") 8 $color $script:GuiFontUi)
-        }
-        "keep" {
-            Set-GuiCopy (T "keep_title") (T "keep_help")
-            Set-GuiFooter $true "" $false
-            New-GuiChoice (T "keep_yes") 0 "keep_yes"
-            New-GuiChoice (T "keep_no") 52 "keep_no"
-        }
-        "input" {
-            Set-GuiCopy (T "input_title") ((T "input_help") -f $script:UiVersion)
-            Set-GuiFooter $true "" $false
-            New-GuiChoice (T "input_pad") 0 "controller"
-            New-GuiChoice (T "input_mkb") 52 "mkb"
-        }
-        "cars" {
-            Set-GuiCopy (T "cars_title") (T "cars_help")
-            Set-GuiFooter $true "" $false
-            New-GuiChoice (T "cars_yes") 0 "auto"
-            New-GuiChoice (T "cars_no") 52 "hotkey"
-        }
-        "view" {
-            Set-GuiCopy (T "view_title") (T "view_note")
-            Set-GuiFooter $true "" $false
-            $views = @(
-                @{ key = "b:cinematic"; name = "Cinematic chase" },
-                @{ key = "b:street_chase"; name = "Street chase" },
-                @{ key = "b:low_tight"; name = "Low and tight" },
-                @{ key = "b:coil_v15"; name = "Coil V15" },
-                @{ key = "b:rider_close"; name = "Rider close" },
-                @{ key = "b:rider_far"; name = "Rider far" },
-                @{ key = "b:scooter"; name = "Scooter" },
-                @{ key = "b:fly_drone"; name = "Flying drone" },
-                @{ key = "b:fly_drone_dyn"; name = "Dynamic drone" },
-                @{ key = "b:chopper_chase"; name = "Chopper chase" }
-            )
-            $top = 0
-            foreach ($view in $views) {
-                New-GuiChoice $view.name $top $view.key
-                $top += 52
+            $g.values[$Item.Id] = $Choice.key
+            if ($Item.Id -in 'camera_preset','picture_preset') {
+                foreach ($key in $Choice.values.Keys) {
+                    $g.values[$key] = $Choice.values[$key]
+                    if (!$g.target) { $g.pending[$key] = $Choice.values[$key] }
+                }
+            } elseif ($Item.Id -eq 'cam_input') {
+                $g.values.cam_autocenter = if ($Choice.key -eq 'mkb') { 'off' } else { 'console' }
+                if (!$g.target) { $g.pending.cam_autocenter = $g.values.cam_autocenter }
             }
         }
-        "finish" {
-            Set-GuiCopy (T "done") (T "play")
-            Set-GuiFooter $false (T "close") $true
-            [void](New-GuiLabel (T "privacy") 8 $script:GuiAqua $script:GuiFontUi)
-        }
-        "error" {
-            Set-GuiCopy (T "cancelled") $script:Gui.error
-            Set-GuiFooter $false (T "close") $true
-        }
+        # Record the row action, not a diff or the settings a preset also writes.
+        $g.edits[$Item.Id] = if ($Item.Kind -eq 'switch') { $g.values[$Item.Id] } else { $Choice.key }
+        if (!$g.target) { $g.pending[$Item.Id] = $g.values[$Item.Id] }
     }
-    Update-GuiScroll
+    $script:UiLang = $g.values.ui_lang
+    Update-SetupPage $index
 }
 
-function Build-GuiArt {
-    Add-GuiArtType
-    $theme = Get-GuiTheme
-    $sil = Get-GuiColor $theme.sil
-    $media = Join-Path $script:GuiRoot "installer_media"
-    foreach ($name in @("GuiPalm", "GuiSky", "GuiLamp", "GuiLogoBmp")) {
-        $img = Get-Variable -Scope Script -Name $name -ValueOnly -ErrorAction SilentlyContinue
-        if ($img) {
-            $img.Dispose()
-            Set-Variable -Scope Script -Name $name -Value $null
+function Invoke-SetupRow([int]$Direction=1) {
+    $g = $script:Gui
+    if ($g.review -or $g.phase -ne 'edit') { return }
+    $item = $script:View.Rows.SelectedItem
+    if (!$item) { return }
+    if ($item.Kind -eq 'switch') { Set-SetupChoice $item; return }
+    $step = if ($Direction -lt 0) { -1 } else { 1 }
+    if ($item.Kind -eq 'folder') {
+        if ($g.hits.Count -lt 2) { Choose-SetupFolder; return }
+        $options = $g.hits
+        $index = [array]::IndexOf($options,$g.target)
+    } else {
+        $options = $item.Options
+        $index = [array]::IndexOf(@($options | ForEach-Object { $_.key }),$item.Value)
+    }
+    if (!$options.Count) { return }
+    if ($index -lt 0 -and $step -lt 0) { $index = 0 }
+    $choice = $options[($index + $step + $options.Count) % $options.Count]
+    if ($item.Kind -eq 'folder') { Set-SetupTarget $choice }
+    else { Set-SetupChoice $item $choice }
+}
+
+function Start-SetupAnimation($Object,$Property,$From,$To,$Seconds,[switch]$Repeat) {
+    $animation = [Windows.Media.Animation.DoubleAnimation]::new($From,$To,[TimeSpan]::FromSeconds($Seconds))
+    if ($Repeat) {
+        $animation.AutoReverse = $true
+        $animation.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+    }
+    $Object.BeginAnimation($Property,$animation)
+}
+
+function Show-SetupStatus($Phase,$Message='') {
+    $g = $script:Gui
+    $v = $script:View
+    $g.phase = $Phase
+    $v.Removal.Visibility = 'Collapsed'
+    if ($g.uninstall) {
+        $v.Primary.Background = '#FFD26A'
+        $v.Primary.Foreground = '#171A1D'
+    }
+    $v.Status.Visibility = 'Visible'
+    $v.ChangeFolder.Visibility = $v.Rows.Visibility = $v.Reader.Visibility = 'Collapsed'
+    $v.Tabs.IsHitTestVisible = $false
+    [Windows.Input.KeyboardNavigation]::SetTabNavigation($v.Tabs,'None')
+    $v.Back.Visibility = $v.Cancel.Visibility = 'Collapsed'
+    $v.Primary.Visibility = if ($Phase -eq 'copy') { 'Collapsed' } else { 'Visible' }
+    $v.Primary.Content = T 'close'
+    $v.Primary.ToolTip = $null
+    $v.Destination.Text = $g.target
+    $v.Context.Text = "CineCam   /   V$script:UiVersion"
+    $v.Context.Foreground = '#484D51'
+    $v.Footer.Text = ''
+    if ($Phase -eq 'copy') {
+        $v.Tabs.ItemsSource = $g.stages
+        $v.Tabs.SelectedIndex = 0
+        $v.Back.Content = T 'back'
+        $v.Heading.Text = if ($g.uninstall) { 'Uninstalling CineCam' } else { T 'installing' }
+        $v.Stage.FontSize = 28
+        $v.Stage.Text = $g.request.progress.current[1]
+        $v.Percent.Text = '0%'
+        $v.Fill.Width = 0
+        $v.Track.Visibility = 'Visible'
+        if (!$g.values.ui_reduce_motion) {
+            Start-SetupAnimation $v.Palm.RenderTransform ([Windows.Media.RotateTransform]::AngleProperty) -3 4 2.3 -Repeat
+            Start-SetupAnimation $v.PalmRight.RenderTransform ([Windows.Media.RotateTransform]::AngleProperty) 3 -3 2.8 -Repeat
+        }
+    } elseif ($Phase -eq 'done') {
+        $v.Tabs.SelectedIndex = 3
+        if ($g.uninstall) {
+            $v.Heading.Text = 'CineCam is uninstalled'
+            $v.Stage.Text = if (!$g.hadSettings) { 'VISE and your other mods are unchanged.' }
+                            elseif ($g.request.keep) { 'Your settings and presets are saved for next time.' }
+                            else { 'Your settings, presets and local reports were removed.' }
+        } else {
+            $v.Heading.Text = T 'done'
+            $v.Stage.Text = T 'play'
+            $v.Stage.FontSize = 20
+        }
+        $v.Percent.Text = '100%'
+        $v.Fill.Width = 1150
+        $g.cancelled = $false
+    } else {
+        $v.Heading.Text = if ($g.uninstall) { 'Uninstall stopped' } else { 'Installation stopped' }
+        $v.Stage.Text = $Message
+        $v.Stage.ToolTip = $Message
+        $v.Percent.Text = ''
+        $v.Track.Visibility = 'Collapsed'
+        $v.Back.Visibility = 'Visible'
+    }
+}
+
+function Update-SetupJobs {
+    $g = $script:Gui
+    $v = $script:View
+    if ($g.scan -and $g.scan.handle.IsCompleted) {
+        try { $g.hits = @(Get-DetectedFolders (Receive-SetupTask $g.scan)) }
+        catch { $g.hits = @() }
+        $g.scan = $null
+        if (!$g.target -and !$g.manual) {
+            if ($g.hits.Count -eq 1) { Set-SetupTarget $g.hits[0] }
+            else {
+                $g.problem = if ($g.hits.Count) { T 'found_many' } elseif ($g.startTarget) { T 'bad_folder' } else { T 'drag' }
+                Update-SetupPage
+            }
         }
     }
-    $palm = Join-Path $media "palm.png"
-    $sky = Join-Path $media "skyline.png"
-    $lamp = Join-Path $media "lamp.png"
-    $script:GuiPalm = [CineCamArt]::Mask($palm, $sil)
-    $script:GuiSky = [CineCamArt]::Mask($sky, $sil)
-    $script:GuiLamp = [CineCamArt]::Mask($lamp, $sil)
-    $logoPath = Join-Path $script:GuiRoot ("src\scripts\cinecam_ui\" + (Get-GuiTheme).logo)
-    if (Test-Path -LiteralPath $logoPath) {
-        $script:GuiLogoBmp = [CineCamArt]::Punch($logoPath, 18)
-        $script:GuiLogo.Image = $script:GuiLogoBmp
+    if ($g.copy) {
+        $current = $g.request.progress.current
+        $v.Stage.Text = $current[1]
+        $v.Percent.Text = "$($current[0])%"
+        $v.Fill.Width = 11.5 * $current[0]
+        $v.Tabs.SelectedIndex = if ($current[0] -ge 88) { 2 } elseif ($current[0] -ge 22) { 1 } else { 0 }
+        if ($g.copy.handle.IsCompleted) {
+            try {
+                [void](Receive-SetupTask $g.copy)
+                Show-SetupStatus 'done'
+            } catch { Show-SetupStatus 'error' $_.Exception.GetBaseException().Message }
+            $g.copy = $null
+            if ($g.phase -eq 'done' -and !$g.uninstall) {
+                $g.share = Start-SetupTask {
+                    param($root,$answers)
+                    . (Join-Path $root 'install.ps1') -Quiet
+                    [void](Send-InstallAnswers $answers)
+                } $g.request.answers
+            }
+        }
     }
-    if ($script:GuiScene) { $script:GuiScene.Invalidate() }
+    if ($g.share -and $g.share.handle.IsCompleted) {
+        try { [void](Receive-SetupTask $g.share) } catch {} finally { $g.share = $null }
+    }
+    if ($v.Splash.Visibility -eq 'Visible' -and $g.clock.Elapsed.TotalMilliseconds -ge 720) {
+        $v.Splash.Visibility = 'Collapsed'
+    }
 }
 
-function Apply-GuiTheme {
-    $theme = Get-GuiTheme
-    $script:GuiNight = Get-GuiColor $theme.night
-    $script:GuiPanel = Get-GuiColor $theme.panel
-    $script:GuiPink = Get-GuiColor $theme.pink
-    $script:GuiGold = Get-GuiColor $theme.gold
-    $script:GuiAqua = Get-GuiColor $theme.aqua
-    $script:GuiInk = Get-GuiColor $theme.ink
-    $script:GuiCopy = Get-GuiColor $theme.copy
-    $script:GuiWhite = [System.Drawing.Color]::White
-    $script:GuiLine = [System.Drawing.Color]::FromArgb(56, $script:GuiAqua.R, $script:GuiAqua.G, $script:GuiAqua.B)
-    $script:GuiForm.BackColor = $script:GuiNight
-    $script:GuiBody.BackColor = $script:GuiNight
-    $script:GuiInner.BackColor = $script:GuiNight
-    $script:GuiTitle.ForeColor = $script:GuiWhite
-    $script:GuiLead.ForeColor = $script:GuiCopy
-    $script:GuiKicker.ForeColor = $script:GuiAqua
-    $script:GuiSub.ForeColor = $script:GuiCopy
-    $script:GuiThemeBtn.Text = $theme.name
-    $script:GuiThemeBtn.BackColor = $script:GuiPanel
-    $script:GuiThemeBtn.ForeColor = $script:GuiWhite
-    $script:GuiThemeBtn.FlatAppearance.BorderColor = $script:GuiLine
-    $script:GuiBack.BackColor = $script:GuiPanel
-    $script:GuiBack.ForeColor = $script:GuiWhite
-    $script:GuiBack.FlatAppearance.BorderColor = $script:GuiLine
-    $script:GuiNext.BackColor = $script:GuiPink
-    $script:GuiNext.ForeColor = $script:GuiInk
-    $script:GuiTrack.BackColor = $script:GuiNight
-    Build-GuiArt
+function Move-SetupBack {
+    $g = $script:Gui
+    $v = $script:View
+    if ($g.phase -eq 'error') {
+        $v.Status.Visibility = 'Collapsed'
+        $v.Rows.Visibility = $v.Reader.Visibility = $v.ChangeFolder.Visibility = $v.Cancel.Visibility = 'Visible'
+        $v.Tabs.IsHitTestVisible = $true
+        [Windows.Input.KeyboardNavigation]::SetTabNavigation($v.Tabs,'Once')
+        $v.Tabs.ItemsSource = $g.tabs
+        $v.Tabs.SelectedIndex = $g.page
+        $g.phase = 'edit'
+        if ($g.uninstall) {
+            $g.review = $false
+            Set-SetupTarget $g.target
+            return
+        }
+        Update-SetupPage
+    } elseif ($g.phase -eq 'edit' -and $g.review) {
+        $g.review = $false
+        Update-SetupPage
+    } elseif ($g.phase -eq 'edit' -and $g.page) { $v.Tabs.SelectedIndex-- }
 }
 
-function Show-CineCamInstaller {
-    param(
-        [string]$StartTarget = "",
-        [string]$Root = ""
-    )
+function Invoke-SetupPrimary {
+    $g = $script:Gui
+    $v = $script:View
+    if ($g.phase -eq 'copy') { return }
+    if ($g.phase -ne 'edit') { $v.Window.Close(); return }
+    if (!$g.target) {
+        $v.Tabs.SelectedIndex = 0
+        $v.Rows.SelectedIndex = 0
+        Invoke-SetupRow
+    } elseif ($g.uninstall) {
+        if (!$v.Primary.IsEnabled) { return }
+        if ($g.review) { Start-SetupCopy }
+        else {
+            $g.review = $true
+            Update-SetupPage
+            [void]$v.Back.Focus()
+        }
+    } elseif (!$g.page) { $v.Tabs.SelectedIndex = 1 }
+    else { Start-SetupCopy }
+}
 
-    Add-Type -AssemblyName System.Windows.Forms
-    Add-Type -AssemblyName System.Drawing
-    [System.Windows.Forms.Application]::EnableVisualStyles()
-    Add-GuiArtType
+function Get-SetupTabs($Items) {
+    foreach ($tab in $Items) {
+        $label,$icon = $tab.Split(':')
+        [pscustomobject]@{
+            Label=$label; Tab=(Get-SetupImage 'themes/newyear/tab')
+            Black=(Get-SetupImage "icons/black/$icon"); White=(Get-SetupImage "icons/white/$icon")
+        }
+    }
+}
 
-    $script:GuiRoot = $Root
-    $script:GuiFontUi = New-Object System.Drawing.Font "Segoe UI", 11
-    $script:GuiFontTitle = New-Object System.Drawing.Font "Segoe UI Semibold", 20
-    $script:GuiFontSmall = New-Object System.Drawing.Font "Segoe UI", 9.5
-    $script:GuiFontBtn = New-Object System.Drawing.Font "Segoe UI Semibold", 11
-    $script:GuiFontLang = New-Object System.Drawing.Font "Segoe UI", 13
-    $script:GuiScroll = 0
-    $script:GuiMaxScroll = 0
-
+function New-SetupWindow($Root,$StartTarget,[switch]$Uninstall) {
+    Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Windows.Forms
     $script:Gui = @{
-        step = "lang"
-        lang = "en"
-        theme = "xmas"
-        startTarget = $StartTarget
-        target = ""
-        hits = @()
-        hadSettings = $false
-        askSetup = $true
-        kept = $false
-        input = "controller"
-        cars = "auto"
-        preset = "b:cinematic"
-        cancelled = $true
-        error = ""
-        shareNote = ""
+        root=$Root; studio=(Join-Path $Root 'src\scripts\cinecam_ui\studio')
+        startTarget=$StartTarget; target=''; hits=@(); pending=@{}; phase='edit'; page=0
+        cancelled=$true; hadSettings=$false; keep=$false; images=@{}; edits=@{}; inherited=@{}
+        uninstall=[bool]$Uninstall; review=$false; installed=$false
+        customCameras=@(); clock=[Diagnostics.Stopwatch]::new()
     }
-
-    $form = New-Object System.Windows.Forms.Form
-    $form.Text = "CineCam"
-    $form.StartPosition = "CenterScreen"
-    $form.FormBorderStyle = "FixedSingle"
-    $form.MaximizeBox = $false
-    $form.MinimizeBox = $true
-    $form.ClientSize = New-Object System.Drawing.Size 1120, 740
-    $form.Font = New-Object System.Drawing.Font "Segoe UI", 11
-    $form.AllowDrop = $true
-    $form.Add_HandleCreated({ Set-GuiDarkTitle $this })
-    $script:GuiForm = $form
-
-    $scene = New-Object System.Windows.Forms.Panel
-    $scene.Location = New-Object System.Drawing.Point 0, 0
-    $scene.Size = New-Object System.Drawing.Size 400, 740
-    $scene.Add_Paint({
-        $g = $_.Graphics
-        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
-        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-        $theme = Get-GuiTheme
-        $night = Get-GuiColor $theme.night
-        $glowA = Get-GuiColor $theme.glowA
-        $glowB = Get-GuiColor $theme.glowB
-        $rect = $this.ClientRectangle
-        $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect, $night, $night, 90
-        $blend = New-Object System.Drawing.Drawing2D.ColorBlend 5
-        $blend.Positions = [single[]](0, 0.34, 0.58, 0.78, 1)
-        $blend.Colors = [System.Drawing.Color[]]@(
-            $night,
-            [System.Drawing.Color]::FromArgb(255, [Math]::Min(255, $night.R + 18), [Math]::Min(255, $night.G + 42), [Math]::Min(255, $night.B + 28)),
-            [System.Drawing.Color]::FromArgb(255, [Math]::Min(255, [int](($night.R + $glowB.R) / 2)), [Math]::Min(255, [int](($night.G + $glowB.G) / 2)), [Math]::Min(255, [int](($night.B + $glowB.B) / 2))),
-            [System.Drawing.Color]::FromArgb(255, [Math]::Min(255, [int](($night.R + $glowA.R) / 2.4)), [Math]::Min(255, [int](($night.G + $glowA.G) / 2.4)), [Math]::Min(255, [int](($night.B + $glowA.B) / 2.4))),
-            $night
-        )
-        $brush.InterpolationColors = $blend
-        $g.FillRectangle($brush, $rect)
-        $brush.Dispose()
-        Draw-GuiGlow $g 236 486 292 168 $glowA 86
-        Draw-GuiGlow $g 118 508 236 132 $glowB 74
-        Draw-GuiGlow $g 198 468 148 92 $glowB 108
-        if ($script:GuiSky) {
-            $g.DrawImage($script:GuiSky, -36, 455, 490, 175)
-        }
-        if ($script:GuiPalm) {
-            $cm = New-Object System.Drawing.Imaging.ColorMatrix
-            $cm.Matrix33 = 0.55
-            $ia = New-Object System.Drawing.Imaging.ImageAttributes
-            $ia.SetColorMatrix($cm)
-            $far = New-Object System.Drawing.Rectangle 175, 470, 110, 175
-            $g.DrawImage($script:GuiPalm, $far, 0, 0, $script:GuiPalm.Width, $script:GuiPalm.Height, [System.Drawing.GraphicsUnit]::Pixel, $ia)
-            $ia.Dispose()
-            $g.DrawImage($script:GuiPalm, -28, 268, 230, 430)
-            $state = $g.Save()
-            $g.TranslateTransform(408, 0)
-            $g.ScaleTransform(-1, 1)
-            $g.DrawImage($script:GuiPalm, -18, 300, 210, 400)
-            $g.Restore($state)
-        }
-        if ($script:GuiLamp) {
-            $g.DrawImage($script:GuiLamp, 188, 500, 78, 175)
-        }
-        $fade = New-Object System.Drawing.Drawing2D.LinearGradientBrush (
-            (New-Object System.Drawing.Rectangle 0, 640, 400, 100),
-            [System.Drawing.Color]::FromArgb(0, $night),
-            $night,
-            90
-        )
-        $g.FillRectangle($fade, 0, 640, 400, 100)
-        $fade.Dispose()
-    })
-    $form.Controls.Add($scene)
-    $script:GuiScene = $scene
-
-    $logo = New-Object System.Windows.Forms.PictureBox
-    $logo.Location = New-Object System.Drawing.Point 36, 36
-    $logo.Size = New-Object System.Drawing.Size 320, 92
-    $logo.SizeMode = "Zoom"
-    $logo.BackColor = [System.Drawing.Color]::Transparent
-    $scene.Controls.Add($logo)
-    $script:GuiLogo = $logo
-
-    $kicker = New-Object System.Windows.Forms.Label
-    $kicker.Location = New-Object System.Drawing.Point 40, 140
-    $kicker.Size = New-Object System.Drawing.Size 320, 22
-    $kicker.Font = $script:GuiFontSmall
-    $kicker.BackColor = [System.Drawing.Color]::Transparent
-    $kicker.Text = "CineCam " + $script:UiVersion
-    $scene.Controls.Add($kicker)
-    $script:GuiKicker = $kicker
-
-    $sub = New-Object System.Windows.Forms.Label
-    $sub.Location = New-Object System.Drawing.Point 40, 164
-    $sub.Size = New-Object System.Drawing.Size 320, 40
-    $sub.Font = $script:GuiFontSmall
-    $sub.BackColor = [System.Drawing.Color]::Transparent
-    $sub.Text = "Story mode driving camera"
-    $scene.Controls.Add($sub)
-    $script:GuiSub = $sub
-
-    $themeBtn = New-Object System.Windows.Forms.Button
-    $themeBtn.Location = New-Object System.Drawing.Point 930, 22
-    $themeBtn.Size = New-Object System.Drawing.Size 160, 36
-    $themeBtn.FlatStyle = "Flat"
-    $themeBtn.FlatAppearance.BorderSize = 1
-    $themeBtn.Font = $script:GuiFontBtn
-    $themeBtn.Add_Click({
-        $ids = @("xmas", "newyear", "cinecam")
-        $index = [array]::IndexOf($ids, $script:Gui.theme)
-        $script:Gui.theme = $ids[($index + 1) % 3]
-        Apply-GuiTheme
-        Show-GuiStep
-    })
-    $form.Controls.Add($themeBtn)
-    $script:GuiThemeBtn = $themeBtn
-
-    $title = New-Object System.Windows.Forms.Label
-    $title.Location = New-Object System.Drawing.Point 428, 72
-    $title.Size = New-Object System.Drawing.Size 660, 40
-    $title.Font = $script:GuiFontTitle
-    $form.Controls.Add($title)
-    $script:GuiTitle = $title
-
-    $lead = New-Object System.Windows.Forms.Label
-    $lead.Location = New-Object System.Drawing.Point 428, 120
-    $lead.Size = New-Object System.Drawing.Size 660, 52
-    $lead.Font = $script:GuiFontUi
-    $form.Controls.Add($lead)
-    $script:GuiLead = $lead
-
-    $body = New-Object System.Windows.Forms.Panel
-    $body.Location = New-Object System.Drawing.Point 428, 184
-    $body.Size = New-Object System.Drawing.Size 660, 460
-    $body.AutoScroll = $false
-    $form.Controls.Add($body)
-    $script:GuiBody = $body
-
-    $inner = New-Object System.Windows.Forms.Panel
-    $inner.Location = New-Object System.Drawing.Point 0, 0
-    $inner.Size = New-Object System.Drawing.Size 660, 460
-    $body.Controls.Add($inner)
-    $script:GuiInner = $inner
-
-    $track = New-Object System.Windows.Forms.Panel
-    $track.Size = New-Object System.Drawing.Size 8, 460
-    $track.Visible = $false
-    $track.Add_Paint({
-        $g = $_.Graphics
-        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-        $rail = New-Object System.Drawing.SolidBrush $script:GuiPanel
-        $g.FillRectangle($rail, 2, 0, 4, $this.Height)
-        $rail.Dispose()
-        if ($script:GuiMaxScroll -le 0) { return }
-        $view = [Math]::Max(1, $script:GuiBody.ClientSize.Height)
-        $content = $view + $script:GuiMaxScroll
-        $thumbH = [Math]::Max(36, [int]($this.Height * $view / $content))
-        $travel = [Math]::Max(1, $this.Height - $thumbH)
-        $thumbY = [int]($travel * $script:GuiScroll / $script:GuiMaxScroll)
-        $thumb = New-Object System.Drawing.SolidBrush $script:GuiAqua
-        $g.FillRectangle($thumb, 1, $thumbY, 6, $thumbH)
-        $thumb.Dispose()
-    })
-    $track.Add_MouseDown({
-        $script:GuiDrag = $true
-        $view = [Math]::Max(1, $script:GuiBody.ClientSize.Height)
-        $content = $view + $script:GuiMaxScroll
-        $thumbH = [Math]::Max(36, [int]($script:GuiTrack.Height * $view / $content))
-        $travel = [Math]::Max(1, $script:GuiTrack.Height - $thumbH)
-        $ratio = ($_.Y - ($thumbH / 2)) / $travel
-        Set-GuiScroll ([int]($ratio * $script:GuiMaxScroll))
-    })
-    $track.Add_MouseMove({
-        if (-not $script:GuiDrag) { return }
-        $view = [Math]::Max(1, $script:GuiBody.ClientSize.Height)
-        $content = $view + $script:GuiMaxScroll
-        $thumbH = [Math]::Max(36, [int]($script:GuiTrack.Height * $view / $content))
-        $travel = [Math]::Max(1, $script:GuiTrack.Height - $thumbH)
-        $ratio = ($_.Y - ($thumbH / 2)) / $travel
-        Set-GuiScroll ([int]($ratio * $script:GuiMaxScroll))
-    })
-    $track.Add_MouseUp({ $script:GuiDrag = $false })
-    $form.Controls.Add($track)
-    $script:GuiTrack = $track
-
-    $backBtn = New-Object System.Windows.Forms.Button
-    $backBtn.Location = New-Object System.Drawing.Point 428, 680
-    $backBtn.Size = New-Object System.Drawing.Size 140, 42
-    $backBtn.FlatStyle = "Flat"
-    $backBtn.FlatAppearance.BorderSize = 1
-    $backBtn.Font = $script:GuiFontBtn
-    $backBtn.Add_Click({
-        switch ($script:Gui.step) {
-            "folder" { Go-GuiStep "lang" }
-            "vise" { Go-GuiStep "folder" }
-            "keep" { Go-GuiStep "folder" }
-            "input" {
-                if ($script:Gui.hadSettings) { Go-GuiStep "keep" } else { Go-GuiStep "folder" }
-            }
-            "cars" { Go-GuiStep "input" }
-            "view" { Go-GuiStep "cars" }
-        }
-    })
-    $form.Controls.Add($backBtn)
-    $script:GuiBack = $backBtn
-
-    $nextBtn = New-Object System.Windows.Forms.Button
-    $nextBtn.Location = New-Object System.Drawing.Point 838, 680
-    $nextBtn.Size = New-Object System.Drawing.Size 250, 42
-    $nextBtn.FlatStyle = "Flat"
-    $nextBtn.FlatAppearance.BorderSize = 0
-    $nextBtn.Font = $script:GuiFontBtn
-    $nextBtn.Add_Click({
-        switch ($script:Gui.step) {
-            "folder" { Confirm-GuiFolder }
-            "vise" { Complete-GuiVise }
-            "finish" { $script:GuiForm.Close() }
-            "error" { $script:GuiForm.Close() }
-        }
-    })
-    $form.Controls.Add($nextBtn)
-    $script:GuiNext = $nextBtn
-
-    $wheel = {
-        param($sender, $e)
-        Set-GuiScroll ($script:GuiScroll - [Math]::Sign($e.Delta) * 48)
+    $g = $script:Gui
+    $g.cameras = @(Get-GuiCameraPresets)
+    $g.pictures = @(Get-GuiPicturePresets)
+    $g.values = Get-SetupDefaults
+    $script:UiLang = 'en'
+    $reader = [Xml.XmlReader]::Create((Join-Path $Root 'install_studio.xaml'))
+    try { $window = [Windows.Markup.XamlReader]::Load($reader) } finally { $reader.Dispose() }
+    $script:View = @{Window=$window}
+    $v = $script:View
+    foreach ($name in ('Surface Plate Logo Grip Heading Context ChangeFolder ChangeIcon Tabs Rows Removal RemovalTitle RemovalInfo RemovalSave Reader DetailTitle Help DiagramGrid DiagramCamera DiagramCar Fact FactValue Hint Status Skyline StatusLogo Palm PalmRight Percent Stage Track Fill Destination Cancel CancelLabel CloseIcon Footer Back Primary Splash Zoom WelcomeArt').Split(' ')) {
+        $v[$name] = $window.FindName($name)
     }
-    $form.Add_MouseWheel($wheel)
-    $body.Add_MouseWheel($wheel)
-    $inner.Add_MouseWheel($wheel)
+    $work = [Windows.SystemParameters]::WorkArea
+    $scale = [Math]::Min(.85,[Math]::Min(($work.Width-32)/1520,($work.Height-32)/860))
+    $window.Width = 1520 * $scale
+    $window.Height = 860 * $scale
+    $fonts = [Uri]::new("$Root\src\scripts\cinecam_fonts\studio\")
+    $window.FontFamily = [Windows.Media.FontFamily]::new($fonts,'./#Inter, Segoe UI')
+    $v.Heading.FontFamily = [Windows.Media.FontFamily]::new($fonts,'./#Montserrat, Segoe UI')
+    $v.Plate.Source = Get-SetupImage 'plates/sidepanel_newyear'
+    $v.Logo.Source = $v.StatusLogo.Source = Get-SetupImage 'logo/newyear'
+    $v.CloseIcon.Source = Get-SetupImage 'icons/white/close'
+    $v.ChangeIcon.Source = Get-SetupImage 'icons/black/edit'
+    $v.WelcomeArt.Source = Get-SetupImage 'welcome/newyear'
+    $v.DiagramGrid.Source = Get-SetupImage 'diagram/black_grid'
+    $v.DiagramCar.Source = Get-SetupImage 'diagram/black_car'
+    $v.DiagramCamera.Source = Get-SetupImage 'diagram/black_camera'
+    $v.Skyline.Source = Get-SetupImage 'layers/skyline'
+    $mask = [Windows.Media.ImageBrush]::new((Get-SetupImage 'layers/palm'))
+    $v.Palm.OpacityMask = $mask
+    $mirror = $mask.Clone()
+    $mirror.RelativeTransform = [Windows.Media.ScaleTransform]::new(-1,1,.5,.5)
+    $v.PalmRight.OpacityMask = $mirror
+    if ($g.uninstall) {
+        $window.Title = 'Uninstall CineCam'
+        # A double-click on Review must not also confirm the removal.
+        $v.Primary.Add_PreviewMouseLeftButtonDown({
+            param($sender,$event)
+            if ($script:Gui.review -and $event.ClickCount -gt 1) { $event.Handled = $true }
+        })
+        $g.tabs = @(Get-SetupTabs @('Uninstall:settings'))
+        $g.stages = @(Get-SetupTabs @('Checking:presets','Removing:picture','Finishing:settings','Removed:check'))
+    } else {
+        $g.tabs = @(Get-SetupTabs @('Setup:home','Driving:camera','HUD:eye','Navigation:navigation','Effects:picture'))
+        $g.stages = @(Get-SetupTabs @('Scripts:presets','Studio:picture','Finishing:settings','Installed:check'))
+    }
+    $v.Tabs.ItemsSource = $g.tabs
+    $v.Tabs.Add_SelectionChanged({ Update-SetupPage })
+    $v.Rows.Add_SelectionChanged({ Update-SetupDetail })
+    $v.Rows.Add_PreviewMouseLeftButtonUp({
+        param($sender,$event)
+        $container = [Windows.Controls.ItemsControl]::ContainerFromElement($sender,$event.OriginalSource)
+        if (!$container) { return }
+        $sender.SelectedItem = $container.Content
+        $part = $event.OriginalSource
+        $direction = if ($part.Name -eq 'Prev') { -1 } else { 1 }
+        Invoke-SetupRow $direction
+        $event.Handled = $true
+    })
+    $v.ChangeFolder.Add_Click({ Choose-SetupFolder })
+    $v.Primary.Add_Click({ Invoke-SetupPrimary })
+    $v.Back.Add_Click({ Move-SetupBack })
+    $v.Cancel.Add_Click({ $script:View.Window.Close() })
+    $v.Grip.Add_MouseLeftButtonDown({ $script:View.Window.DragMove() })
+    $v.Splash.Add_MouseLeftButtonDown({ $this.Visibility = 'Collapsed'; $_.Handled = $true })
+    $window.Add_Drop({
+        if ($script:Gui.phase -ne 'edit' -or $script:Gui.review) { return }
+        $paths = $_.Data.GetData([Windows.DataFormats]::FileDrop)
+        if ($paths) { $script:Gui.manual = $true; Set-SetupTarget $paths[0] }
+    })
+    $window.Add_PreviewKeyDown({
+        param($sender,$e)
+        $v = $script:View
+        if ($script:Gui.phase -eq 'copy') { return }
+        if ($v.Splash.IsVisible) { $v.Splash.Visibility = 'Collapsed'; $e.Handled = $true; return }
+        if ($e.Key -eq 'Escape') {
+            if ($v.Back.IsVisible) { Move-SetupBack } else { $sender.Close() }
+        } elseif ($e.OriginalSource -is [Windows.Controls.Button]) { return }
+        elseif ($script:Gui.phase -ne 'edit' -or $script:Gui.review) { return }
+        elseif ($v.Tabs.IsKeyboardFocusWithin) { return }
+        elseif ($e.Key -eq 'Down') { $v.Rows.SelectedIndex = ($v.Rows.SelectedIndex+1) % $v.Rows.Items.Count }
+        elseif ($e.Key -eq 'Up') { $v.Rows.SelectedIndex = ($v.Rows.SelectedIndex+$v.Rows.Items.Count-1) % $v.Rows.Items.Count }
+        elseif ($e.Key -eq 'Right') { Invoke-SetupRow 1 }
+        elseif ($e.Key -eq 'Left') { Invoke-SetupRow -1 }
+        elseif ($e.Key -in @('Return','Space')) { Invoke-SetupRow }
+        else { return }
+        $e.Handled = $true
+    })
+    $window.Add_Closing({ if ($script:Gui.phase -eq 'copy') { $_.Cancel = $true } })
+    $g.timer = [Windows.Threading.DispatcherTimer]::new()
+    $g.timer.Interval = [TimeSpan]::FromMilliseconds(45)
+    $g.timer.Add_Tick({ Update-SetupJobs })
+    $window.Add_ContentRendered({
+        $v = $script:View
+        $g = $script:Gui
+        $g.clock.Restart()
+        Start-SetupAnimation $v.Zoom ([Windows.Media.ScaleTransform]::ScaleXProperty) 1.025 1 .65
+        Start-SetupAnimation $v.Zoom ([Windows.Media.ScaleTransform]::ScaleYProperty) 1.025 1 .65
+        Start-SetupAnimation $v.WelcomeArt ([Windows.UIElement]::OpacityProperty) .65 1 .23
+        Start-Detection
+        $v.Tabs.SelectedIndex = 0
+        $g.timer.Start()
+    })
+}
 
-    $form.Add_DragEnter({
-        if ($script:Gui.step -eq "folder" -and $_.Data.GetDataPresent([System.Windows.Forms.DataFormats]::FileDrop)) {
-            $_.Effect = [System.Windows.Forms.DragDropEffects]::Copy
+function Show-CineCamInstaller([string]$StartTarget,[string]$Root,[switch]$Uninstall) {
+    New-SetupWindow $Root $StartTarget -Uninstall:$Uninstall
+    try { [void]$script:View.Window.ShowDialog() }
+    finally {
+        $script:Gui.timer.Stop()
+        foreach ($name in 'scan','share') {
+            $task = $script:Gui[$name]
+            if (!$task) { continue }
+            if ($task.handle.IsCompleted) { $task.shell.Dispose() }
+            else { [void]$task.shell.BeginStop($null,$null) }
         }
-    })
-    $form.Add_DragDrop({
-        if ($script:Gui.step -ne "folder") { return }
-        $files = $_.Data.GetData([System.Windows.Forms.DataFormats]::FileDrop)
-        if ($files -and $files.Count -gt 0) { [void](Set-GuiFolder ([string]$files[0])) }
-    })
-
-    $form.Add_FormClosed({
-        foreach ($name in @("GuiPalm", "GuiSky", "GuiLamp", "GuiLogoBmp")) {
-            $img = Get-Variable -Scope Script -Name $name -ValueOnly -ErrorAction SilentlyContinue
-            if ($img) { $img.Dispose() }
-        }
-    })
-
-    Apply-GuiTheme
-    Show-GuiStep
-    [void]$form.ShowDialog()
-    return $script:Gui
+    }
+    return @{ cancelled=$script:Gui.cancelled }
 }

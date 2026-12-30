@@ -50,7 +50,7 @@ check(#class_ids == 21, string.format("class memory covers every vehicle class (
 Presets.clear_classes()
 local class_miss = 0
 for _, id in class_ids do
-	if not Presets.assign_class(id, "b:low_tight") or Presets.class_key(id) ~= "b:low_tight" then
+	if not Presets.assign_class(id, "b:street_chase") or Presets.class_key(id) ~= "b:street_chase" then
 		class_miss += 1
 	end
 end

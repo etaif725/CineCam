@@ -1,20 +1,54 @@
 --!nonstrict
--- CineCam in-game menu. Header art, logo, version, tabs, toggles and sliders follow
--- the 2.0 mockup. Input is read in tick(); draw() only renders state. The VISE overlay
--- draws it when that HUD is live. The VISE UI kit draws it when VISE skipped the overlay.
--- Mouse, keyboard and controller all work.
-
+-- Native input and capture remain in the tick owner. Studio draws read-only snapshots.
 local Config = require("cinecam_config")
+local Camera = require("cinecam_camera")
 local Presets = require("cinecam_presets")
+local PicturePresets = require("cinecam_picture_presets")
+local HudPresets = require("cinecam_hud_presets")
+local Instruments = require("cinecam_instruments")
 local Profile = require("cinecam_profile")
 local Report = require("cinecam_report")
+local Features = require("cinecam_features")
+local Pages = require("cinecam_menu_pages")
 local Scenarios = require("cinecam_scenarios")
 local Hud = require("cinecam_hud")
 local I18n = require("cinecam_i18n")
 
+local S = require("cinecam_menu_session")
+local Layout = require("cinecam_menu_layout")
+local Render = require("cinecam_menu_render")
+local Preview = require("cinecam_menu_preview")
+local Actions = require("cinecam_preset_actions")
+local t = I18n.t
 local Menu = {}
+-- Only explicit camera edits request a preview. Automatic class loads and
+-- navigation settings must leave a deliberately hidden camera alone.
+local preview_requested = false
+local function framingBlocked(key)
+	if not key or not Config.get("cam_framing_only") then return false end
+	if key == "cam_distance" or key == "cam_fov" or key == "combat_hide_arrows" or key == "aim_key_enabled" then
+		return false
+	end
+	return table.find(Presets.KEYS,key) ~= nil or key == "brake_fov" or key == "cam_probe_foliage"
+		or key:sub(1,6) == "crash_" or key:sub(1,6) == "smoke_"
+		or key:sub(1,6) == "drone_" or (key:sub(1,8) == "picture_" and key ~= "picture_key")
+end
+
+function Menu.preview_camera(key)
+	if framingBlocked(key) then return end
+	if key == "cam_enabled" or key == "cam_mode" or key == "preset" or key == "brake_fov"
+		or key == "cam_framing_only" or table.find(Presets.KEYS, key) then
+		preview_requested = true
+	end
+end
+
+function Menu.take_preview()
+	local requested = preview_requested
+	preview_requested = false
+	return requested
+end
+
 local release_game_input: () -> ()
-local assign_at = 1
 
 local VK_BACK, VK_RETURN, VK_ESCAPE = 0x08, 0x0D, 0x1B
 local VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN = 0x25, 0x26, 0x27, 0x28
@@ -23,7 +57,6 @@ local VK_SHIFT, VK_LSHIFT, VK_RSHIFT = 0x10, 0xA0, 0xA1
 local VK_CONTROL, VK_LCONTROL, VK_RCONTROL = 0x11, 0xA2, 0xA3
 local REPEAT_DELAY, REPEAT_RATE = 0.35, 0.06
 local CAPTURE_TIMEOUT = 8.0
-local MAX_ROWS = 13
 local CHANNEL_STEP = 5
 local CURSOR_GAIN = 720
 local CAM_CURSOR_GAIN = 420
@@ -37,60 +70,7 @@ local PAD_BUTTONS = {
 	"DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT",
 }
 
-local function rgba(r: number, g: number, b: number, a: number?): { number }
-	return { r / 255, g / 255, b / 255, (a or 255) / 255 }
-end
-
-local THEMES = {
-	xmas = {
-		panel = rgba(10, 28, 18, 236),
-		panel_bottom = rgba(6, 18, 12, 242),
-		accent = rgba(220, 38, 48),
-		accent_dim = rgba(220, 38, 48, 120),
-		text = rgba(244, 246, 242, 245),
-		muted = rgba(176, 196, 180, 210),
-		sel = rgba(220, 38, 48, 70),
-		toggle = rgba(220, 38, 48),
-		track = rgba(255, 255, 255, 40),
-		logo = "cinecam_ui/CineCam_xmas_logo.png",
-		banner = "cinecam_ui/CineCam_xmas_banner.png",
-	},
-	cinecam = {
-		panel = rgba(28, 14, 35, 250),
-		panel_bottom = rgba(15, 10, 22, 250),
-		accent = rgba(255, 46, 166),
-		accent_dim = rgba(255, 46, 166, 120),
-		text = rgba(248, 242, 250, 245),
-		muted = rgba(189, 170, 199, 210),
-		sel = rgba(89, 25, 64, 180),
-		toggle = rgba(255, 92, 186),
-		track = rgba(255, 255, 255, 40),
-		logo = "cinecam_ui/CineCam_logo.png",
-		banner = "cinecam_ui/CineCam_banner.png",
-	},
-	newyear = {
-		panel = rgba(9, 24, 45, 245),
-		panel_bottom = rgba(3, 9, 27, 250),
-		accent = rgba(255, 200, 102),
-		accent_dim = rgba(255, 200, 102, 120),
-		text = rgba(244, 246, 242, 245),
-		muted = rgba(189, 206, 228, 210),
-		sel = rgba(234, 166, 56, 64),
-		toggle = rgba(223, 162, 60),
-		track = rgba(255, 255, 255, 40),
-		logo = "cinecam_ui/CineCam_ny_logo.png",
-		banner = "cinecam_ui/CineCam_ny_banner.png",
-	},
-}
-
-local SHADOW = rgba(0, 0, 0, 72)
-local TEXT_WHITE = rgba(255, 255, 255)
-
-local COLOR_KEYS = { "mission_color", "waypoint_color" }
-local HOTKEY_KEYS = { "menu_key", "cam_key", "override_key" }
-local BURN_KEYS = { "burnout_zoom_close", "burnout_zoom_mid", "burnout_zoom_far" }
-
-local version_label = "2.1.2"
+local version_label = "3.0.0"
 
 local function version_text(): string
 	local v = version_label
@@ -100,12 +80,32 @@ local function version_text(): string
 	return "V" .. v
 end
 
-local TABS = {
-	{ id = "camera", label_key = "tab.camera" },
-	{ id = "navigation", label_key = "tab.navigation" },
-	{ id = "presets", label_key = "tab.presets" },
-	{ id = "more", label_key = "tab.more" },
-}
+-- Both menus use the same capability gate. Trip state and feedback belong to Drive.
+function Menu.drive_available(): boolean
+	local ok, Drive = pcall(require, "cinecam_drive")
+	return ok and Drive.available() == true
+end
+
+function Menu.drive_label(): string
+	return I18n.t(if require("cinecam_drive").active() then "row.drive_stop" else "row.drive_start")
+end
+
+function Menu.toggle_drive()
+	if Menu.drive_available() then
+		require("cinecam_drive").toggle()
+	else
+		Menu.toast(I18n.t("drive.unavailable"))
+	end
+end
+
+function Menu.request_parking(mode)
+	local drive = require("cinecam_drive")
+	if Menu.drive_available() and drive.park then
+		drive.park(mode)
+	else
+		Menu.toast(I18n.t("drive.unavailable"))
+	end
+end
 
 local function shown_label(item): string
 	if item.label_fn ~= nil then
@@ -118,8 +118,12 @@ local function shown_label(item): string
 end
 
 local function shown_desc(item): string?
+	if item.kind == "preset_cycle" then
+		local status = Presets.stock_status()
+		if status then return status .. ". " .. I18n.t(item.desc_key) end
+	end
 	if item.desc_key ~= nil then
-		return I18n.t(item.desc_key)
+		return I18n.setting_help(item.desc_key)
 	end
 	return item.desc
 end
@@ -127,6 +131,8 @@ end
 local function enum_shown(item, value: any): string
 	if item.key == "ui_lang" then
 		return I18n.native(tostring(value))
+	elseif item.key == "units" then
+		return I18n.units_label()
 	end
 	local key = "enum." .. tostring(value)
 	local text = I18n.t(key)
@@ -139,249 +145,29 @@ local function enum_shown(item, value: any): string
 	return tostring(value)
 end
 
-local function category_items()
-	return {
-		{ kind = "preset_cycle", label_key = "row.named_preset", desc_key = "desc.named_preset" },
-		{ kind = "toggle", label_key = "row.override", key = "override_enabled", desc_key = "desc.override" },
-		{ kind = "override_cycle", label_key = "row.forced_preset", desc_key = "desc.forced_preset" },
-		{ kind = "action", label_key = "row.save_as_new", action = "preset_new", desc_key = "desc.save_as_new" },
-		{
-			kind = "action",
-			action = "preset_save",
-			label_fn = function()
-				return if Presets.can_save() then I18n.t("row.save_to", Presets.active_name() or I18n.t("preset.fallback")) else I18n.t("row.save_to_custom")
-			end,
-			desc_key = "desc.save_to",
-		},
-		{ kind = "class_assign", label_key = "row.assign_class", desc_key = "desc.assign_class" },
-		{ kind = "action", label_key = "row.clear_class", action = "class_clear", desc_key = "desc.clear_class" },
-		{ kind = "action", label_key = "row.restore_factory", action = "preset_factory", desc_key = "desc.restore_factory" },
-		{
-			kind = "action",
-			action = "preset_rename",
-			label_fn = function()
-				return if Presets.can_overwrite() then I18n.t("row.rename", Presets.active_name() or I18n.t("preset.fallback")) else I18n.t("row.rename_custom")
-			end,
-			desc_key = "desc.rename",
-		},
-		{
-			kind = "action",
-			action = "preset_delete",
-			label_fn = function()
-				return if Presets.can_overwrite() then I18n.t("row.delete", Presets.active_name() or I18n.t("preset.fallback")) else I18n.t("row.delete_custom")
-			end,
-			desc_key = "desc.delete",
-		},
-	}
-end
-
-local PAGES = {
-	camera = {
-		title_key = "page.camera",
-		tab = "camera",
-		items = {
-			{ kind = "toggle", label_key = "row.cam_enabled", key = "cam_enabled", desc_key = "desc.cam_enabled" },
-			{ kind = "info", label_key = "row.body", info = "category", desc_key = "desc.body" },
-			{ kind = "pin", label_key = "row.pin", desc_key = "desc.pin" },
-			{ kind = "preset_cycle", label_key = "row.preset", desc_key = "desc.preset" },
-			{ kind = "number", label_key = "row.distance", key = "cam_distance", desc_key = "desc.distance" },
-			{ kind = "number", label_key = "row.height", key = "cam_height", desc_key = "desc.height" },
-			{ kind = "number", label_key = "row.side", key = "cam_side", desc_key = "desc.side" },
-			{ kind = "number", label_key = "row.pitch", key = "cam_pitch", desc_key = "desc.pitch" },
-			{ kind = "number", label_key = "row.fov", key = "cam_fov", desc_key = "desc.fov" },
-			{ kind = "number", label_key = "row.follow", key = "cam_smoothing", desc_key = "desc.follow" },
-			{ kind = "action", label_key = "row.reset_preset", action = "preset_reset", desc_key = "desc.reset_preset" },
-			{ kind = "action", label_key = "row.save_preset", action = "preset_save_user", desc_key = "desc.save_preset" },
-			{ kind = "page", label_key = "row.more_options", page = "more", desc_key = "desc.more_options" },
-		},
-	},
-	navigation = {
-		title_key = "page.navigation",
-		tab = "navigation",
-		items = {
-			{ kind = "toggle", label_key = "row.arrows", key = "arrows_enabled", desc_key = "desc.arrows" },
-			{ kind = "toggle", label_key = "row.road", key = "road_enabled", desc_key = "desc.road" },
-			{ kind = "color", label_key = "row.mission_color", key = "mission_color", desc_key = "desc.mission_color" },
-			{ kind = "color", label_key = "row.waypoint_color", key = "waypoint_color", desc_key = "desc.waypoint_color" },
-			{ kind = "number", label_key = "row.brightness", key = "arrow_opacity", desc_key = "desc.brightness" },
-			{ kind = "number", label_key = "row.arrow_count", key = "arrow_count", desc_key = "desc.arrow_count" },
-			{ kind = "number", label_key = "row.glow", key = "glow", desc_key = "desc.glow" },
-			{ kind = "number", label_key = "row.road_opacity", key = "road_opacity", desc_key = "desc.road_opacity" },
-			{ kind = "number", label_key = "row.appear", key = "show_distance", desc_key = "desc.appear" },
-			{ kind = "number", label_key = "row.fade", key = "fade_distance", desc_key = "desc.fade" },
-			{ kind = "number", label_key = "row.hide", key = "hide_distance", desc_key = "desc.hide" },
-			{ kind = "page", label_key = "row.custom_colors", page = "colors", desc_key = "desc.custom_colors" },
-		},
-	},
-	presets = {
-		title_key = "page.presets",
-		tab = "presets",
-		items = category_items(),
-	},
-	more = {
-		title_key = "page.more",
-		tab = "more",
-		items = {
-			{ kind = "enum", label_key = "lang.label", key = "ui_lang", desc_key = "lang.desc" },
-			{ kind = "enum", label_key = "row.theme", key = "ui_theme", desc_key = "desc.theme" },
-			{ kind = "enum", label_key = "row.units", key = "units", desc_key = "desc.units" },
-			{ kind = "page", label_key = "row.camera_extras", page = "camera_extras", desc_key = "desc.camera_extras" },
-			{ kind = "page", label_key = "row.input", page = "input", desc_key = "desc.input" },
-			{ kind = "page", label_key = "row.effects", page = "effects", desc_key = "desc.effects" },
-			{ kind = "page", label_key = "row.combat", page = "combat", desc_key = "desc.combat" },
-			{ kind = "page", label_key = "row.hotkeys", page = "hotkeys", desc_key = "desc.hotkeys" },
-			{ kind = "page", label_key = "row.saved", page = "saved", desc_key = "desc.saved" },
-			{ kind = "page", label_key = "row.about", page = "about", desc_key = "desc.about" },
-			{ kind = "page", label_key = "row.debug", page = "debug", desc_key = "desc.debug" },
-			{ kind = "action", label_key = "row.close", action = "close", desc_key = "desc.close" },
-		},
-	},
-	input = {
-		title_key = "page.input",
-		tab = "more",
-		items = {
-			{ kind = "enum", label_key = "row.input_mode", key = "cam_input", desc_key = "desc.input_mode" },
-			{ kind = "enum", label_key = "lang.label", key = "ui_lang", desc_key = "lang.desc" },
-		},
-	},
-	camera_extras = {
-		title_key = "page.camera_extras",
-		tab = "more",
-		items = {
-			{ kind = "enum", label_key = "row.mode", key = "cam_mode", desc_key = "desc.mode" },
-			{ kind = "toggle", label_key = "row.garage", key = "garage_off", desc_key = "desc.garage" },
-			{ kind = "toggle", label_key = "row.passenger", key = "passenger_cam", desc_key = "desc.passenger" },
-			{ kind = "toggle", label_key = "row.reverse", key = "cam_reverse_flip", desc_key = "desc.reverse" },
-			{ kind = "toggle", label_key = "row.collision", key = "cam_collision", desc_key = "desc.collision" },
-			{ kind = "toggle", label_key = "row.look", key = "cam_look", desc_key = "desc.look" },
-			{ kind = "toggle", label_key = "row.framing_only", key = "cam_framing_only", desc_key = "desc.framing_only" },
-			{ kind = "enum", label_key = "row.autocenter", key = "cam_autocenter", desc_key = "desc.autocenter" },
-			{ kind = "toggle", label_key = "row.drone_zoom", key = "drone_autozoom", desc_key = "desc.drone_zoom" },
-			{ kind = "number", label_key = "row.drone_in", key = "drone_fov_min", desc_key = "desc.drone_in" },
-			{ kind = "number", label_key = "row.drone_out", key = "drone_fov_max", desc_key = "desc.drone_out" },
-			{ kind = "enum", label_key = "row.burn_close", key = "burnout_zoom_close", desc_key = "desc.burn_close" },
-			{ kind = "enum", label_key = "row.burn_mid", key = "burnout_zoom_mid", desc_key = "desc.burn_mid" },
-			{ kind = "enum", label_key = "row.burn_far", key = "burnout_zoom_far", desc_key = "desc.burn_far" },
-			{ kind = "action", label_key = "row.burn_reset", action = "reset", keys = BURN_KEYS, desc_key = "desc.burn_reset" },
-			{ kind = "toggle", label_key = "row.drunk", key = "drunk_enabled", desc_key = "desc.drunk" },
-			{ kind = "number", label_key = "row.intensity", key = "drunk_intensity", desc_key = "desc.intensity" },
-			{ kind = "number", label_key = "row.sway", key = "drunk_speed", desc_key = "desc.sway" },
-		},
-	},
-	effects = {
-		title_key = "page.effects",
-		tab = "more",
-		items = {
-			{ kind = "number", label_key = "row.fx_strength", key = "fx_strength", desc_key = "desc.fx_strength" },
-			{ kind = "number", label_key = "row.speed_fov", key = "speed_fov", desc_key = "desc.speed_fov" },
-			{ kind = "toggle", label_key = "row.speed_rumble", key = "speed_rumble", desc_key = "desc.speed_rumble" },
-			{ kind = "toggle", label_key = "row.nitro", key = "nos_enabled", desc_key = "desc.nitro" },
-			{ kind = "number", label_key = "row.fov_punch", key = "nos_fov", desc_key = "desc.fov_punch" },
-			{ kind = "toggle", label_key = "row.kick", key = "nos_kick", desc_key = "desc.kick" },
-			{ kind = "toggle", label_key = "row.rumble", key = "nos_rumble", desc_key = "desc.rumble" },
-			{ kind = "toggle", label_key = "row.streaks", key = "nos_streaks", desc_key = "desc.streaks" },
-			{ kind = "toggle", label_key = "row.wind", key = "nos_wind", desc_key = "desc.wind" },
-			{ kind = "toggle", label_key = "row.drift", key = "drift_enabled", desc_key = "desc.drift" },
-			{ kind = "number", label_key = "row.drift_freedom", key = "drift_freedom", desc_key = "desc.drift_freedom" },
-		},
-	},
-	colors = {
-		title_key = "page.colors",
-		tab = "navigation",
-		items = {
-			{ kind = "color", label_key = "row.mission_preset", key = "mission_color", desc_key = "desc.color_cycle" },
-			{ kind = "channel", label_key = "row.mission_red", key = "mission_color", channel = 1, desc_key = "desc.channel" },
-			{ kind = "channel", label_key = "row.mission_green", key = "mission_color", channel = 2, desc_key = "desc.channel" },
-			{ kind = "channel", label_key = "row.mission_blue", key = "mission_color", channel = 3, desc_key = "desc.channel" },
-			{ kind = "hex", label_key = "row.mission_hex", key = "mission_color", desc_key = "desc.mission_hex" },
-			{ kind = "color", label_key = "row.waypoint_preset", key = "waypoint_color", desc_key = "desc.color_cycle" },
-			{ kind = "channel", label_key = "row.waypoint_red", key = "waypoint_color", channel = 1, desc_key = "desc.channel" },
-			{ kind = "channel", label_key = "row.waypoint_green", key = "waypoint_color", channel = 2, desc_key = "desc.channel" },
-			{ kind = "channel", label_key = "row.waypoint_blue", key = "waypoint_color", channel = 3, desc_key = "desc.channel" },
-			{ kind = "hex", label_key = "row.waypoint_hex", key = "waypoint_color", desc_key = "desc.waypoint_hex" },
-			{ kind = "action", label_key = "row.reset_colors", action = "reset", keys = COLOR_KEYS, desc_key = "desc.reset_colors" },
-		},
-	},
-	combat = {
-		title_key = "page.combat",
-		tab = "more",
-		items = {
-			{ kind = "toggle", label_key = "row.handoff", key = "combat_handoff", desc_key = "desc.handoff" },
-			{ kind = "toggle", label_key = "row.hide_arrows", key = "combat_hide_arrows", desc_key = "desc.hide_arrows" },
-			{ kind = "number", label_key = "row.blend", key = "blend_seconds", desc_key = "desc.blend" },
-			{ kind = "number", label_key = "row.return_delay", key = "return_delay", desc_key = "desc.return_delay" },
-			{ kind = "toggle", label_key = "row.aim_intent", key = "aim_key_enabled", desc_key = "desc.aim_intent" },
-			{ kind = "bind", label_key = "row.aim_key", key = "aim_key", desc_key = "desc.aim_key" },
-		},
-	},
-	hotkeys = {
-		title_key = "page.hotkeys",
-		tab = "more",
-		items = {
-			{ kind = "bind", label_key = "row.open_menu", key = "menu_key", desc_key = "desc.open_menu" },
-			{ kind = "bind", label_key = "row.toggle_cam", key = "cam_key", desc_key = "desc.toggle_cam" },
-			{ kind = "bind", label_key = "row.override_key", key = "override_key", desc_key = "desc.override_key" },
-			{ kind = "action", label_key = "row.reset_hotkeys", action = "reset", keys = HOTKEY_KEYS, desc_key = "desc.reset_hotkeys" },
-			{ kind = "info", label_key = "row.vise_menu", info = "vise_menu" },
-		},
-	},
-	saved = {
-		title_key = "page.saved",
-		tab = "more",
-		items = {
-			{ kind = "action", label_key = "row.save_settings", action = "profile_save", desc_key = "desc.save_settings" },
-			{ kind = "toggle", label_key = "row.autoload", key = "profile_autoload", desc_key = "desc.autoload" },
-			{ kind = "action", label_key = "row.load_now", action = "profile_load", desc_key = "desc.load_now" },
-			{ kind = "action", label_key = "row.delete_saved", action = "profile_clear", desc_key = "desc.delete_saved" },
-			{ kind = "info", label_key = "row.saved_info", info = "profile" },
-		},
-	},
-	about = {
-		title_key = "page.about",
-		tab = "more",
-		credits = true,
-		items = {},
-	},
-	debug = {
-		title_key = "page.debug",
-		tab = "more",
-		wide = true,
-		items = {
-			{ kind = "info", label_key = "row.debug_camera", info = "camera" },
-			{ kind = "info", label_key = "row.debug_collision", info = "collision" },
-			{ kind = "toggle", label_key = "row.foliage", key = "cam_probe_foliage", desc_key = "desc.foliage" },
-			{ kind = "info", label_key = "row.debug_keys", info = "keys" },
-			{ kind = "info", label_key = "row.debug_motion", info = "motion" },
-			{ kind = "info", label_key = "row.debug_fx", info = "fx" },
-			{ kind = "info", label_key = "row.debug_combat", info = "combat" },
-			{ kind = "info", label_key = "row.debug_scene", info = "scene" },
-			{ kind = "info", label_key = "row.debug_route", info = "route" },
-			{ kind = "info", label_key = "row.debug_turn", info = "turn" },
-			{ kind = "info", label_key = "row.debug_road", info = "road" },
-			{ kind = "info", label_key = "row.debug_objects", info = "objects" },
-			{ kind = "info", label_key = "row.debug_projection", info = "projection" },
-			{ kind = "info", label_key = "row.debug_raster", info = "raster" },
-			{ kind = "info", label_key = "row.debug_vise", info = "vise_menu" },
-			{ kind = "info", label_key = "row.bug_status", info = "report" },
-			{ kind = "action", label_key = "row.bug_report", action = "bug_record", desc_key = "desc.bug_report" },
-			{ kind = "action", label_key = "row.bug_stop", action = "bug_stop", desc_key = "desc.bug_stop" },
-			{ kind = "action", label_key = "row.bug_send", action = "bug_send", desc_key = "desc.bug_send" },
-		},
-	},
-}
-
 local open = false
-local page = "camera"
-local tab = "camera"
-local stack: { { page: string, sel: number } } = {}
+local PAGES, ALL_TABS = Pages.build(Menu)
+local TABS = ALL_TABS
+local standardTabs = {}
+for _, entry in ALL_TABS do
+	if entry.id ~= "drive" then table.insert(standardTabs, entry) end
+end
+local page = "home"
+local tab = "home"
+local stack = {}
+local tabMemory = {}
 local sel = 1
 local scroll = 0
 local on_tabs = false
 local capture: any = nil
-local typing: any = nil
 local toast_text: string? = nil
 local toast_until = 0.0
 local clock = 0.0
+-- F2 owns the slide. Only its visual snapshot may outlive input capture.
+local panelProgress, pageStarted, closing = 1, nil, nil
+local function settle()
+	panelProgress, pageStarted, closing = 1, nil, nil
+end
 local held: { [string]: any } = {}
 local stick = { up = false, down = false, left = false, right = false }
 local info: { [string]: () -> string } = {}
@@ -402,28 +188,10 @@ local mouse = {
 	drag = nil :: any,
 }
 local hit: any = nil
+local device = "pc"
+local offerFraction, offerDevice
 local view_w, view_h = 0.0, 0.0
-
-local function theme()
-	local key = Config.get("ui_theme")
-	if key == "vicecam" then
-		key = "cinecam"
-	end
-	return THEMES[key] or THEMES.xmas
-end
-
-local function selectable(item): boolean
-	return item.kind ~= "info" and item.kind ~= "header"
-end
-
-local function first_selectable(items): number
-	for i, item in items do
-		if selectable(item) then
-			return i
-		end
-	end
-	return 0
-end
+local focusedAt = 0
 
 local function tab_index(id: string): number
 	for i, t in TABS do
@@ -434,22 +202,44 @@ local function tab_index(id: string): number
 	return 1
 end
 
-local function go(page_name: string)
-	page = page_name
-	local pg = PAGES[page]
-	tab = if pg ~= nil and pg.tab ~= nil then pg.tab else tab
-	sel = first_selectable(pg.items)
-	scroll = 0
-	on_tabs = false
-end
-
 function Menu.toast(text: string, seconds: number?)
 	toast_text = text
 	toast_until = clock + (seconds or 1.6)
 end
 
+-- The route notification never opens F2 or captures driving controls.
+-- Only a fresh press after the notification appears can answer it.
+function Menu.update_drive_offer(drive, dt, ctx, visible)
+	visible = ctx ~= nil and visible and not open and not closing and not capture and not held.capture
+	local answer
+	if visible and offerFraction then
+		local input = vise.input
+		if input.just_pressed(VK_BACK) or input.just_pressed(VK_ESCAPE) or input.pad_just_pressed("B") then
+			answer = false
+		elseif input.just_pressed(VK_RETURN) or input.pad_just_pressed("A") then
+			if ctx.gas or ctx.brake or math.abs(ctx.steer) >= .22 then
+				Menu.toast(t("drive.release"))
+			else
+				answer = true
+			end
+		end
+	end
+	offerFraction = drive.offer(math.max(dt,0),ctx,visible,answer)
+	if offerFraction then
+		local ok, keyboard = pcall(vise.native.call,"PAD::IS_USING_KEYBOARD_AND_MOUSE","i32->b",0)
+		offerDevice = if ok and type(keyboard) == "boolean" then (if keyboard then "pc" else "xbox") else device
+	end
+end
+
 function Menu.set_info(name: string, fn: () -> string)
 	info[name] = fn
+end
+
+for _, group in Pages.debug_groups do
+	for _, entry in group.readings do
+		local key = entry[1]
+		Menu.set_info("live_" .. key, function() return Features.status(key) end)
+	end
 end
 
 function Menu.set_version(text: string)
@@ -466,8 +256,12 @@ function Menu.is_open(): boolean
 	return open
 end
 
+function Menu.panel_visible(): boolean
+	return open or closing ~= nil
+end
+
 function Menu.capturing(): boolean
-	return capture ~= nil or typing ~= nil
+	return capture ~= nil or S.typing ~= nil
 end
 
 local function reset_mouse()
@@ -482,10 +276,10 @@ local function reset_mouse()
 	mouse.drag = nil
 end
 
-function Menu.close(before_input: boolean?)
+local function hide(before_input: boolean?)
+	settle()
 	open = false
 	capture = nil
-	typing = nil
 	table.clear(held)
 	stick.up, stick.down, stick.left, stick.right = false, false, false, false
 	on_tabs = false
@@ -498,19 +292,20 @@ function Menu.close(before_input: boolean?)
 	end
 end
 
--- Opens the menu on a page (used by the VISE Menu pages for key rebinding).
-function Menu.open(page_name: string?)
-	open = true
-	typing = nil
-	reset_mouse()
-	table.clear(stack)
-	go("camera")
-	if page_name ~= nil and page_name ~= "camera" and page_name ~= "root" and PAGES[page_name] ~= nil then
-		table.insert(stack, { page = "camera", sel = sel })
-		go(page_name)
-	elseif page_name == "hotkeys" then
-		table.insert(stack, { page = "more", sel = 1 })
-		go("hotkeys")
+function Menu.close(before_input: boolean?)
+	hide(before_input)
+	S.reset()
+end
+
+-- A stopped trip hands the pedals and steering back on this tick. Keep
+-- unfinished edits in memory so taking over never discards a preset.
+function Menu.release_drive_input(before_input: boolean?)
+	if not open then return end
+	if S.draft or S.typing then
+		S.endPreview()
+		hide(before_input)
+	else
+		Menu.close(before_input)
 	end
 end
 
@@ -602,132 +397,9 @@ function Menu.color_name(key: string): string
 	return I18n.t(keys[i] or "color.custom")
 end
 
-local function cycle_named(dir: number): string
-	return Presets.cycle(dir)
-end
-
 local function flight_look_locked(): boolean
 	local key = Presets.active_key()
 	return key == "b:fly_drone" or key == "b:fly_drone_dyn" or key == "b:chopper_chase"
-end
-
-local function adjust(item, dir: number)
-	local key = item.key
-	if item.kind == "toggle" then
-		if key == "cam_look" and flight_look_locked() then
-			return
-		end
-		if key == "override_enabled" then
-			local _, message = Presets.toggle_override()
-			Menu.toast(message)
-			return
-		end
-		Config.set(key, not Config.get(key))
-	elseif item.kind == "enum" then
-		local options = Config.schema(key).options
-		local i = table.find(options, Config.get(key)) or 1
-		Config.set(key, options[(i - 1 + dir) % #options + 1])
-	elseif item.kind == "number" then
-		Config.step(key, dir)
-	elseif item.kind == "preset_cycle" then
-		cycle_named(dir)
-	elseif item.kind == "override_cycle" then
-		Presets.cycle_override(dir)
-	elseif item.kind == "pin" then
-		Scenarios.cycle_pin(dir)
-	elseif item.kind == "class_assign" then
-		local ids = Scenarios.vehicle_ids()
-		assign_at = (assign_at - 1 + dir) % #ids + 1
-	elseif item.kind == "color" then
-		Menu.cycle_color(key, dir)
-	elseif item.kind == "channel" then
-		local c = { channel_values(key) }
-		c[item.channel] = math.clamp(c[item.channel] + dir * CHANNEL_STEP, 0, 255)
-		Config.set(key, Config.to_hex(c[1], c[2], c[3]))
-	end
-end
-
-local function activate(item)
-	if item.kind == "page" then
-		table.insert(stack, { page = page, sel = sel })
-		go(item.page)
-	elseif item.kind == "class_assign" then
-		local ids = Scenarios.vehicle_ids()
-		local key = Presets.active_key()
-		if type(key) == "string" then
-			Presets.assign_class(ids[assign_at], key)
-			Menu.toast(I18n.t("toast.class_assigned", Presets.label(), Scenarios.label(ids[assign_at])))
-		end
-	elseif item.kind == "action" then
-		if item.action == "close" then
-			Menu.close()
-		elseif item.action == "reset" then
-			for _, key in item.keys do
-				Config.reset(key)
-			end
-			Menu.toast(I18n.t("toast.reset_defaults"))
-		elseif item.action == "preset_new" then
-			Menu.begin_preset_name("new")
-		elseif item.action == "preset_save" then
-			local _, message = Presets.save_active()
-			Menu.toast(message)
-		elseif item.action == "preset_factory" then
-			local _, message = Presets.restore_factory()
-			Menu.toast(message)
-		elseif item.action == "class_clear" then
-			local ids = Scenarios.vehicle_ids()
-			Presets.clear_class(ids[assign_at])
-			Menu.toast(I18n.t("toast.class_cleared", Scenarios.label(ids[assign_at])))
-		elseif item.action == "preset_rename" then
-			Menu.begin_preset_name("rename")
-		elseif item.action == "preset_delete" then
-			local _, message = Presets.delete_active()
-			Menu.toast(message)
-		elseif item.action == "preset_save_user" then
-			Menu.begin_preset_name("new")
-		elseif item.action == "preset_reset" then
-			local key = Presets.active_key()
-			if type(key) == "string" then
-				Presets.apply(key)
-				Menu.toast(I18n.t("toast.preset_restored"))
-			else
-				Presets.reset_to_default()
-				Menu.toast(I18n.t("toast.cinematic_restored"))
-			end
-		elseif item.action == "profile_save" then
-			local _, message = Profile.save()
-			Menu.toast(message)
-		elseif item.action == "profile_load" then
-			local _, message = Profile.load()
-			Menu.toast(message)
-		elseif item.action == "profile_clear" then
-			local _, message = Profile.clear()
-			Menu.toast(message)
-		elseif item.action == "bug_record" or item.action == "bug_stop" or item.action == "bug_send" then
-			local run = if item.action == "bug_record" then Report.start elseif item.action == "bug_stop" then Report.stop else Report.send
-			local _, message = run()
-			Menu.toast(message, 4.2)
-		end
-	elseif item.kind == "bind" then
-		capture = { key = item.key, stage = "release", started = clock }
-	elseif item.kind == "hex" then
-		Menu.begin_hex(item.key)
-	elseif item.kind == "toggle" or item.kind == "enum" or item.kind == "color" or item.kind == "preset_cycle" or item.kind == "override_cycle" or item.kind == "pin" then
-		adjust(item, 1)
-	end
-end
-
-local function back()
-	local top = table.remove(stack)
-	if top == nil then
-		Menu.close()
-		return
-	end
-	page = top.page
-	sel = top.sel
-	local pg = PAGES[page]
-	tab = if pg ~= nil and pg.tab ~= nil then pg.tab else tab
-	on_tabs = false
 end
 
 local function any_input_down(): boolean
@@ -779,8 +451,8 @@ local function run_capture()
 	if bind ~= nil then
 		local key = capture.key
 		capture = nil
-		if key == "override_key" and bind.kind ~= "key" then
-			Menu.toast(I18n.t("toast.override_keyboard"))
+		if (key == "override_key" or key == "picture_key") and bind.kind ~= "key" then
+			Menu.toast(I18n.t(if key == "picture_key" then "toast.picture_keyboard" else "toast.override_keyboard"))
 		else
 			Config.set(key, bind)
 			Menu.toast(I18n.t("toast.bound", Config.bind_label(bind)))
@@ -830,6 +502,8 @@ release_game_input = function()
 	end
 end
 
+local debounced = false
+
 local function hold_game_input()
 	local native = vise.native
 	if native == nil or native.call == nil then
@@ -864,8 +538,12 @@ local function hold_game_input()
 		return math.abs(sx) > STICK_OFF or math.abs(sy) > STICK_OFF
 	end
 	if not held_now() then
+		debounced = false
 		return
 	end
+	-- Once per press. A held key or stick does not need it again every frame.
+	if debounced then return end
+	debounced = true
 	for _, pad in MENU_PADS do
 		for _, action in MENU_ACTIONS do
 			pcall(native.call, "PAD::_DEBOUNCE_CONTROL_ACTION", "i32,u32->", pad, action)
@@ -1059,120 +737,9 @@ local function typed_vk(): number?
 	return nil
 end
 
-function Menu.begin_preset_name(kind: string)
-	if kind == "rename" then
-		if not Presets.can_overwrite() then
-			Menu.toast(I18n.t("toast.builtin_names"))
-			return
-		end
-		typing = { kind = "rename", text = Presets.active_name() or "", replace = true }
-		return
-	end
-	if Presets.slots_full() then
-		Menu.toast(I18n.t("toast.slots_full", 10))
-		return
-	end
-	typing = { kind = "new", text = Presets.next_default_name(), replace = true }
-end
-
-function Menu.begin_hex(key: string)
-	local hex = Config.get(key)
-	local text = if type(hex) == "string" then string.gsub(hex, "#", "") else ""
-	typing = { kind = "hex", key = key, text = text, replace = true }
-end
-
--- Opens the overlay and asks for a preset name. Used by VISE Menu save actions.
-function Menu.begin_preset_save(as_new: boolean?)
-	if not open then
-		Menu.open("presets")
-	end
-	if as_new or not Presets.can_save() then
-		Menu.begin_preset_name("new")
-	else
-		local _, message = Presets.save_active()
-		Menu.toast(message)
-	end
-end
-
-local function finish_typing(accept: boolean)
-	local job = typing
-	typing = nil
-	if job == nil or not accept then
-		if job ~= nil then
-			Menu.toast(if job.kind == "hex" then I18n.t("toast.color_cancel") else I18n.t("toast.name_cancel"))
-		end
-		return
-	end
-	if job.kind == "hex" then
-		local raw = job.text
-		if string.sub(raw, 1, 1) ~= "#" then
-			raw = "#" .. raw
-		end
-		local clean = Config.validate(job.key, raw)
-		if clean ~= nil then
-			Config.set(job.key, clean)
-			Menu.toast(I18n.t("toast.color_set"))
-		else
-			Menu.toast(I18n.t("toast.hex"))
-		end
-		return
-	end
-	local _, message
-	if job.kind == "rename" then
-		_, message = Presets.rename_active(job.text)
-	else
-		_, message = Presets.save_new(job.text)
-	end
-	Menu.toast(message)
-end
-
-local function run_typing(dt: number)
-	if vise.input.just_pressed(VK_ESCAPE) or vise.input.pad_just_pressed("B") then
-		finish_typing(false)
-		return
-	end
-	if vise.input.just_pressed(VK_RETURN) or vise.input.pad_just_pressed("A") then
-		finish_typing(true)
-		return
-	end
-	local limit = if typing.kind == "hex" then 6 else Presets.max_name()
-	if repeating("bs", vise.input.is_key_down(VK_BACK), dt) then
-		if typing.replace then
-			typing.text = ""
-			typing.replace = false
-		elseif #typing.text > 0 then
-			typing.text = string.sub(typing.text, 1, #typing.text - 1)
-		end
-		return
-	end
-	local vk = typed_vk()
-	if vk == nil then
-		return
-	end
-	local ch = if typing.kind == "hex" then hex_char(vk) else name_char(vk)
-	if ch == nil then
-		return
-	end
-	if typing.replace then
-		typing.text = ch
-		typing.replace = false
-	elseif #typing.text < limit then
-		typing.text ..= ch
-	end
-end
-
 local function place_mouse()
-	local vw, vh = viewport()
-	if hit ~= nil then
-		mouse.x = hit.x + 56 * hit.s
-		mouse.y = hit.list_y + hit.row_h * 0.5
-	elseif vw > 0 then
-		mouse.x, mouse.y = 80, 220
-	end
-	if vw > 0 then
-		mouse.x = math.clamp(mouse.x, 0, vw - 1)
-		mouse.y = math.clamp(mouse.y, 0, vh - 1)
-	end
+	local w, h = viewport()
+	mouse.x, mouse.y = w / 2, h / 2
 end
 
 local function cursor_sample(hash: number, span: number): (number?, number?)
@@ -1312,380 +879,8 @@ local function read_mouse(_dt: number)
 	end
 end
 
-local function point_in(px: number, py: number, x: number, y: number, w: number, h: number): boolean
-	return px >= x and px <= x + w and py >= y and py <= y + h
-end
-
-local function set_bar_from_x(key: string, mx: number, x0: number, bar_w: number)
-	local schema = Config.schema(key)
-	if schema == nil or bar_w <= 0 then
-		return
-	end
-	local t = math.clamp((mx - x0) / bar_w, 0, 1)
-	Config.set(key, schema.min + t * (schema.max - schema.min))
-end
-
-local function hover_mouse()
-	if hit == nil or not mouse.visible or not mouse.moved then
-		return
-	end
-	local mx, my = mouse.x, mouse.y
-	if point_in(mx, my, hit.x, hit.y + hit.header_h, hit.menu_w, hit.tab_h) then
-		on_tabs = true
-		return
-	end
-	if not point_in(mx, my, hit.x, hit.list_y, hit.menu_w, hit.list_h) then
-		return
-	end
-	local row = math.floor((my - hit.list_y) / hit.row_h) + 1
-	local i = scroll + row
-	local items = PAGES[page].items
-	if items[i] ~= nil and selectable(items[i]) then
-		sel = i
-		on_tabs = false
-	end
-end
-
-local function click_mouse()
-	if hit == nil then
-		return
-	end
-	local mx, my = mouse.x, mouse.y
-	if point_in(mx, my, hit.x, hit.y + hit.header_h, hit.menu_w, hit.tab_h) then
-		local i = math.clamp(math.floor((mx - hit.x) / hit.tab_w) + 1, 1, #TABS)
-		table.clear(stack)
-		go(TABS[i].id)
-		return
-	end
-	if not point_in(mx, my, hit.x, hit.list_y, hit.menu_w - hit.scroll_reserve, hit.list_h) then
-		return
-	end
-	local row = math.floor((my - hit.list_y) / hit.row_h) + 1
-	local i = scroll + row
-	local items = PAGES[page].items
-	local item = items[i]
-	if item == nil or not selectable(item) then
-		return
-	end
-	sel = i
-	on_tabs = false
-	local info_row = hit.rows[row]
-	if item.kind == "number" and info_row ~= nil and info_row.bar_w ~= nil and mx >= info_row.bar_x0 - 6 and mx <= info_row.bar_x0 + info_row.bar_w + 6 then
-		set_bar_from_x(item.key, mx, info_row.bar_x0, info_row.bar_w)
-		mouse.drag = { key = item.key, x0 = info_row.bar_x0, bar_w = info_row.bar_w }
-		return
-	end
-	if info_row ~= nil and info_row.left_x ~= nil then
-		if mx <= info_row.left_x + 10 * hit.s then
-			adjust(item, -1)
-			return
-		end
-		if mx >= hit.right - 14 * hit.s then
-			adjust(item, 1)
-			return
-		end
-	end
-	activate(item)
-end
-
-local function drag_mouse()
-	local drag = mouse.drag
-	if drag == nil then
-		return
-	end
-	if not vise.input.is_key_down(VK_LBUTTON) then
-		mouse.drag = nil
-		return
-	end
-	set_bar_from_x(drag.key, mouse.x, drag.x0, drag.bar_w)
-end
-
-local function wheel_mouse()
-	if hit == nil then
-		return
-	end
-	local items = PAGES[page].items
-	if #items <= MAX_ROWS then
-		return
-	end
-	local up = false
-	local down = false
-	for _, pad in { 0, 2 } do
-		local ok_up, pressed_up = native_call("PAD::IS_CONTROL_JUST_PRESSED", "i32,u32->b", pad, INPUT_CURSOR_SCROLL_UP)
-		local ok_down, pressed_down = native_call("PAD::IS_CONTROL_JUST_PRESSED", "i32,u32->b", pad, INPUT_CURSOR_SCROLL_DOWN)
-		up = up or (ok_up and pressed_up == true)
-		down = down or (ok_down and pressed_down == true)
-	end
-	if up then
-		scroll = math.max(0, scroll - 1)
-	elseif down then
-		scroll = math.min(#items - MAX_ROWS, scroll + 1)
-	end
-end
-
-local function handle_mouse(dt: number)
-	read_mouse(dt)
-	if not mkb_menu() then
-		return
-	end
-	if typing ~= nil then
-		return
-	end
-	if mouse.drag ~= nil then
-		drag_mouse()
-		return
-	end
-	hover_mouse()
-	wheel_mouse()
-	if vise.input.just_pressed(VK_LBUTTON) then
-		if not mouse.visible then
-			place_mouse()
-			mouse.visible = true
-		end
-		click_mouse()
-	elseif vise.input.just_pressed(VK_RBUTTON) then
-		back()
-	end
-end
-
 function Menu.cursor(): (number, number, boolean)
 	return mouse.x, mouse.y, mouse.visible
-end
-
-function Menu.tick(dt: number): boolean
-	clock += dt
-	if capture ~= nil then
-		hold_game_input()
-		run_capture()
-		return true
-	end
-	if held["capture"] then
-		held["capture"] = nil
-		hold_game_input()
-		return true
-	end
-
-	if typing == nil and Config.bind_pressed(Config.values.menu_key) then
-		if open then
-			Menu.close()
-		else
-			Menu.open("camera")
-			hold_game_input()
-		end
-		return true
-	end
-	if not open then
-		return false
-	end
-
-	-- Read the mouse before the menu freezes look, or the pointer only gets leftover camera motion.
-	if typing ~= nil then
-		run_typing(dt)
-		handle_mouse(dt)
-		hold_game_input()
-		return true
-	end
-
-	handle_mouse(dt)
-	hold_game_input()
-
-	local items = PAGES[page].items
-	local credits = PAGES[page].credits == true
-	local sx, sy = read_stick()
-	local fast_y = if math.abs(sy) > STICK_FAST then STICK_FAST_SCALE else 1
-	local fast_x = if math.abs(sx) > STICK_FAST then STICK_FAST_SCALE else 1
-	local up = repeating("up", vise.input.is_key_down(VK_UP) or vise.input.pad_is_down("DPAD_UP") or stick.up, dt, if stick.up then fast_y else 1)
-	local down = repeating("down", vise.input.is_key_down(VK_DOWN) or vise.input.pad_is_down("DPAD_DOWN") or stick.down, dt, if stick.down then fast_y else 1)
-	local left = repeating("left", vise.input.is_key_down(VK_LEFT) or vise.input.pad_is_down("DPAD_LEFT") or stick.left, dt, if stick.left then fast_x else 1)
-	local right = repeating("right", vise.input.is_key_down(VK_RIGHT) or vise.input.pad_is_down("DPAD_RIGHT") or stick.right, dt, if stick.right then fast_x else 1)
-	local accept = vise.input.just_pressed(VK_RETURN) or vise.input.pad_just_pressed("A")
-	local cancel = vise.input.just_pressed(VK_BACK) or vise.input.pad_just_pressed("B")
-	local escape = vise.input.just_pressed(VK_ESCAPE)
-
-	if on_tabs then
-		if left or right then
-			local i = tab_index(tab)
-			i = (i - 1 + (if right then 1 else -1)) % #TABS + 1
-			table.clear(stack)
-			go(TABS[i].id)
-			on_tabs = true
-		elseif down then
-			on_tabs = false
-		end
-	else
-		if credits and up then
-			on_tabs = true
-		elseif sel > 0 and (up or down) then
-			if up and sel == first_selectable(items) then
-				on_tabs = true
-			else
-				local dir = if down then 1 else -1
-				local i = sel
-				for _ = 1, #items do
-					i = (i - 1 + dir) % #items + 1
-					if selectable(items[i]) then
-						break
-					end
-				end
-				sel = i
-			end
-		end
-		local item = items[sel]
-		if item ~= nil then
-			if left then
-				adjust(item, -1)
-			elseif right then
-				adjust(item, 1)
-			end
-			if accept then
-				activate(item)
-			end
-		end
-	end
-	if cancel then
-		back()
-	end
-	if escape then
-		Menu.close()
-	end
-
-	if sel > 0 then
-		if sel <= scroll then
-			scroll = sel - 1
-		elseif sel > scroll + MAX_ROWS then
-			scroll = sel - MAX_ROWS
-		end
-	end
-	return false
-end
-
-local fonts = { loaded_for = 0, overlay = true, title = nil :: number?, body = nil :: number?, bold = nil :: number?, tag = nil :: number?, version = nil :: number? }
-local FONT_REGULAR = "cinecam_fonts/segoeui.ttf"
-local FONT_BOLD = "cinecam_fonts/segoeuib.ttf"
-
-local function load_fonts(scale: number)
-	local key = math.floor(scale * 100 + 0.5)
-	local overlay = Hud.overlay()
-	if fonts.loaded_for == key and fonts.overlay == overlay then
-		return
-	end
-	fonts.loaded_for = key
-	fonts.overlay = overlay
-	local function load(path: string, px: number): number?
-		return Hud.load_font(path, px)
-	end
-	fonts.title = load(FONT_BOLD, 28 * scale)
-	fonts.body = load(FONT_REGULAR, 17 * scale)
-	fonts.bold = load(FONT_BOLD, 15 * scale)
-	fonts.tag = load(FONT_BOLD, 12 * scale)
-	fonts.version = load(FONT_BOLD, 30 * scale)
-end
-
-local function measure(text: string, font: number?): (number, number)
-	return Hud.measure(text, font)
-end
-
-local function rect(x: number, y: number, w: number, h: number, c: { number }, a: number?, rounding: number?)
-	Hud.rect(x, y, w, h, c, a, rounding)
-end
-
-local function outline(x: number, y: number, w: number, h: number, c: { number }, a: number?, rounding: number?)
-	Hud.outline(x, y, w, h, c, a, rounding)
-end
-
-local function text(x: number, y: number, s: string, c: { number }, font: number?, a: number?)
-	Hud.text(x, y, s, c, font, a)
-end
-
-local function line(x1: number, y1: number, x2: number, y2: number, c: { number }, t: number)
-	Hud.line(x1, y1, x2, y2, c, t)
-end
-
--- Dark panel ramps only span a dozen 8-bit levels, so plain bands show hard steps.
--- Rows are 2 px with exact edges (overlap at partial alpha draws dark seams), and each
--- channel is rounded against a 4-row ordered threshold so neighbouring levels interleave.
-local GRADIENT_ROW = 2
-local DITHER = { 0.125, 0.625, 0.375, 0.875 }
-
-local function vgradient(x: number, y: number, w: number, h: number, top: { number }, bottom: { number })
-	if Hud.solid_fill() then
-		rect(x, y, w, h, top)
-		return
-	end
-	local y0 = math.floor(y + 0.5)
-	local y_end = math.floor(y + h + 0.5)
-	local rows = math.max(1, math.ceil((y_end - y0) / GRADIENT_ROW))
-	for i = 0, rows - 1 do
-		local ry = y0 + i * GRADIENT_ROW
-		local rh = math.min(GRADIENT_ROW, y_end - ry)
-		local t = if rows > 1 then i / (rows - 1) else 0
-		local th = DITHER[i % 4 + 1]
-		local c = table.create(4)
-		for k = 1, 3 do
-			local v = (top[k] + (bottom[k] - top[k]) * t) * 255
-			local base = math.floor(v)
-			c[k] = (if v - base > th then base + 1 else base) / 255
-		end
-		c[4] = top[4] + (bottom[4] - top[4]) * t
-		rect(x, ry, w, rh, c)
-	end
-end
-
-local function draw_image(path: string, x: number, y: number, w: number, h: number): boolean
-	return Hud.image(path, x, y, w, h)
-end
-
-local function chevron(x: number, cy: number, dir: number, c: { number }, size: number)
-	local w, h = 4.2 * size, 3.8 * size
-	line(x - dir * w, cy - h, x, cy, c, 1.5)
-	line(x, cy, x - dir * w, cy + h, c, 1.5)
-end
-
-local function slider_value(right_x: number, cy: number, value: string, selected: boolean, size: number, pal): number
-	local arrow_w, pad = 4.2 * size, 7 * size
-	local tw, th = measure(value, fonts.body)
-	local col = if selected then pal.accent else pal.muted
-	chevron(right_x, cy, 1, col, size)
-	local tx = right_x - arrow_w - pad - tw
-	text(tx, cy - th / 2, value, pal.text, fonts.body)
-	local left_tip = tx - pad - arrow_w
-	chevron(left_tip, cy, -1, col, size)
-	return left_tip
-end
-
--- "deg" is English. The other languages get the degree sign.
-local function shown_number(key: string): string
-	local v = Config.format(key)
-	return if I18n.lang() == "en" then v else (string.gsub(v, " deg$", "°"))
-end
-
-local function bar_slider(right_x: number, cy: number, key: string, selected: boolean, size: number, pal): (number, number)
-	local schema = Config.schema(key)
-	local v = Config.get(key)
-	local label = shown_number(key)
-	local tw, th = measure(label, fonts.body)
-	text(right_x - tw, cy - th / 2, label, pal.text, fonts.body)
-	local bar_w, bar_h = 92 * size, 4 * size
-	local x0 = right_x - tw - 12 * size - bar_w
-	local y0 = cy - bar_h / 2
-	rect(x0, y0, bar_w, bar_h, pal.track, nil, 2)
-	local t = 0
-	if type(v) == "number" and schema ~= nil and schema.max ~= schema.min then
-		t = math.clamp((v - schema.min) / (schema.max - schema.min), 0, 1)
-	end
-	rect(x0, y0, math.max(2, bar_w * t), bar_h, if selected then pal.accent else pal.accent_dim, nil, 2)
-	local knob = 8 * size
-	rect(x0 + bar_w * t - knob / 2, cy - knob / 2, knob, knob, pal.accent, 1, knob)
-	return x0, bar_w
-end
-
-local function toggle_switch(right_x: number, cy: number, on: boolean, size: number, pal)
-	local w, h = 36 * size, 18 * size
-	local x0, y0 = right_x - w, cy - h / 2
-	rect(x0, y0, w, h, if on then pal.toggle else pal.track, 1, h / 2)
-	local knob = 14 * size
-	local kx = if on then x0 + w - knob - 2 * size else x0 + 2 * size
-	rect(kx, cy - knob / 2, knob, knob, TEXT_WHITE, 1, knob)
 end
 
 local function info_value(item): string
@@ -1697,354 +892,1086 @@ local function info_value(item): string
 	return if ok then tostring(v) else "error"
 end
 
-local function draw_toast(vw: number, size: number, pal)
-	if toast_text == nil or clock >= toast_until then
+-- Opening Home or Auto Drive must never dispatch the trip command.
+local drivingHome = table.clone(PAGES.home.items)
+table.insert(drivingHome,3,PAGES.drive.items[1])
+local function items()
+	if page == "presets" then return S.rows(PAGES) end
+	if page == "about" then
+		local rows = { { id = "credits", kind = "info", label = "CineCam" } }
+		if Config.get("ui_layout") == "compact" then
+			table.insert(rows, { id = "notes", kind = "info", label_key = "about.notices" })
+		end
+		return rows
+	end
+	return PAGES[page].controls or PAGES[page].items
+end
+
+-- The library page serves two tabs. HUD Studio owns it while it lists HUDs.
+local function tabFor(name)
+	return if name == "presets" and S.scope == "hud" then "hud" else PAGES[name].tab
+end
+
+local function focus(id)
+	local list = items()
+	sel = math.clamp(sel,1,#list)
+	for i, row in list do if row.id == id then sel = i break end end
+end
+
+local function go(name, id, offset, actions)
+	if not PAGES[name] then name = "home" end
+	if name == "drive" and not Menu.drive_available() then name = "home" end
+	if name == "home" then
+		PAGES.home.controls = if Menu.drive_available() then drivingHome else nil
+	end
+	S.endPreview()
+	hit, mouse.drag = nil, nil
+	pageStarted = if Config.get("ui_reduce_motion") then nil else clock
+	page, tab = name, tabFor(name)
+	S.actions = name == "presets" and actions == true
+	sel, scroll, on_tabs = 1, offset or 0, false
+	focusedAt = clock
+	if name == "reports" and not id then
+		id = if Report.recording() then "bug_stop" elseif Report.state() == "saved" then "bug_send" else "bug_record"
+	end
+	focus(id)
+end
+
+local function position()
+	-- Draft rows disappear when the user confirms discard.
+	return { page = page, id = if S.draft then "edit" else items()[sel].id, scroll = if S.draft then 0 else scroll,
+		actions = S.actions, scope = S.scope }
+end
+
+local function rememberTab()
+	tabMemory[tab] = { position = position(), parents = table.clone(stack) }
+end
+
+local function push(name)
+	if tabFor(name) ~= tab then rememberTab() end
+	table.insert(stack, position())
+	go(name)
+end
+
+-- Direct opens (including VISE) should have the same Back path as a click.
+local function openPath(name)
+	if name == "more" then name = "regional" end
+	local root = PAGES[name] and PAGES[name].tab or "home"
+	go(root)
+	if root == name or name == "root" then return end
+	local function visit(parent)
+		for _, item in PAGES[parent].items do
+			if item.kind ~= "page" or PAGES[item.page].tab ~= root then continue end
+			table.insert(stack, { page = parent, id = item.id, scroll = 0 })
+			if item.page == name or visit(item.page) then return true end
+			table.remove(stack)
+		end
+		return false
+	end
+	if visit(root) then go(name) end
+end
+
+function Menu.open(name)
+	settle()
+	if not open and (S.draft or S.typing) then
+		open = true
 		return
 	end
-	local fade = math.clamp((toast_until - clock) / 0.3, 0, 1)
-	local w, h = measure(toast_text :: string, fonts.body)
-	local bw, bh = w + 40 * size, h + 20 * size
-	local x, y = (vw - bw) / 2, 36 * size
-	rect(x + 3, y + 3, bw, bh, SHADOW, SHADOW[4] * fade, 6)
-	rect(x, y, bw, bh, pal.panel, pal.panel[4] * fade, 6)
-	rect(x, y, bw, 2, pal.accent, fade)
-	text(x + 20 * size, y + (bh - h) / 2, toast_text :: string, pal.text, fonts.body, fade)
+	if open and (S.draft or S.typing or S.confirm) then return end
+	S.reset()
+	reset_mouse()
+	table.clear(stack)
+	table.clear(tabMemory)
+	table.clear(held)
+	open, capture = true, nil
+	TABS = if Menu.drive_available() then ALL_TABS else standardTabs
+	openPath(name or "home")
 end
 
-local function wrap(s: string, width: number): { string }
-	local lines, current = {}, ""
-	for word in string.gmatch(s, "%S+") do
-		local candidate = if current == "" then word else current .. " " .. word
-		if current ~= "" and measure(candidate, fonts.body) > width then
-			table.insert(lines, current)
-			current = word
+local function back()
+	if S.strip then
+		S.endPreview()
+	elseif on_tabs then
+		on_tabs = false
+	elseif S.draft then
+		S.leave(function() go("presets", "edit") end)
+	elseif S.actions then
+		go("presets","actions")
+	else
+		local parent = table.remove(stack)
+		if not parent then Menu.close() return end
+		if tabFor(parent.page) ~= tab then tabMemory[tab] = nil end
+		go(parent.page, parent.id, parent.scroll)
+	end
+end
+
+local function scopeOf(item)
+	if page == "hud" or page == "hud_dials" then return "hud" end
+	if item.kind == "picture_preset_cycle" or tab == "picture" then return "picture" end
+	if page == "presets" then return S.scope end
+	return "camera"
+end
+
+local function selector(item)
+	return item.kind == "preset_cycle" or item.kind == "picture_preset_cycle" or item.kind == "hud_preset_cycle"
+end
+
+local function manage(scope)
+	if page == "presets" then return end
+	S.scope = scope
+	S.select(scope, S.candidate(scope,false))
+	push("presets")
+	stack[#stack].library = scope
+end
+
+local function canManage(item)
+	return selector(item) or (page == "home" and item.kind == "number")
+		or page == "grading" or page == "framing" or item.page == "framing" or item.page == "grading"
+end
+
+local function focusPreset(scope)
+	if not S.candidate(scope,true) then focus("new") return end
+	focus(if scope == "camera" then "preset" elseif scope == "hud" then "hud_preset" else "picture_preset")
+end
+
+local function command(scope, op, candidate)
+	local original = items()[sel].id
+	S.command(scope, op, candidate, function(completed)
+		if completed == "apply" then
+			if scope == "camera" then Menu.preview_camera("preset") end
+			if page == "presets" then
+				S.scope = scope
+				if #stack > 0 and stack[#stack].library == scope then back() else focusPreset(scope) end
+			elseif page == "home" then
+				focusPreset(scope)
+			end
+		elseif completed == "edit" then
+			sel, scroll = 1, 0
+			if items()[1].id == "section" then sel = 2 end
+		elseif page == "presets" then
+			if completed == "new" or completed == "delete" or completed == "restore" then
+				S.actions = false
+				focusPreset(scope)
+			else focus(original) end
+		end
+	end, Menu.toast)
+end
+
+-- Native menu labels and commands must agree on the target, even while
+-- Studio is browsing an inactive record. Never substitute another library.
+function Menu.preset_target(scope)
+	if open then return S.candidate(scope,page == "presets") end
+	local lib = if scope == "camera" then Presets elseif scope == "hud" then HudPresets else PicturePresets
+	return Actions.get(scope,lib.active_key())
+end
+
+function Menu.preset_command(scope, op)
+	if S.draft or S.typing or S.confirm or S.strip or capture then return end
+	if scope == "picture" and (op == "assign" or op == "clear" or op == "force") then return end
+	local target = Menu.preset_target(scope)
+	if not open then Menu.open("presets")
+	elseif page ~= "presets" then manage(scope) end
+	if scope ~= S.scope then table.clear(stack) end
+	S.scope = scope
+	tab = tabFor("presets")
+	if scope == "hud" and #stack == 0 then table.insert(stack, { page = "hud", id = "presets", scroll = 0 }) end
+	S.actions = false
+	on_tabs, scroll = false, 0
+	if op == "next" then S.browse(scope,false,1) end
+	if (op == "delete" or op == "rename") and (not target or target.builtin) then
+		-- A built-in isn't a target. Let the player choose a custom record
+		-- before asking for confirmation, even if only one slot is filled.
+		S.showGroup(scope,"custom")
+		focusPreset(scope)
+		return
+	end
+	focusPreset(scope)
+	if op ~= "next" and op ~= "manage" then
+		if not target and op ~= "new" then return end
+		if op == "restore" and not target.builtin then Menu.toast(t("toast.readonly")) return end
+		if op == "assign" or op == "clear" then S.class = Scenarios.current() or S.class end
+		S.actions = op == "rename" or op == "assign" or op == "clear"
+			or (op == "restore" and (if scope == "camera" then Presets elseif scope == "hud" then HudPresets else PicturePresets).builtin_overrides()[target.key] ~= nil)
+			or (op == "force" and Presets.override_key() ~= nil)
+		focus(op)
+		command(scope,op,target)
+	end
+end
+
+function Menu.begin_picture_preset_name(kind) Menu.preset_command("picture", kind) end
+function Menu.begin_preset_name(kind) Menu.preset_command("camera", kind) end
+function Menu.begin_preset_save(as_new) Menu.preset_command("camera", if as_new or not Menu.preset_target("camera") then "new" else "save") end
+
+function Menu.begin_hex(key)
+	S.name(t("row.custom_colors"), Config.get(key):gsub("#",""), function(text)
+		local value = Config.validate(key, "#" .. text)
+		if not value then Menu.toast(t("toast.hex")) return false end
+		Config.set(key,value)
+		Menu.toast(t("toast.color_set"))
+		return true
+	end, true)
+end
+
+local function current(key)
+	if S.draft and S.scope == "hud" then
+		if S.draft.values[key] ~= nil then return S.draft.values[key] end
+		local gauge, layer, field = string.match(key or "", "^(%w+)%.(%w+)%.(%w+)$")
+		if gauge and layer and field then return HudPresets.layer_value(S.draft.values, gauge, layer, field) end
+		return nil
+	end
+	if S.draft and S.draft.values[key] ~= nil then return S.draft.values[key] end
+	return Config.get(key)
+end
+
+local function range(key)
+	local schema = Config.schema(key)
+	if S.draft and key == "cam_height" then
+		if S.draft.key == "b:chopper_chase" then return 85/3.28084, 115/3.28084 end
+		return .4, 30/3.28084
+	end
+	if not schema then
+		if string.sub(key,-5) == ".size" then return .12, 1.2 end
+		if string.sub(key,-8) == ".opacity" then return 0, 1 end
+		return .05, .95
+	end
+	return schema.min, schema.max
+end
+
+local function write(key, value)
+	if not S.draft and framingBlocked(key) then return end
+	if S.draft then
+		if S.scope == "hud" then
+			local clean = HudPresets.validate(key, value, S.draft.values.kit)
+			if clean ~= nil then
+				if key == "kit" then HudPresets.rekit(S.draft.values, clean) else S.draft.values[key] = clean end
+			end
+			return
+		end
+		if type(value) == "number" then
+			local lo, hi = range(key)
+			value = math.clamp(value,lo,hi)
+		end
+		local clean = Config.validate(key,value)
+		if clean ~= nil then S.draft.values[key] = clean end
+	else
+		Config.set(key,value)
+		Menu.preview_camera(key)
+	end
+end
+
+local function baseline(key)
+	if S.draft then return S.draft.source.values[key] end
+	local lib = if key:sub(1,8) == "picture_" then PicturePresets else Presets
+	local p = lib.find(lib.active_key())
+	if p and p.values[key] ~= nil then return p.values[key] end
+	return Config.schema(key).default
+end
+
+-- Back to the value this edit started from. A HUD layer can also be an
+-- override that wasn't there before, and that one goes away.
+local function resetField(item)
+	if not (S.draft and item.hud) then write(item.key,baseline(item.key)) return end
+	local was = S.draft.source.values[item.key]
+	if item.key == "kit" then write("kit",was) else S.draft.values[item.key] = was end
+end
+
+local function disabled(item)
+	if S.draft then return nil end
+	if framingBlocked(item.key) or (item.kind == "picture_preset_cycle" and Config.get("cam_framing_only")) then
+		return t("desc.framing_only")
+	end
+	if page == "reports" then
+		local state = Report.state()
+		if item.action == "bug_record" and state == "armed" then return t("toast.bug_need_stop") end
+		if item.action == "bug_stop" and state ~= "armed" then
+			return t(if state == "saved" then "desc.bug_send" elseif state == "sent" then "report.sent" else "toast.bug_need_record")
+		end
+		if item.action == "bug_send" and state ~= "saved" then
+			return t(if state == "armed" then "toast.bug_need_stop" elseif state == "sent" then "report.sent" else "toast.bug_need_record")
+		end
+	end
+	if item.key == "cam_look" and flight_look_locked() then return t("vise.look_locked_desc") end
+	if item.key == "picture_enabled" and not Config.get(item.key) and not require("cinecam_picture").available() then
+		return t("toast.picture_unavailable")
+	end
+	if item.key == "picture_compare" and not Preview.context().picture then return t("toast.picture_unavailable") end
+	return nil
+end
+
+local function homeOverride(item)
+	return page == "home" and item.key == "override_enabled"
+end
+
+local function toggleOverride()
+	local _, msg = Presets.toggle_override()
+	Menu.toast(msg)
+end
+
+local function adjust(item, dir)
+	local key, kind = item.key, item.kind
+	local reason = disabled(item)
+	if reason then Menu.toast(reason) return end
+	if selector(item) then S.browse(scopeOf(item), page == "presets", dir)
+	elseif kind == "choice" then
+		S.switch(item.id,dir)
+		if item.id == "group" then focusPreset(S.scope) else focus(item.id) end
+	elseif kind == "number" then
+		if item.hud then write(key, HudPresets.step(key, current(key), dir, S.draft and S.draft.values.kit))
+		else write(key, Config.stepped(key,current(key),dir)) end
+	elseif kind == "enum" then
+		if item.hud then write(key, HudPresets.step(key, current(key), dir, S.draft and S.draft.values.kit))
+		else Config.cycle_enum(key, dir, current, write) end
+	elseif kind == "toggle" then
+		if homeOverride(item) then Presets.cycle_override(dir)
+		elseif key == "override_enabled" then toggleOverride()
+		elseif key == "hud_override_enabled" then
+			local on = not Config.get("hud_override_enabled")
+			if on and (Config.get("hud_override_preset") == "" or HudPresets.find(Config.get("hud_override_preset")) == nil) then
+				Config.set("hud_override_preset", HudPresets.active_key())
+			end
+			Config.set("hud_override_enabled", on)
+		elseif key == "picture_compare" then
+			S.startPreview("picture",PicturePresets.find(PicturePresets.default_key()),true,Menu.toast)
+		else write(key,not current(key)) end
+	elseif kind == "pin" then Scenarios.cycle_pin(dir)
+	elseif kind == "override_cycle" then Presets.cycle_override(dir)
+	elseif kind == "hud_override_cycle" then HudPresets.cycle_override(dir)
+	elseif kind == "color" then
+		if item.hud then write(key, HudPresets.step(key, current(key), dir, S.draft and S.draft.values.kit))
+		else Menu.cycle_color(key,dir) end
+	elseif kind == "channel" then
+		local c = { channel_values(key) }
+		c[item.channel] = math.clamp(c[item.channel]+dir*CHANNEL_STEP,0,255)
+		Config.set(key,Config.to_hex(c[1],c[2],c[3]))
+	end
+end
+
+local function runAction(item)
+	local reason = disabled(item)
+	if reason then Menu.toast(reason) return end
+	local id = item.action
+	if id == "close" then Menu.close()
+	elseif id == "drive_toggle" then Menu.toggle_drive()
+	elseif id == "parking" then Menu.request_parking(item.mode)
+	elseif id == "view" then
+		if Menu.toggle_view then Menu.toggle_view() end
+	elseif id == "reset" then
+		for _, key in item.keys do Config.reset(key) end
+		Menu.toast(t("toast.reset_defaults"))
+	elseif id == "reset_all" then
+		S.ask(t("vise.reset_all_desc"),function()
+			Config.reset_all()
+			Presets.reset_to_default()
+			Scenarios.clear_pin()
+			Menu.toast(t("toast.defaults"))
+		end)
+	elseif id == "picture_reset" then
+		S.ask(t("desc.picture_reset"),function() Menu.toast(PicturePresets.reset_original()) end)
+	else
+		local fn = ({ profile_save = Profile.save, profile_load = Profile.load, profile_clear = Profile.clear,
+			bug_record = Report.start, bug_stop = Report.stop, bug_send = Report.send })[id]
+		local function run()
+			local _, msg = fn()
+			Menu.toast(msg,4.2)
+			if id == "profile_load" then S.reset() end
+		end
+		if id == "profile_clear" or id == "profile_load" then S.ask(shown_desc(item),run) else run() end
+	end
+end
+
+function Menu.request_action(target, id)
+	if S.draft or S.typing or S.confirm or capture then return end
+	Menu.open(target)
+	focus(id)
+	local item = items()[sel]
+	if item.kind == "action" and item.id == id then runAction(item) end
+end
+
+function Menu.request_reset(id)
+	local target = if id == "reset_all" then "saved" elseif id == "picture_reset" then "grading" else "display"
+	Menu.request_action(target, id)
+end
+
+function Menu.compare()
+	if S.draft or S.typing or S.confirm or capture then return end
+	if S.strip == "compare" then back() return end
+	Menu.open("picture")
+	focus("picture_compare")
+	adjust(items()[sel],1)
+end
+
+local function activate(item)
+	local reason = disabled(item)
+	if reason then Menu.toast(reason) return end
+	if homeOverride(item) then toggleOverride()
+	elseif item.kind == "page" then
+		if item.page == "presets" then manage(item.scope) else push(item.page) end
+	elseif item.kind == "action" then runAction(item)
+	elseif item.kind == "bind" then capture = { key = item.key, stage = "release", started = clock }
+	elseif item.kind == "hex" then Menu.begin_hex(item.key)
+	elseif item.id == "actions" then go("presets",nil,0,true)
+	elseif selector(item) or item.kind == "command" or item.id == "assign" or item.id == "clear" then
+		local scope = scopeOf(item)
+		command(scope, if selector(item) then "apply" else item.id, S.candidate(scope,page == "presets"))
+	elseif item.hud and item.kind == "color" then
+		S.name(t("hud.color"), string.gsub(current(item.key) or "#FFFFFF","#",""), function(text)
+			if not Config.parse_hex("#" .. text) then Menu.toast(t("toast.hex")) return false end
+			write(item.key,"#" .. text)
+			return true
+		end, true)
+	elseif item.hud and item.kind == "number" then return
+	elseif item.kind == "number" then S.strip = "tune"
+	elseif item.kind ~= "info" then adjust(item,1) end
+end
+
+local function preview(item)
+	if S.strip then back() return end
+	if scopeOf(item) == "hud" then return end
+	local reason = disabled(item)
+	if reason then Menu.toast(reason) return end
+	if S.draft or selector(item) then
+		local scope = scopeOf(item)
+		local p = S.draft or S.candidate(scope,page == "presets")
+		if p then S.startPreview(scope,p,false,Menu.toast) end
+	elseif item.kind == "number" then S.strip = "tune"
+	elseif item.key == "picture_compare" then adjust(item,1) end
+end
+
+local function studioNumber(key,value)
+	return (Config.format(key,value):gsub(" deg$", "°"))
+end
+
+-- Short, current readouts for each tool. Nothing here applies a candidate.
+local function toolSummary(id)
+	local function number(key) return studioNumber(key,Config.get(key)) end
+	local function option(key) return enum_shown({key=key},Config.get(key)) end
+	local function status(key) return t(if Config.get(key) then "enum.on" else "enum.off") end
+	if id == "framing" then return number("cam_distance") .. "  /  " .. number("cam_fov")
+	elseif id == "override" then return if Presets.override_key() then Presets.override_label() else t("enum.off")
+	elseif id == "vehicles" then return if Scenarios.pinned() then Scenarios.label(Scenarios.pinned()) else t("pin.auto")
+	elseif id == "effects" then return t("row.fx_strength") .. "  " .. number("fx_strength")
+	elseif id == "camera_extras" then return option("cam_mode")
+	elseif id == "combat" then return status("combat_handoff")
+	elseif id == "grading" then return number("picture_temp")
+	elseif id == "presets" and tab == "hud" then
+		return t("studio.custom") .. "  " .. t("studio.slots",select(3,S.slots("hud",false)))
+	elseif id == "hud_override" then
+		return if HudPresets.override_key() then HudPresets.override_label() else t("enum.off")
+	elseif id == "hud_dials" then
+		local names = { t("hud.gauge.speed") }
+		for _, name in { "rpm", "fuel", "nos" } do
+			if Config.get("hud_" .. name) then table.insert(names,t("hud.gauge." .. name)) end
+		end
+		return table.concat(names,", ")
+	elseif id == "presets" then return if tab == "picture" then PicturePresets.label() else Presets.label()
+	elseif id == "route_style" then return t("row.arrow_count") .. "  " .. number("arrow_count")
+	elseif id == "colors" then return t("page.colors")
+	elseif id == "visibility" then return number("show_distance") .. "  /  " .. number("hide_distance")
+	elseif id == "navigation" then return t("row.arrows") .. "  /  " .. status("arrows_enabled")
+	elseif id == "signals" then return t("row.hazards") .. "  /  " .. status("hazards_enabled")
+	elseif id == "input" then return option("cam_input")
+	elseif id == "display" then return option("ui_layout") .. "  /  " .. option("ui_theme")
+	elseif id == "regional" then return option("ui_lang") .. "  /  " .. t("enum." .. Config.measurement_system())
+	elseif id == "saved" then return info_value({info="profile"})
+	elseif id == "help" then return t("row.about") .. "  /  " .. t("row.bug_status") end
+end
+
+local function shown(item)
+	local row = { id = item.id, kind = item.kind, label = shown_label(item), desc = shown_desc(item) or "",
+		value = item.value or "", key = item.key, disabled = disabled(item) }
+	local key = item.key
+	if item.action == "drive_toggle" then
+		row.driving = require("cinecam_drive").active()
+		if page == "home" then row.label,row.value = t("row.auto_drive"),row.label end
+	elseif page == "debug" and item.kind == "page" then
+		local first = PAGES[item.page].items[1]
+		row.summary = info_value(first):match("^[^,|]+") or ""
+	elseif item.page == "smoke_left" or item.page == "smoke_right" then
+		local side = item.page .. "_color"
+		row.value, row.swatch = Menu.color_name(side), Config.get(side)
+	elseif item.kind == "page" and PAGES[page].tools then
+		row.summary = toolSummary(item.page)
+		if item.page == "colors" then row.swatches = {Config.get("mission_color"),Config.get("waypoint_color")} end
+	elseif page == "presets" and not S.draft and not S.actions and item.kind == "command" then
+		row.summary = ""
+		if item.id == "save" or item.id == "delete" then
+			row.short = t("studio." .. item.id)
+			row.target = S.candidate(S.scope,true).name
+		elseif item.id == "new" then
+			row.short,row.target = t("studio.create"),t("studio.custom")
+		elseif item.id == "actions" then
+			row.summary = if S.scope == "camera" then t("row.assign_class")
+				elseif S.group(S.scope) == "custom" then t("studio.rename") else t("studio.restore")
+		end
+	elseif selector(item) then
+		local scope = scopeOf(item)
+		local p = S.candidate(scope,page == "presets")
+		local lib = if scope == "camera" then Presets elseif scope == "hud" then HudPresets else PicturePresets
+		row.value, row.active = p.name, p.active
+		row.modified = p.active and lib.modified()
+		if page == "home" then row.label = t(if scope == "picture" then "studio.picture_look" elseif scope == "hud" then "studio.hud_look" else "studio.camera_preset") end
+		if scope == "hud" then row.modified = false end
+		row.desc = if scope == "hud" then t("desc.hud_apply") elseif scope == "camera" and not Preview.context().canApply then t("desc.library") else t("desc.apply")
+	elseif item.hud and item.kind == "choice" then
+		row.value = if item.id == "gauge" then t("hud.gauge." .. (S.draft.gauge or "all")) else t("hud.layer." .. (S.draft.layer or "needle"))
+	elseif item.hud and item.kind == "toggle" then
+		row.on = current(key) ~= false
+		row.value = t(if row.on then "enum.on" else "enum.off")
+	elseif item.hud and item.kind == "number" then
+		local lo, hi = range(key)
+		local value = current(key) or 0
+		row.value, row.fraction = string.format("%d%%", math.round(value*100)), math.clamp((value-lo)/(hi-lo),0,1)
+	elseif item.hud and item.kind == "color" then
+		row.value = current(key) or "#FFFFFF"
+		row.swatch = row.value
+	elseif item.hud and item.kind == "enum" then
+		local part = tostring(current(key) or "")
+		local name = "hud.kit." .. part:lower():gsub("-","_")
+		row.value = if t(name) == name then (part:gsub("-"," ")) else t(name)
+	elseif item.kind == "number" then
+		local lo, hi = range(key)
+		local value, saved = current(key), baseline(key)
+		row.value, row.fraction = studioNumber(key,value), math.clamp((value-lo)/(hi-lo),0,1)
+		row.modified = math.abs(value-saved) > .001
+		row.saved = studioNumber(key,saved)
+		if key == "cam_fov" then row.label = t("studio.field_of_view") end
+		if row.modified and Config.get("ui_layout") ~= "sidepanel" then row.desc = t("studio.saved") .. ": " .. row.saved .. ". " .. row.desc end
+	elseif item.kind == "toggle" then
+		if key == "cam_enabled" and page == "home" then row.label = t("tab.camera") end
+		row.on = if key == "picture_compare" then S.strip == "compare" else current(key)
+		row.value = t(if row.on then "enum.on" else "enum.off")
+		if homeOverride(item) then
+			row.overrideChoice = Presets.override_choice()
+			row.value = row.overrideChoice.name
+			row.desc = t("desc.forced_preset")
+		end
+	elseif item.kind == "enum" then row.value = enum_shown(item,Config.enum_value(key, current))
+	elseif item.kind == "color" then row.value = Menu.color_name(key)
+	elseif item.kind == "hex" then
+		row.value = Config.get(key)
+		row.swatch = row.value
+	elseif item.kind == "channel" then row.value = tostring(({channel_values(key)})[item.channel])
+	elseif item.kind == "bind" then row.value = Config.bind_label(Config.get(key))
+	elseif item.kind == "info" and item.info then row.value = info_value(item) row.desc = row.value
+	elseif item.kind == "pin" then row.value = if Scenarios.pinned() then Scenarios.label(Scenarios.pinned()) else t("pin.auto")
+	elseif item.kind == "override_cycle" then row.value = Presets.override_label()
+	elseif item.kind == "hud_override_cycle" then row.value = HudPresets.override_label() end
+	if item.hud and item.kind ~= "choice" then row.modified = S.draft.values[key] ~= S.draft.source.values[key] end
+	return row
+end
+
+local function context()
+	local ctx = Preview.context()
+	if not ctx.vehicle then return t("studio.on_foot") end
+	local reason = if not ctx.available then t("studio.handoff") elseif Presets.override_key() then t("studio.forced")
+		elseif Presets.ride_auto() then t("studio.borrowed") elseif Presets.class_key(ctx.class) then t("studio.mapped") else t("studio.active")
+	return Scenarios.label(ctx.class) .. " / " .. reason .. ": " .. Presets.label()
+end
+
+-- Scope illustrations and related fields to what the player is editing.
+-- A tab alone is not enough: parking is not a route color editor, and a
+-- combat or input setting doesn't describe the position of a camera.
+local function inspector(item, library)
+	if library == "hud" then return "hud" end
+	if item.id == "drive_toggle" or page == "drive" then
+		return if item.action == "parking" then "parking" else "drive"
+	end
+	if item.id == "arrows_enabled" or item.id == "road_enabled" or page == "route_style"
+		or item.page == "colors" or item.page == "route_style" or page == "colors"
+		or page == "mission" or page == "waypoint" then return "route" end
+	if library == "picture" then return "picture" end
+	if selector(item) or page == "home" or page == "framing" or page == "override"
+		or item.page == "framing" or (page == "presets" and (not S.draft or item.id == "cam_distance"
+			or item.id == "cam_height" or item.id == "cam_side" or item.id == "cam_fov" or item.id == "cam_pitch")) then return "camera" end
+	return "fields"
+end
+
+local function model()
+	local m = { open = open, page = page, tab = tab, tabs = {}, rows = {}, mouse = mouse, device = device,
+		scroll = scroll, on_tabs = on_tabs, clock = clock, focusAge = clock - focusedAt, version = version_text(), prompts = {},
+		toast = if clock < toast_until then toast_text else nil, typing = S.typing, confirm = S.confirm,
+		capture = if capture then t("footer.rebind") else nil }
+	if not open then
+		if offerFraction then m.driveOffer, m.device = offerFraction, offerDevice end
+		return m
+	end
+	for _, entry in TABS do table.insert(m.tabs, {id = entry.id, label = t(entry.label_key)}) end
+	local list = items()
+	m.sel = math.clamp(sel,1,#list)
+	local item = list[m.sel]
+	m.tools = PAGES[page].tools or (page == "presets" and not S.draft and not S.actions)
+	for _, entry in list do table.insert(m.rows,shown(entry)) end
+	if PAGES[page].support then
+		m.support = true
+		m.readouts = {}
+		for _, entry in PAGES[page].readouts or {} do table.insert(m.readouts,shown(entry)) end
+	end
+	m.title = if S.draft then t("studio.edit") .. ": " .. S.draft.name else t(PAGES[page].title_key)
+	m.library = scopeOf(item)
+	m.inspector = inspector(item,m.library)
+	if page == "presets" and not S.draft then
+		m.title = t("tab." .. S.scope) .. " / " .. t("studio." .. S.group(S.scope))
+	end
+	m.context = context()
+	local ctx = Preview.context()
+	m.classLabel = if ctx.vehicle and ctx.class then Scenarios.label(ctx.class) else nil
+	-- Assign and Clear can target a different vehicle, even while on foot.
+	m.diagramClass = if S.actions and (item.id == "assign" or item.id == "clear") then S.class
+		elseif ctx.vehicle then ctx.class else nil
+	m.cameraName = Presets.active_name() or Presets.label()
+	if page == "home" then
+		m.title = if m.inspector == "camera" then m.rows[1].value else t("tab.home")
+		if m.inspector == "drive" then
+			m.context = t("row.auto_drive")
+		elseif item.id == "override_enabled" then
+			local row = m.rows[m.sel]
+			m.context = row.label .. ": " .. t(if row.on then "enum.on" else "enum.off")
+		end
+	end
+	if m.library == "picture" then
+		m.context = t("tab.picture") .. " / " .. t("studio.active") .. ": " .. PicturePresets.label()
+	end
+	if m.library == "hud" then
+		local worn = HudPresets.resolve(ctx.class)
+		m.context = if ctx.vehicle and worn then Scenarios.label(ctx.class) .. " / " .. t("studio.active") .. ": " .. worn.name
+			else t("studio.on_foot")
+	elseif page == "drive" then
+		m.context = t("row.auto_drive") .. " / " .. Menu.drive_label()
+	elseif not S.strip and m.tools and item.kind == "page" and page ~= "presets" then
+		m.context = m.title .. " / " .. m.rows[m.sel].label
+	elseif not S.strip and page == "navigation" then
+		m.context = t("row.arrows") .. ": " .. m.rows[1].value .. "   /   " .. t("row.road") .. ": " .. m.rows[2].value
+	elseif not S.strip and page ~= tab then
+		local path = {}
+		for _, parent in stack do table.insert(path,t(PAGES[parent.page].title_key)) end
+		table.insert(path,t(PAGES[page].title_key))
+		m.context = table.concat(path," / ")
+	end
+	m.slots, m.slot, m.used = {},1,0
+	if page == "presets" or selector(item) or page == "picture" or (page == "home" and m.inspector == "camera") then
+		m.slots, m.slot, m.used = S.slots(m.library,page == "presets")
+	end
+	if page == "picture" then
+		for _,row in m.rows do
+			if row.id == "presets" then row.used = m.used end
+		end
+	end
+	if page == "presets" and not S.draft and S.group(m.library) == "custom" then
+		m.title ..= "  " .. t("studio.slots",m.used)
+	end
+	if S.draft then
+		m.slots = {}
+		m.context = t("tab." .. S.scope) .. " / " .. t("studio." .. S.group(S.scope)) .. " / " .. t("studio.edit")
+	end
+	local p = m.slots[m.slot]
+	if S.actions and p then
+		m.title = t("studio.actions") .. ": " .. p.name
+		m.slots = {}
+	end
+	if m.inspector == "drive" then
+		m.details = {
+			{label=t("row.drive_profile"),value=enum_shown({key="drive_profile"},Config.get("drive_profile"))},
+			{label=t("row.drive_arrival"),value=t(if Config.get("drive_arrival") then "enum.on" else "enum.off")},
+		}
+	elseif m.inspector == "fields" and item.kind == "page" then
+		m.details = {}
+		for _, child in PAGES[item.page].items do
+			if child.kind ~= "action" and #m.details < 4 then
+				local field = shown(child)
+				table.insert(m.details,{label=field.label,value=field.value})
+			end
+		end
+	end
+	local forced = if item.kind == "override_cycle" then Presets.override_choice() else m.rows[m.sel].overrideChoice
+	local candidate = S.draft or forced
+	if not candidate and p and (page == "presets" or selector(item)) then
+		if page ~= "home" or m.library ~= "camera" or not p.active then candidate = p end
+	end
+	m.values = if candidate then candidate.values else Config.values
+	if m.library == "camera" then
+		m.diagramKey = if candidate then candidate.key else Presets.active_key()
+		m.diagramFit = Camera.diagram_fit(ctx.vehicle, m.diagramClass)
+	end
+	local function prompt(id, label, key)
+		table.insert(m.prompts,{ id = id, label = t("studio." .. (label or id)), key = key })
+	end
+	if S.browser then
+		local b = S.browser
+		local camera = b.scope == "camera"
+		local canApply = if camera then ctx.canApply and not Presets.override_key() else ctx.picture
+		local desc = if camera then context() else t("studio.active") .. ": " .. PicturePresets.label()
+		if b.draft then desc = t("studio.edit") .. ": " .. S.draft.name end
+		m.library = b.scope
+		m.strip = {
+			scope = b.scope, group = b.group, key = b.item.key, index = b.index, count = b.count,
+			label = t("tab." .. b.scope), value = if S.strip == "compare" then t("preset.picture_original") else b.item.name,
+			desc = b.index .. " / " .. b.count .. "    " .. desc,
+		}
+		prompt("browse","browse","horizontal")
+		if S.strip == "preset" and canApply then prompt("select","apply") end
+		prompt("back","return")
+	elseif S.strip then
+		local row = m.rows[m.sel]
+		m.strip = { label = row.label, value = row.value, desc = m.context }
+		prompt("reset")
+		prompt("back","return")
+	elseif not S.typing and not S.confirm and not capture then
+		if on_tabs then
+			prompt("tabs","tabs",if Config.get("ui_layout") == "sidepanel" then "vertical" else "horizontal")
+			prompt("select")
 		else
-			current = candidate
+			prompt("nextTab","tabs")
 		end
-	end
-	if current ~= "" then
-		table.insert(lines, current)
-	end
-	return lines
-end
-
-local function about_blocks(width: number): { { style: string, text: string } }
-	local out = {}
-	local function add(style: string, text: string)
-		table.insert(out, { style = style, text = text })
-	end
-	local function add_wrap(style: string, text: string)
-		for _, line in wrap(text, width) do
-			add(style, line)
+		if not on_tabs and not disabled(item) then
+			local canPreview = if m.library == "picture" then ctx.picture else ctx.available
+			if m.library == "hud" then canPreview = false end
+			local canApply = if m.library == "hud" then true elseif m.library == "picture" then ctx.picture
+				else ctx.canApply and not Presets.override_key()
+			if selector(item) or homeOverride(item) or item.kind == "choice" or item.kind == "enum" or item.kind == "number"
+				or item.kind == "override_cycle" or item.kind == "hud_override_cycle" or item.kind == "pin" or item.kind == "color" or item.kind == "channel" then
+				prompt("adjust",if selector(item) or homeOverride(item) then "browse" else "adjust","horizontal")
+			end
+			if (selector(item) or S.draft) and canPreview or (not S.draft and item.kind == "number") then prompt("preview") end
+			if item.kind == "number" or item.kind == "pin" or item.hud and item.kind ~= "choice" then prompt("reset") end
+			if homeOverride(item) then
+				table.insert(m.prompts,{ id = "select", label = t("enum.on") .. " / " .. t("enum.off") })
+			elseif item.kind ~= "info" and item.kind ~= "number" and (not selector(item) or canApply) then
+				prompt("select",if selector(item) then "apply" else "select")
+			end
+			if page ~= "presets" and canManage(item) then
+				prompt("manage","manage",if require("cinecam_menu_prompts").device(device) == "pc" then "M" else "RS")
+			end
 		end
+		local canBack = on_tabs or #stack > 0 or S.draft or S.actions
+		if canBack then prompt("back") end
+		if not canBack or require("cinecam_menu_prompts").device(device) == "pc" then prompt("close") end
 	end
-	add("title", "CineCam  " .. version_text())
-	add_wrap("body", I18n.t("about.tagline"))
-	add("gap", "")
-	add("head", I18n.t("about.made_by"))
-	add("body", "HungryBamba")
-	add("muted", "@etaif725 on GitHub")
-	add("gap", "")
-	add("head", I18n.t("about.thanks"))
-	add_wrap("body", I18n.t("about.vise"))
-	add("gap", "")
-	add("head", I18n.t("about.disclaimer"))
-	add_wrap("body", I18n.t("about.vicecam"))
-	add_wrap("body", I18n.t("about.mkb"))
-	add_wrap("muted", I18n.t("about.fan"))
-	return out
+	return m
 end
 
-local function about_line_h(style: string, s: number): number
-	if style == "gap" then
-		return 12 * s
-	end
-	if style == "title" then
-		local _, h = measure("CineCam", fonts.bold)
-		return h + 6 * s
-	end
-	local _, h = measure("Ag", fonts.body)
-	return h + 4 * s
+function Menu.view()
+	local vw, vh = viewport()
+	if vw <= 0 or vh <= 0 then return nil end
+	local m = model()
+	return Layout.resolve(m,vw,vh), m
 end
-
-local sel_anim: number? = nil
 
 function Menu.draw()
-	local vw, vh = Hud.viewport()
-	if vw <= 0 or vh <= 0 then
+	if not require("cinecam_hud").words_ready() then
 		return
 	end
-	view_w, view_h = vw, vh
-	Hud.set_language(I18n.lang())
-	local s = math.clamp(vh / 1080, 0.6, 2.5)
-	load_fonts(s)
-	local pal = theme()
-	draw_toast(vw, s, pal)
-	if not open then
-		sel_anim = nil
-		hit = nil
+	if closing and not Config.get("ui_reduce_motion") then
+		closing.model.toast = if clock < toast_until then toast_text else nil
+		Render.draw(closing.view,closing.model,panelProgress,closing.age)
 		return
 	end
+	if not open and not offerFraction and clock >= toast_until then return end
+	local v, m = Menu.view()
+	if v then Render.draw(v,m,panelProgress,if pageStarted then clock-pageStarted else nil) end
+end
 
-	local pg = PAGES[page]
-	local items = pg.items
-	local credits = pg.credits == true
-	local rows = math.min(#items, MAX_ROWS)
-	local menu_w = math.floor((if pg.wide then 640 else 460) * s)
-	local x = math.floor(32 * s)
-	local y = math.floor(0.036 * vh)
-	local pad = math.floor(14 * s)
-	local header_h = math.floor(math.clamp(0.11 * vh, 84, 124 * s))
-	local tab_h = math.floor(math.clamp(0.034 * vh, 26, 38 * s))
-	local row_h = math.floor(math.clamp(0.035 * vh, 27, 40 * s))
-	local footer_h = math.floor(math.clamp(0.034 * vh, 24, 36 * s))
-	local list_y = y + header_h + tab_h
-	Hud.long_text(credits)
-	local about = if credits then about_blocks(menu_w - 2 * pad) else nil
-	local list_h = rows * row_h
-	if about ~= nil then
-		list_h = pad
-		for _, line in about do
-			list_h += about_line_h(line.style, s)
-		end
-		list_h += pad
+local function switchTab(id, stayOnTabs)
+	if id == tab and page == tab and not S.draft and not S.actions then
+		on_tabs = stayOnTabs == true
+		return
 	end
-	Hud.long_text(false)
-	local total_h = header_h + tab_h + list_h + footer_h
-
-	rect(x + 4, y + 4, menu_w, total_h, SHADOW, nil, 8)
-	if not draw_image(pal.banner, x, y, menu_w, header_h) then
-		vgradient(x, y, menu_w, header_h, pal.panel, pal.panel_bottom)
-	else
-		rect(x, y, menu_w, header_h, pal.panel, 0.28)
-	end
-	local ver = version_text()
-	local vw_, vh_ = measure(ver, fonts.version)
-	local ver_x = x + menu_w - 28 * s - vw_
-	local ver_y = y + (header_h - vh_) / 2
-	local logo_h = header_h - 16 * s
-	local logo_w = math.min(logo_h * 3, math.max(logo_h, ver_x - x - 18 * s))
-	if not draw_image(pal.logo, x + 10 * s, y + 8 * s, logo_w, logo_h) then
-		text(x + pad, y + (header_h - 18 * s) / 2, "CineCam", TEXT_WHITE, fonts.title)
-	end
-	text(ver_x + 1.5 * s, ver_y + 1.5 * s, ver, SHADOW, fonts.version)
-	text(ver_x, ver_y, ver, TEXT_WHITE, fonts.version)
-
-	rect(x, y + header_h, menu_w, tab_h, pal.panel)
-	local tab_w = menu_w / #TABS
-	for i, tdef in TABS do
-		local tx = x + (i - 1) * tab_w
-		local active = tdef.id == tab
-		local tab_label = I18n.t(tdef.label_key)
-		local tw, th = measure(tab_label, fonts.bold)
-		text(tx + (tab_w - tw) / 2, y + header_h + (tab_h - th) / 2, tab_label, if active then pal.text else pal.muted, fonts.bold)
-		if active then
-			rect(tx + 10 * s, y + header_h + tab_h - 3, tab_w - 20 * s, 3, pal.accent)
-		end
-	end
-	if on_tabs then
-		outline(x + 4, y + header_h + 2, menu_w - 8, tab_h - 4, pal.accent, 0.9, 4)
-	end
-
-	vgradient(x, list_y, menu_w, list_h, pal.panel, pal.panel_bottom)
-	local has_scrollbar = (not credits) and #items > MAX_ROWS
-	local scroll_reserve = if has_scrollbar then 7 else 0
-	local right_edge = x + menu_w - pad - scroll_reserve
-	hit = {
-		s = s,
-		x = x,
-		y = y,
-		menu_w = menu_w,
-		header_h = header_h,
-		tab_h = tab_h,
-		row_h = row_h,
-		list_y = list_y,
-		list_h = list_h,
-		tab_w = menu_w / #TABS,
-		scroll_reserve = scroll_reserve,
-		right = right_edge,
-		rows = {},
-	}
-
-	if about ~= nil then
-		Hud.long_text(true)
-		local cy = list_y + pad
-		for _, line in about do
-			local h = about_line_h(line.style, s)
-			if line.style == "title" then
-				text(x + pad, cy, line.text, pal.text, fonts.bold)
-			elseif line.style == "head" then
-				text(x + pad, cy, line.text, pal.accent, fonts.bold)
-			elseif line.style == "muted" then
-				text(x + pad, cy, line.text, pal.muted, fonts.body)
-			elseif line.style == "body" then
-				text(x + pad, cy, line.text, pal.text, fonts.body)
+	local leavingDraft = S.draft ~= nil
+	S.leave(function()
+		if leavingDraft then go("presets","edit") end
+		if id == tab then
+			if S.actions then go("presets","actions") end
+			-- Clicking the active tab from a subpage goes to its parent list.
+			local origin = stack[1]
+			if origin and origin.page == tab then
+				table.clear(stack)
+				go(tab,origin.id,origin.scroll)
 			end
-			cy += h
-		end
-		Hud.long_text(false)
-	end
-
-	local sel_vis = sel - scroll
-	if (not credits) and (not on_tabs) and sel > 0 and sel_vis >= 1 and sel_vis <= rows then
-		local target = list_y + (sel_vis - 1) * row_h
-		if sel_anim == nil or math.abs((sel_anim :: number) - target) > row_h * 6 then
-			sel_anim = target
 		else
-			sel_anim = (sel_anim :: number) + (target - (sel_anim :: number)) * 0.35
-			if math.abs((sel_anim :: number) - target) < 0.35 then
-				sel_anim = target
+			rememberTab()
+			local saved = tabMemory[id]
+			if id == "hud" then S.scope = "hud"
+			elseif S.scope == "hud" then
+				S.scope = if id == "presets" and saved then saved.position.scope else "camera"
 			end
+			stack = if saved then table.clone(saved.parents) else {}
+			local pos = saved and saved.position
+			if pos then go(pos.page,pos.id,pos.scroll,pos.actions) else go(id) end
 		end
-		local by = math.floor(sel_anim :: number)
-		rect(x, by, menu_w - scroll_reserve, row_h, pal.sel)
-		rect(x, by, 3, row_h, pal.accent)
-	end
+		on_tabs = stayOnTabs == true
+	end)
+end
 
-	for r = 1, if credits then 0 else rows do
-		local i = scroll + r
-		local item = items[i]
-		if item == nil then
-			break
+local function cycleTab(dir, stayOnTabs)
+	switchTab(TABS[(tab_index(tab)-1+dir)%#TABS+1].id, stayOnTabs)
+end
+
+local function move(dir, scrolling)
+	local nextRow = Layout.move(hit,sel,#items(),dir,scrolling)
+	if nextRow then sel = nextRow else on_tabs = true end
+end
+
+local function dispatch(action)
+	local item = items()[sel]
+	if action == "close" then
+		if S.strip then S.endPreview() end
+		S.leave(function() Menu.close() end)
+	elseif action == "back" then back()
+	elseif action == "preview" and not on_tabs then preview(item)
+	elseif action == "reset" and not on_tabs and (not S.strip or S.strip == "tune") then
+		if item.kind == "number" or item.hud and item.kind ~= "choice" then resetField(item)
+		elseif item.kind == "pin" then Scenarios.clear_pin() end
+	elseif action == "select" then
+		if on_tabs then on_tabs = false
+		elseif S.strip then
+			local apply = if S.strip == "preset" then S.browser else nil
+			back()
+			if apply then command(apply.scope,"apply",apply.item) end
+		else activate(item) end
+	elseif S.strip then
+		if S.browser then S.movePreview(action,Menu.toast)
+		elseif action == "left" or action == "right" then adjust(item,if action=="right" then 1 else -1) end
+	elseif action == "manage" and not on_tabs and canManage(item) then
+		manage(scopeOf(item))
+	elseif action == "nextTab" or action == "previousTab" then
+		cycleTab(if action=="nextTab" then 1 else -1, false)
+	elseif on_tabs then
+		local side = Config.get("ui_layout") == "sidepanel"
+		if side and (action == "up" or action == "down") then
+			cycleTab(if action == "down" then 1 else -1, true)
+		elseif not side and (action == "left" or action == "right") then
+			local step = if action == "right" then 1 else -1
+			cycleTab(if I18n.rtl() then -step else step, true)
+		elseif action == (if side then (if I18n.rtl() then "left" else "right") else "down") then
+			on_tabs = false
 		end
-		local ry = list_y + (r - 1) * row_h
-		local cy = ry + row_h / 2
-		local selected = i == sel and not on_tabs
-		local right = right_edge
-		local row_hit = { i = i }
-		hit.rows[r] = row_hit
-		if item.kind == "header" then
-			local hdr = string.upper(shown_label(item))
-			local _, hh = measure(hdr, fonts.bold)
-			text(x + pad, cy - hh / 2, hdr, pal.accent, fonts.bold)
+	elseif action == "up" or action == "down" then move(if action == "up" then -1 else 1)
+	elseif action == "left" or action == "right" then
+		local dir = if action=="right" then 1 else -1
+		if item.kind == "page" or item.kind == "command" or item.kind == "info" or item.kind == "action" or item.kind == "bind" or item.kind == "hex" then
+			local view = hit
+			if not view then return end
+			for _, b in view.rows do
+				if b.index ~= sel then continue end
+				local target = Layout.neighbor(view, b, action)
+				if target and target.kind == "row" then sel = target.index
+				elseif action == (if view.rtl then "right" else "left") and view.style == "sidepanel" then on_tabs = true
+				elseif action == (if view.rtl then "left" else "right") and item.kind == "page" then activate(item) end
+				break
+			end
+		else adjust(item,dir) end
+	end
+end
+
+local function drag(b)
+	local item = items()[sel]
+	if not item or item.id ~= b.id or not b.bar_w or b.bar_w <= 0 then return end
+	local lo, hi = range(item.key)
+	write(item.key,lo+(hi-lo)*math.clamp((mouse.x-b.bar_x0)/b.bar_w,0,1))
+end
+
+local function pointer(b)
+	if not b then return end
+	if b.kind == "tab" then switchTab(b.id)
+	elseif b.kind == "footer" then
+		if b.id == "browse" then dispatch(if mouse.x < b.x+b.w/2 then "left" else "right")
+		elseif b.id == "adjust" then adjust(items()[sel], if mouse.x < b.x+b.w/2 then -1 else 1)
+		elseif b.id == "tabs" then cycleTab(if mouse.x < b.x+b.w/2 then -1 else 1,true)
+		else dispatch(b.id) end
+	elseif b.kind == "row" then
+		sel, on_tabs = b.index, false
+		if b.dir then adjust(items()[sel],b.dir)
+		elseif b.bar_y and math.abs(mouse.y-b.bar_y) > 21*hit.scale then
+			-- Clicking a tile's name selects it without jumping the value.
+			return
+		elseif b.bar_x0 and mouse.x >= b.bar_x0-5 and mouse.x <= b.bar_x0+b.bar_w+5 then
+			mouse.drag = { id=b.id, style=hit.style, vw=hit.vw, vh=hit.vh }
+			drag(b)
+		else dispatch("select") end
+	elseif b.kind == "slot" then
+		local scope = scopeOf(items()[sel])
+		S.select(scope,Actions.get(scope,b.id))
+		focus(if scope == "camera" then "preset" elseif scope == "hud" then "hud_preset" else "picture_preset")
+		on_tabs = false
+	end
+end
+
+local function wheel()
+	for _, pad in { 0, 2 } do
+		for dir, hash in { up=INPUT_CURSOR_SCROLL_UP, down=INPUT_CURSOR_SCROLL_DOWN } do
+			local ok, pressed = native_call("PAD::IS_CONTROL_JUST_PRESSED","i32,u32->b",pad,hash)
+			if ok and pressed == true then return dir end
+		end
+	end
+	return nil
+end
+
+local directions = { {"up",VK_UP}, {"down",VK_DOWN}, {"left",VK_LEFT}, {"right",VK_RIGHT} }
+local function blockDirections()
+	read_stick()
+	for _, pair in directions do
+		local dir = pair[1]
+		if stick[dir] or vise.input.is_key_down(pair[2]) or vise.input.pad_is_down("DPAD_" .. dir:upper()) then
+			held[dir] = { t = 0, next = math.huge }
+		end
+	end
+end
+
+local function edge(dt)
+	local input = vise.input
+	local sx, sy = read_stick()
+	local direction
+	for _, pair in directions do
+		local name = pair[1]
+		local pad = input.pad_is_down("DPAD_" .. name:upper()) or stick[name]
+		local speed = if name == "up" or name == "down" then sy else sx
+		if repeating(name,input.is_key_down(pair[2]) or pad,dt,if math.abs(speed)>STICK_FAST then STICK_FAST_SCALE else 1) then
+			device = if pad then "xbox" else "pc"
+			direction = name
+		end
+	end
+	for _, pair in { {"A","select"}, {"B","back"}, {"X","reset"}, {"Y","preview"}, {"LB","previousTab"}, {"RB","nextTab"}, {"RS","manage"} } do
+		if input.pad_just_pressed(pair[1]) then device = "xbox" return pair[2] end
+	end
+	for _, pair in { {VK_ESCAPE,"close"}, {VK_RETURN,"select"}, {VK_BACK,"back"}, {0x20,"preview"}, {0x52,"reset"},
+		{0x09,if shift_down() then "previousTab" else "nextTab"}, {0x4D,"manage"} } do
+		if input.just_pressed(pair[1]) then device = "pc" return pair[2] end
+	end
+	return direction
+end
+
+function Menu.tick(dt: number): boolean
+	clock += dt
+	local reduced = Config.values.ui_reduce_motion
+	if reduced and (open or closing) then
+		settle()
+	elseif closing then
+		panelProgress -= dt/.16
+		if panelProgress <= 0 then settle() end
+	elseif open and panelProgress < 1 then
+		panelProgress = math.min(1,panelProgress + dt/.24)
+	end
+	if capture then hold_game_input() run_capture() return true end
+	if held.capture then
+		hold_game_input()
+		if not any_input_down() then held.capture = nil end
+		return true
+	end
+	if (not open or not S.typing) and Config.bind_pressed(Config.values.menu_key) then
+		if open then
+			if S.confirm then S.confirm = nil
+			elseif S.strip == "tune" then back()
+			elseif reduced or S.strip then dispatch("close")
+			else
+				local v,m = Menu.view()
+				local progress, started = panelProgress, pageStarted
+				dispatch("close")
+				-- A pending draft confirmation still owns the menu.
+				if not open and v then
+					panelProgress = progress
+					closing = { view=v, model=m, age=if started then clock-started else nil }
+				end
+			end
 		else
-			local row_label = shown_label(item)
-			local _, lh = measure(row_label, fonts.body)
-			text(x + pad, cy - lh / 2, row_label, if selected then pal.text else pal.muted, fonts.body)
-
-			local kind = item.kind
-			if kind == "toggle" then
-				local on = Config.get(item.key) == true
-				if item.key == "cam_look" and flight_look_locked() then
-					on = false
+			device = if Config.values.menu_key.kind == "pad" then "xbox" else "pc"
+			local exit = closing
+			local progress = if exit then panelProgress else 0
+			Menu.open()
+			if not reduced then
+				panelProgress = progress
+				if exit and exit.model.page == page then
+					pageStarted = if exit.age then clock-exit.age else nil
 				end
-				toggle_switch(right, cy, on, s, pal)
-			elseif kind == "number" then
-				local bar_x0, bar_w = bar_slider(right, cy, item.key, selected, s, pal)
-				row_hit.bar_x0, row_hit.bar_w = bar_x0, bar_w
-			elseif kind == "preset_cycle" then
-				row_hit.left_x = slider_value(right, cy, Presets.label(), selected, s, pal)
-			elseif kind == "override_cycle" then
-				row_hit.left_x = slider_value(right, cy, Presets.override_label(), selected, s, pal)
-			elseif kind == "pin" then
-				local pinned = Scenarios.pinned()
-				row_hit.left_x = slider_value(right, cy, if pinned ~= nil then Scenarios.label(pinned) else I18n.t("pin.auto"), selected, s, pal)
-			elseif kind == "class_assign" then
-				local ids = Scenarios.vehicle_ids()
-				local id = ids[assign_at] or ids[1]
-				row_hit.left_x = slider_value(right, cy, Scenarios.label(id) .. " · " .. Scenarios.class_preset_label(id), selected, s, pal)
-			elseif kind == "enum" then
-				local v = Config.get(item.key)
-				row_hit.left_x = slider_value(right, cy, enum_shown(item, v), selected, s, pal)
-			elseif kind == "color" then
-				local left = slider_value(right, cy, Menu.color_name(item.key), selected, s, pal)
-				row_hit.left_x = left
-				local sw = 14 * s
-				rect(left - sw - 8 * s, cy - sw / 2, sw, sw, Config.color(item.key), 1, 3)
-			elseif kind == "channel" then
-				local c = { channel_values(item.key) }
-				row_hit.left_x = slider_value(right, cy, tostring(c[item.channel]), selected, s, pal)
-			elseif kind == "hex" then
-				local hex = if typing ~= nil and typing.kind == "hex" and typing.key == item.key then "#" .. typing.text else Config.get(item.key)
-				local hw, hh = measure(hex, fonts.body)
-				text(right - hw, cy - hh / 2, hex, if selected then pal.text else pal.muted, fonts.body)
-			elseif kind == "bind" then
-				local label
-				if capture ~= nil and capture.key == item.key then
-					label = I18n.t("bind.press")
-				elseif item.key == "aim_key" and not Config.get("aim_key_enabled") then
-					label = I18n.t("bind.off", Config.bind_label(Config.get(item.key)))
-				else
-					label = Config.bind_label(Config.get(item.key))
-				end
-				local bw, bh = measure(label, fonts.bold)
-				text(right - bw, cy - bh / 2, label, pal.text, fonts.bold)
-			elseif kind == "page" then
-				chevron(right, cy, 1, pal.accent, s)
-			elseif kind == "info" then
-				local v = info_value(item)
-				local label_w = measure(row_label, fonts.body)
-				local max_w = math.max(24, right - (x + pad) - label_w - 16 * s)
-				local vw2, vh2 = measure(v, fonts.body)
-				if vw2 > max_w then
-					local ellipsis = "..."
-					while #v > 0 and measure(v .. ellipsis, fonts.body) > max_w do
-						v = string.sub(v, 1, #v - 1)
-					end
-					v ..= ellipsis
-					vw2, vh2 = measure(v, fonts.body)
-				end
-				text(right - vw2, cy - vh2 / 2, v, pal.muted, fonts.body)
 			end
+			blockDirections()
+			hold_game_input()
 		end
+		return true
 	end
-
-	if has_scrollbar then
-		local bar = list_h * MAX_ROWS / #items
-		local offset = list_h * scroll / #items
-		rect(x + menu_w - 5, list_y + offset, 3, bar, pal.accent, 0.7, 1)
+	if not open then return false end
+	-- A native override toggle can remove the final Force action.
+	if page == "presets" then sel = math.min(sel,#items()) end
+	if S.strip and S.strip ~= "tune" and not Preview.active() then
+		S.endPreview()
+		Menu.toast(t("studio.stale"))
+		hold_game_input()
+		return true
 	end
-
-	local fy = list_y + list_h
-	rect(x, fy, menu_w, footer_h, pal.panel_bottom)
-	local chips = if capture ~= nil
-		then I18n.t("footer.rebind")
-		elseif typing ~= nil then (if typing.kind == "hex" then I18n.t("footer.hex") else I18n.t("footer.name"))
-		elseif credits then I18n.t("footer.back")
-		else I18n.t("footer.help")
-	Hud.long_text(true)
-	local _, hh = measure(chips, fonts.tag)
-	text(x + pad, fy + (footer_h - hh) / 2, chips, pal.muted, fonts.tag)
-	Hud.long_text(false)
-
-	local item = items[sel]
-	if typing ~= nil then
-		local title = if typing.kind == "hex" then I18n.t("type.hex") elseif typing.kind == "rename" then I18n.t("type.rename") else I18n.t("type.name")
-		local shown = typing.text .. "_"
-		local _, th = measure(shown, fonts.body)
-		local _, title_h = measure(title, fonts.bold)
-		local dh = title_h + th + 3 * pad
-		local dy = fy + footer_h + 6 * s
-		rect(x + 4, dy + 4, menu_w, dh, SHADOW)
-		rect(x, dy, menu_w, dh, pal.panel)
-		rect(x, dy, menu_w, 2, pal.accent)
-		text(x + pad, dy + pad, title, pal.muted, fonts.bold)
-		text(x + pad, dy + pad + title_h + 6 * s, shown, pal.text, fonts.body)
-	elseif (not credits) and item ~= nil and shown_desc(item) ~= nil then
-		Hud.long_text(true)
-		local lines = wrap(shown_desc(item) :: string, menu_w - 2 * pad)
-		local _, lh = measure("Ag", fonts.body)
-		local dh = #lines * (lh + 3 * s) + 2 * pad - 3 * s
-		local dy = fy + footer_h + 6 * s
-		rect(x + 4, dy + 4, menu_w, dh, SHADOW)
-		rect(x, dy, menu_w, dh, pal.panel)
-		rect(x, dy, menu_w, 2, pal.accent)
-		for li, l in lines do
-			text(x + pad, dy + pad + (li - 1) * (lh + 3 * s), l, pal.text, fonts.body)
+	local hadPointer = mouse.visible
+	read_mouse(dt)
+	local input = vise.input
+	local click = mouse.visible and input.just_pressed(VK_LBUTTON)
+	local right = input.just_pressed(VK_RBUTTON)
+	local spin = if mouse.visible then wheel() else nil
+	-- Settle before hit testing. Initial OS cursor placement isn't a move.
+	if click or spin or mouse.drag or (hadPointer and mouse.moved) then settle() end
+	if click or spin or right or (mouse.moved and mouse.os) then device = "pc" end
+	hold_game_input()
+	local action = if right then "back" else edge(dt)
+	local previousPage, previousSel, previousTabs = page, sel, on_tabs
+	local previousMode = S.confirm or S.typing or S.strip or S.draft
+	if mouse.visible or mouse.drag or action then
+		hit = Menu.view()
+		if hit and not hit.modal and not hit.strip then scroll = hit.scroll end
+	end
+	local target = if hit and mouse.visible then hit.hit(mouse.x,mouse.y) else nil
+	if mouse.drag then
+		local d = mouse.drag
+		if not input.is_key_down(VK_LBUTTON) or not hit or hit.style ~= d.style or hit.vw ~= d.vw or hit.vh ~= d.vh then
+			mouse.drag = nil
+		else
+			for _, row in hit.rows do if row.id == d.id then drag(row) break end end
 		end
-		Hud.long_text(false)
+	elseif S.confirm then
+		local c = S.confirm
+		if click and target and target.kind == "confirm" then c.sel,action = target.index,"select" end
+		if action == "left" or action == "right" then c.sel = 3-c.sel
+		elseif action == "back" or action == "close" then S.confirm = nil
+		elseif action == "select" then
+			S.confirm = nil
+			if c.sel == 1 then c.accept() end
+		end
+	elseif S.typing then
+		local job = S.typing
+		local delta = ({left=-1,right=1,up=-job.cols,down=job.cols})[action]
+		if click and target and target.kind == "grid" then job.sel = target.index S.type("grid")
+		elseif action == "close" or right or input.pad_just_pressed("B") then S.type("cancel")
+		elseif input.just_pressed(VK_RETURN) then S.type("confirm")
+		elseif input.pad_just_pressed("A") then S.type("grid")
+		elseif delta then job.sel = (job.sel-1+delta)%#job.keys+1
+		elseif repeating("bs",input.is_key_down(VK_BACK),dt) then S.type("erase")
+		else
+			local vk = typed_vk()
+			if vk then S.type("text",if job.hex then hex_char(vk) else name_char(vk)) end
+		end
+	elseif click then pointer(target)
+	elseif spin and not action and S.browser then
+		dispatch(if spin == "up" then "left" else "right")
+	elseif spin and not action and not S.strip then
+		local dir = if spin == "up" then -1 else 1
+		if target and target.kind == "tab" then cycleTab(dir,true)
+		else
+			on_tabs = false
+			move(dir,true)
+		end
+	elseif action then
+		local horizontal = action == "left" or action == "right"
+		local toggle = horizontal and not S.strip and not on_tabs and items()[sel].kind == "toggle" and not homeOverride(items()[sel])
+		local group = S.browser and (action == "up" or action == "down")
+		dispatch(action)
+		if open and (group or horizontal and (toggle or sel ~= previousSel)) then blockDirections() end
 	end
-
-	if mouse.visible then
-		local mx, my = mouse.x, mouse.y
-		local outline = rgba(0, 0, 0, 220)
-		line(mx + 1, my + 1, mx + 1, my + 18 * s, outline, 4)
-		line(mx + 1, my + 1, mx + 14 * s, my + 12 * s, outline, 4)
-		line(mx + 1, my + 18 * s, mx + 14 * s, my + 12 * s, outline, 4)
-		line(mx, my, mx, my + 16 * s, TEXT_WHITE, 2)
-		line(mx, my, mx + 12 * s, my + 11 * s, TEXT_WHITE, 2)
-		line(mx, my + 16 * s, mx + 12 * s, my + 11 * s, pal.accent, 2)
+	-- A held direction must not repeat into a new page, tab rail, or
+	-- confirmation (especially a toggle beneath a held Right).
+	if open and (page ~= previousPage or on_tabs ~= previousTabs
+		or previousMode ~= (S.confirm or S.typing or S.strip or S.draft)) then
+		blockDirections()
 	end
+	if open and (page ~= previousPage or sel ~= previousSel or on_tabs ~= previousTabs) then
+		focusedAt = clock
+		local view = Menu.view()
+		if view and not view.modal and not view.strip then scroll = view.scroll end
+	end
+	return true
 end
 
 return Menu

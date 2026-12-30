@@ -1,5 +1,6 @@
 -- Measure the final lens, including the collision re-aim. Use the same drive in seconds.
 start_driving()
+world.hold_chase = true -- measures the steady shot between cutaways
 world.skip_hud = true
 Config.set("speed_rumble", false)
 Config.set("drunk_enabled", false)

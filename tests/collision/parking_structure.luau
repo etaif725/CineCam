@@ -22,6 +22,28 @@ for _, framing in { false, true } do
 		tick(fps * 3)
 		local open = world.cam.z
 		reset_pop()
+		if framing then
+			-- No CineCam beam probes or wall pull. Supply the pose of the
+			-- game's own parking camera as it rotates and lowers its lens.
+			local coord = natives["CAMERA::GET_GAMEPLAY_CAM_COORD"]
+			local z = open
+			natives["CAMERA::GET_GAMEPLAY_CAM_COORD"] = function()
+				local yaw = math.rad(world.gp_yaw)
+				return 6*math.sin(yaw), -6*math.cos(yaw), z
+			end
+			world.boxes = { { -30, -30, 32.25, 30, 30, 32.55 } }
+			for i=1,fps do
+				world.gp_yaw = 90*i/fps
+				z = open-.35*i/fps
+				tick()
+				assert(math.abs(world.cam.z-z)<.001 and math.abs(world.cam.yaw-world.gp_yaw)<.001,tag)
+			end
+			check(math.abs(open-32)<.001 and math.abs(world.cam.x-Config.get("cam_distance"))<.001
+				and world.pop_count==0 and cam_clear(),tag.." uses game height, orbit and requested distance")
+			natives["CAMERA::GET_GAMEPLAY_CAM_COORD"] = coord
+			world.boxes = {}
+			continue
+		end
 		-- The car is out in the open, but the lens is under the
 		-- next floor. The vertical probe at the car cannot see it.
 		world.boxes = { { -12, -14, 32.6, 12, -2, 32.9 } }

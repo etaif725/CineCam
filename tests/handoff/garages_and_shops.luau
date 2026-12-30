@@ -32,6 +32,37 @@ shop_off()
 tick(120)
 check(world.cam.rendering, "CineCam returns after the shop lets the car go")
 ;(function()
+	-- The live booth starts moving before the doors lock. It can temporarily
+	-- remove the vehicle while the player is still inside.
+	local exposure = vise.joaat("postfx_exposure")
+	world.timecycle[exposure] = 0
+	Config.set("picture_exposure", .4)
+	Config.set("picture_enabled", true)
+	Menu.open("home")
+	tick(4)
+	check(world.timecycle_hold[exposure] ~= nil and next(world.disabled) ~= nil, "Picture and menu input active before entry")
+	world.interior, world.speed = 157953, 14
+	tick()
+	scene_gone("first moving shop frame")
+	check(not Menu.is_open() and next(world.disabled) == nil and next(world.enabled) == nil,
+		"shop owns controls from the first frame")
+	check(world.timecycle_hold[exposure] == nil, "paint preview uses the game's own colors")
+	local made, switches = world.cams_made, #world.render_log
+	press(0x71)
+	press(0x72)
+	world.in_vehicle = false
+	tick(90)
+	check(not Menu.is_open() and world.timecycle_hold[exposure] == nil, "shop stays clear through hotkeys and seat loss")
+	world.in_vehicle, world.interior = true, 157954
+	tick(60)
+	check(world.cams_made == made and #world.render_log == switches, "no new camera during a vehicle swap")
+	shop_off()
+	tick(120)
+	check(world.cam.rendering and world.timecycle_hold[exposure] ~= nil, "original camera and Picture return outside")
+	Config.reset("picture_enabled")
+	Config.reset("picture_exposure")
+end)()
+;(function()
 	-- A locked, running car settles in the booth, then moves a little
 	-- before the garage timer would normally expire.
 	world.interior, world.engine, world.door_lock, world.speed = 157953, true, 2, 0
@@ -58,8 +89,11 @@ check(world.cam.rendering, "CineCam returns after the shop lets the car go")
 	shop_off()
 	tick(180)
 end)()
--- Driving slowly into a garage interior.
-world.interior, world.speed = 21, 3
+-- Yield at the door, before the car slows to parking speed.
+world.interior, world.speed = 21, 9
+tick()
+scene_gone("first garage frame")
+world.speed = 3
 for _ = 1, 50 do
 	world.car.y += 3 / 60
 	tick()
@@ -78,6 +112,11 @@ tick(10)
 world.speed = 2
 tick(90)
 check(world.cam.rendering, "a tunnel entered at road speed keeps CineCam in a traffic jam")
+world.interior, world.speed, world.door_lock = 72, 14, 2
+tick()
+scene_gone("moving locked car in a different shop")
+shop_off()
+tick(120)
 world.interior, world.speed = 0, 0
 tick(40)
 ;(function()
@@ -100,7 +139,7 @@ tick(40)
 		"a short interior dropout and a new room keep CineCam down")
 	-- Leaving: the shop's exit shot is still on screen.
 	shop_off()
-	tick(150)
+	tick(1000)
 	check(world.cams_made == made and #world.render_log == switches, "the shop's exit shot plays out")
 	world.scene_cam = nil
 	tick(180)

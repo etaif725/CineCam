@@ -3,7 +3,7 @@
 -- A player pick is remembered for the current class. With no remembered pick,
 -- motorcycles come up on Rider far, electric scooters on Scooter, and
 -- motorboats, speedboats and jet skis on Rider close. Cars keep the global look.
--- Entering another car never swaps Cinematic chase, Street chase, Low and tight,
+-- Entering another car never swaps Cinematic chase, Street chase
 -- or any other chosen look unless that class already remembers one.
 --
 -- Pin this vehicle can correct a wrong body. It does not change the preset.
@@ -78,7 +78,7 @@ function Scenarios.current(): string
 end
 
 function Scenarios.slot(_id: string?)
-	return { preset = Presets.active_key() or "b:cinematic", values = Presets.live_values() }
+	return { preset = Presets.active_key() or Presets.default_key(), values = Presets.live_values() }
 end
 
 function Scenarios.snapshot()
@@ -173,7 +173,7 @@ function Scenarios.reset_current(): (boolean, string)
 		return true, "Preset restored"
 	end
 	Presets.reset_to_default()
-	return true, "Cinematic chase restored"
+	return true, require("cinecam_i18n").t("toast.defaults")
 end
 
 function Scenarios.save_all()

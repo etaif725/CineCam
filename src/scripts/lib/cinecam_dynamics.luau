@@ -10,6 +10,11 @@
 -- effects (cinecam_fx) read the same state.
 
 local Config = require("cinecam_config")
+local Features = require("cinecam_features")
+local Presets = require("cinecam_presets")
+local Vehicles = require("cinecam_vehicles")
+local Vanilla = require("cinecam_vanilla")
+local Catch = require("cinecam_catch")
 
 local Dynamics = {}
 
@@ -21,6 +26,9 @@ local VEL_RATE = 6.0
 local STILL_TIME = 0.25
 local SPEED_LOW, SPEED_HIGH = 15.0, 55.0 -- m/s where the speed effects start and peak
 local SPEED_K_RATE = 1.5 -- the speed effects follow speed slowly, so the lens never pumps
+local BRAKE_ON, BRAKE_OFF = 4.5, 2.0 -- m/s² of road speed lost
+local BRAKE_HOLD = 0.12 -- seconds of fresh evidence before changing the lens
+local BRAKE_SHARE = 0.45 -- fraction of the speed widening to ease away
 
 local BOOST_IN, BOOST_OUT = 10.0, 2.0
 local PUNCH_DECAY = 3.0 -- the overshoot after each nitro press fades at this rate
@@ -29,7 +37,7 @@ local PUNCH_ATTACK = 18.0 -- and builds this quickly, so the kick never snaps
 -- Their sum is clamped to 1, so nitro never widens the lens past the setting on any preset.
 local NOS_HOLD = 0.65
 local NOS_PUNCH = 0.55
-local KICK_BACK, KICK_DOWN, HOLD_BACK = 1.8, 0.4, 0.6 -- metres
+local KICK_DOWN = 0.4 -- metres
 local MAX_FOV_ADD = 40.0
 
 -- Rumble at amplitude 1 (strong nitro). Speed alone reaches SPEED_RUMBLE of it. The waves stay
@@ -38,6 +46,7 @@ local MAX_FOV_ADD = 40.0
 local RUMBLE_PITCH, RUMBLE_YAW, RUMBLE_ROLL = 0.3, 0.2, 0.5 -- degrees
 local RUMBLE_SIDE, RUMBLE_LIFT = 0.03, 0.025 -- metres
 local SPEED_RUMBLE = 0.2
+local RETURN_RUMBLE_RATE = 14.0 -- quick rise against the fading NOS envelope
 local DRIFT_SPEED = 8.0 -- m/s below which sliding is not a drift
 local DRIFT_MIN, DRIFT_FULL = math.rad(12), math.rad(30) -- slip where the drift cam starts and is full
 local DRIFT_K_RATE = 4.0
@@ -64,16 +73,24 @@ local s = {
 	hy = 1.0,
 	speed = 0.0, -- m/s, planar
 	slip = 0.0, -- radians, signed: travel direction minus heading (RAGE yaw)
+	slide = 0.0, -- physical slip signal, independent of the drift camera switch
 	drift_k = 0.0, -- 0..1 how much of a drift this is
 	drift = 0.0, -- radians the camera leans toward the travel direction (smoothed)
 	raw_yaw = nil :: number?,
 	yaw_span = 0.0,
 	yaw_rate = 0.0,
 	corner_rate = 0.0,
+	steer = 0.0,
+	anticipation = 0.0,
+	brake_time = 0.0,
+	brake_k = 0.0,
 	travel = 0.0, -- smoothed travel yaw
 	spin = 0.0, -- 0..1 how far the follow target has moved onto the travel direction
 	nitro = false,
+	nos_strength = 0.0,
+	catching = false,
 	boost = 0.0, -- 0..1 nitro envelope
+	return_rumble = 0.0,
 	punch_raw = 0.0,
 	punch = 0.0, -- 0..1 overshoot after a press
 	speed_k = 0.0,
@@ -95,6 +112,7 @@ Dynamics.out = {
 	travel_yaw = 0.0,
 	yaw_rate = 0.0, -- radians/s, positive when the nose is turning left
 	corner_rate = 0.0, -- short estimate for camera-car stiffness only
+	anticipation = 0.0, -- signed corner cue, positive left, already scaled by corner_strength
 	slip = 0.0,
 }
 
@@ -118,24 +136,103 @@ local function clear_out()
 	o.drift_yaw, o.smoothing = 0, 1
 	o.spin, o.travel_yaw = 0, 0
 	o.yaw_rate, o.corner_rate, o.slip = 0, 0, 0
+	o.anticipation = 0
 end
 
 function Dynamics.reset()
+	s.solved_at = nil
 	s.last_x, s.last_y = nil, nil
 	s.since_move = 0
 	s.vx, s.vy, s.speed, s.slip = 0, 0, 0, 0
 	s.hx, s.hy = 0, 1
-	s.drift_k, s.drift = 0, 0
+	s.slide, s.drift_k, s.drift = 0, 0, 0
 	s.raw_yaw, s.yaw_rate, s.travel, s.spin = nil, 0, 0, 0
 	s.yaw_span, s.corner_rate = 0, 0
-	s.nitro = false
+	s.steer, s.anticipation, s.brake_time, s.brake_k = 0, 0, 0, 0
+	Catch.reset()
+	s.nitro, s.catching, s.nos_strength = false, false, 0
+	s.return_rumble = 0
 	s.boost, s.punch_raw, s.punch, s.speed_k = 0, 0, 0, 0
 	clear_out()
 end
 
+local function corner_cue(dt, ctx, cfg, reversing, slip)
+	local m = ctx.motion
+	local strength = math.clamp(cfg.corner_strength or 0.65, 0, 1)
+	if strength == 0 or cfg.fx_strength <= 0 or not m or not m.confident or reversing or cfg.cam_framing_only
+		or math.abs(slip) >= DRIFT_MIN or (ctx.gas and ctx.brake) then
+		s.steer, s.anticipation = 0, 0
+		return 0
+	end
+
+	-- Filter the signed input before the dead zone so opposing jabs cancel.
+	-- Steering is positive right, whereas both angular rates are positive left.
+	s.steer = approach(s.steer, -(ctx.steer or 0), 8, dt)
+	local steer = math.sign(s.steer) * smoothstep((math.abs(s.steer) - 0.15) / 0.65)
+	local rider = ctx.two_wheel or Vehicles.rider_preset(ctx.camera_key or Presets.active_key())
+	local travel = m.turn_rate or 0
+	local yaw = s.yaw_rate
+	-- A nose correction with no change of path deserves little lead. On
+	-- two wheels, the path also wins over countersteering and handlebar wobble.
+	local agree = if yaw * travel > 0 then math.sign(yaw) * math.min(math.abs(yaw), math.abs(travel)) else 0
+	local rate = if rider then 0.85 * travel + 0.15 * agree else 0.45 * travel + 0.45 * agree + 0.1 * yaw
+	local bend = math.sign(rate) * smoothstep((math.abs(rate) - math.rad(5)) / math.rad(36))
+	local target = bend + (if rider then 0.025 else 0.16) * steer
+
+	-- GPS may reinforce an observed bend. It never chooses the side or
+	-- contributes anything while the driver continues straight.
+	local preview = ctx.preview
+	local turn = preview and preview.fresh and preview.confident and preview.turn
+	if turn and turn.angle * bend > 0 and steer * bend >= 0 then
+		local eta = if turn.in_progress then 0 else turn.eta
+		if eta and eta >= 0 and eta < 2 then
+			local near = smoothstep(1 - eta / 2)
+			target += 0.3 * bend * near * smoothstep(math.abs(turn.angle) / 60)
+		end
+	end
+	local moving = smoothstep((m.speed - 3) / 8)
+	target = math.clamp(target, -1, 1) * moving
+	local entering = s.anticipation * target >= 0 and math.abs(target) > math.abs(s.anticipation)
+	s.anticipation = approach(s.anticipation, target, if entering then 6 else 4, dt)
+	return strength * s.anticipation
+end
+
+local function brake_lens(dt, ctx, cfg, reversing)
+	if not cfg.brake_fov or not ctx.brake_fov_allowed or cfg.cam_framing_only
+		or cfg.fx_strength <= 0 or cfg.speed_fov <= 0 then
+		local why = if not cfg.brake_fov then "setting" elseif cfg.cam_framing_only then "framing"
+			elseif cfg.fx_strength <= 0 or cfg.speed_fov <= 0 then "no_widening" else "shot"
+		Features.set("braking", if cfg.brake_fov then "blocked" else "disabled", why, cfg.brake_fov, true)
+		s.brake_time, s.brake_k = 0, 0
+		return 1
+	end
+
+	local m = ctx.motion
+	local intent = (ctx.brake or ctx.autodrive) and not ctx.gas
+	if not m or not m.confident or not intent or reversing or m.speed < DRIFT_SPEED
+		or m.vx * ctx.fx + m.vy * ctx.fy < 0.8 * m.speed then
+		s.brake_time = 0
+	elseif m.fresh then
+		-- A single sharp loss belongs to crash detection. Neither it nor
+		-- repeated coordinates can accumulate a sustained braking interval.
+		local loss = -m.accel
+		local threshold = if s.brake_time >= BRAKE_HOLD then BRAKE_OFF else BRAKE_ON
+		if loss >= threshold and loss <= 22 and m.span <= 0.1 then
+			s.brake_time += m.span
+		else
+			s.brake_time = 0
+		end
+	end
+	local braking = s.brake_time >= BRAKE_HOLD
+	Features.set("braking", if braking then "active" else "idle", if braking then "lens" else "ready", true, true)
+	s.brake_k = approach(s.brake_k, if braking then 1 else 0, if braking then 7 else 1.4, dt)
+	return 1 - BRAKE_SHARE * s.brake_k
+end
+
 -- ctx: px, py, fx, fy, boat, nitro. drift_ok: the vehicle is a car, bike or quad.
 -- reversing: the camera has flipped to the front.
-function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boolean)
+function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boolean, forwardSpeed: number?, blockCatch: boolean?)
+	s.solved_at = ctx.clock
 	s.t += dt
 	local flen = math.sqrt(ctx.fx * ctx.fx + ctx.fy * ctx.fy)
 	local fx, fy = if flen > 1e-4 then ctx.fx / flen else 0, if flen > 1e-4 then ctx.fy / flen else 1
@@ -185,11 +282,19 @@ function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boo
 	s.speed = math.sqrt(s.vx * s.vx + s.vy * s.vy)
 
 	local o = Dynamics.out
+	local rumble = cfg.speed_rumble or (cfg.nos_enabled and cfg.nos_rumble)
 	if ctx.boat then
 		-- Boats slide and bob all the time: none of this suits them.
+		Features.set("braking", "unsupported", "boat", cfg.brake_fov, false)
+		Features.set("rumble", "unsupported", "boat", rumble, false)
+		Features.set("drift", "unsupported", "boat", cfg.drift_enabled, false)
+		Catch.reset()
+		s.catching, s.nos_strength = false, 0
+		s.return_rumble = 0
 		s.nitro, s.boost, s.punch_raw, s.punch, s.speed_k, s.drift_k = false, 0, 0, 0, 0, 0
+		s.steer, s.anticipation, s.brake_time, s.brake_k = 0, 0, 0, 0
 		s.drift = approach(s.drift, 0, DRIFT_OUT, dt)
-		s.slip = 0
+		s.slip, s.slide = 0, 0
 		s.spin = 0
 		clear_out()
 		o.drift_yaw = s.drift
@@ -208,25 +313,37 @@ function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boo
 	s.punch = approach(s.punch, s.punch_raw, PUNCH_ATTACK, dt)
 
 	local k = cfg.fx_strength
+	-- Vanilla presets use zero to keep ordinary driving neutral. Their NOS
+	-- switches still control the burst independently of cruise effects.
+	local key = ctx.camera_key
+	local nos_k = if k == 0 and Vanilla.active(key) then 1 else k
+	s.nos_strength = nos_k
 	local boost, punch, speed_k = s.boost, s.punch, s.speed_k
-	local nos_fov = cfg.nos_fov * math.min(1, k) * math.clamp(NOS_HOLD * boost + NOS_PUNCH * punch, 0, 1)
+	local nos_fov = cfg.nos_fov * math.min(1, nos_k) * math.clamp(NOS_HOLD * boost + NOS_PUNCH * punch, 0, 1)
 	o.nos_fov = nos_fov
-	o.fov = math.min(MAX_FOV_ADD, k * cfg.speed_fov * speed_k + nos_fov)
-	if cfg.nos_kick then
-		o.dist = k * (KICK_BACK * punch + HOLD_BACK * boost)
-		o.lift = -k * KICK_DOWN * punch
-	else
-		o.dist, o.lift = 0, 0
-	end
+	local speed_fov = k * cfg.speed_fov * speed_k * brake_lens(dt, ctx, cfg, reversing)
+	o.fov = math.min(MAX_FOV_ADD, speed_fov + nos_fov)
+	o.dist = Catch.update(dt, forwardSpeed or s.speed, key, nitro, blockCatch or reversing,
+		if cfg.nos_enabled and cfg.nos_kick then nos_k else 0)
+	s.catching = Catch.active()
+	o.lift = if cfg.nos_kick then -nos_k * KICK_DOWN * punch else 0
 
 	local amp = 0
 	if cfg.nos_rumble then
-		amp += boost + 0.6 * punch
+		amp += nos_k * (boost + 0.6 * punch)
 	end
 	if cfg.speed_rumble then
-		amp += SPEED_RUMBLE * speed_k
+		amp += k * SPEED_RUMBLE * speed_k
 	end
-	amp *= k
+	if s.catching and cfg.speed_rumble and cfg.nos_rumble then
+		-- Swell the existing waves as the gap closes. Squaring boost softens
+		-- short taps and fades the extra rumble well before the camera settles.
+		local target = if Catch.returning() then boost * boost else 0
+		s.return_rumble = approach(s.return_rumble, target, RETURN_RUMBLE_RATE, dt)
+		amp += nos_k * (0.75 + 0.25 * speed_k) * s.return_rumble
+	else
+		s.return_rumble = 0
+	end
 	if amp > 1e-4 then
 		local t = s.t * 2 * math.pi
 		local function wave(a: number, b: number, c: number, pa: number, pb: number, pc: number): number
@@ -240,6 +357,15 @@ function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boo
 	else
 		o.pitch, o.yaw, o.roll, o.side = 0, 0, 0, 0
 	end
+	if not rumble then
+		Features.set("rumble", "disabled", "setting", false, true)
+	elseif ctx.rear_button and not ctx.menu then
+		Features.set("rumble", "blocked", "look_behind", true, true)
+	elseif amp > 1e-4 then
+		Features.set("rumble", "active", if cfg.nos_rumble and boost > .01 then "nitro" else "motion", true, true)
+	else
+		Features.set("rumble", "idle", "ready", true, true)
+	end
 
 	-- Drift: the angle between where the car points and where it travels. Both are smoothed the
 	-- same way, so a car that simply turns (its velocity lagging its nose by the same amount)
@@ -252,10 +378,22 @@ function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boo
 	end
 	s.slip = slip
 	local raw_k = 0
-	if cfg.drift_enabled and drift_ok and not reversing and math.abs(slip) < DRIFT_SPIN then
+	if drift_ok and not reversing and math.abs(slip) < DRIFT_SPIN then
 		raw_k = smoothstep((math.abs(slip) - DRIFT_MIN) / (DRIFT_FULL - DRIFT_MIN)) * smoothstep((s.speed - DRIFT_SPEED) / 4)
 	end
-	s.drift_k = approach(s.drift_k, raw_k, DRIFT_K_RATE, dt)
+	s.slide = raw_k
+	s.drift_k = approach(s.drift_k, if cfg.drift_enabled then raw_k else 0, DRIFT_K_RATE, dt)
+	if not drift_ok then
+		Features.set("drift", "unsupported", "vehicle", cfg.drift_enabled, false)
+	elseif not cfg.drift_enabled then
+		Features.set("drift", "disabled", "setting", false, true)
+	elseif cfg.drift_freedom <= 0 or reversing or ctx.two_wheel then
+		Features.set("drift", "blocked", if reversing then "reverse" elseif ctx.two_wheel then "two_wheel" else "freedom", true, true)
+	elseif raw_k > 0 then
+		Features.set("drift", "active", "slide", true, true)
+	else
+		Features.set("drift", "idle", "no_slide", true, true)
+	end
 	local drift_k = s.drift_k
 	local target = math.clamp(slip * cfg.drift_freedom * drift_k, -DRIFT_MAX, DRIFT_MAX)
 	local prev_drift = s.drift
@@ -285,6 +423,7 @@ function Dynamics.update(dt: number, ctx, cfg, drift_ok: boolean, reversing: boo
 	o.yaw_rate = s.yaw_rate
 	o.corner_rate = s.corner_rate
 	o.slip = s.slip
+	o.anticipation = corner_cue(dt, ctx, cfg, reversing, slip)
 	if s.spin > 0.001 then
 		o.smoothing *= 1 - 0.35 * s.spin
 	end
@@ -297,12 +436,9 @@ function Dynamics.state()
 end
 
 function Dynamics.status(): string
-	local speed = if Config.values.units == "metric"
-		then string.format("%.0f km/h", s.speed * 3.6)
-		else string.format("%.0f mph", s.speed * 2.23694)
 	return string.format(
 		"%s, slip %.0f deg, drift %.0f%%, nitro %s, boost %.0f%%",
-		speed,
+		Config.format_speed(s.speed),
 		math.deg(s.slip),
 		s.drift_k * 100,
 		if s.nitro then "on" else "off",

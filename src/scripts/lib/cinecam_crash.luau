@@ -1,17 +1,18 @@
 --!nonstrict
--- Shared crash timing. Chopper tilts its lens, Cinematic uses one compression.
+-- Slow motion is global. Chopper and Cinematic also use the impact for their own lens moves.
 --
 -- The game clock is the one thing CineCam changes outside its own camera, so it is held tightly:
 --   * it only starts from normal speed, so a mission's or another mod's slow motion is left alone
---   * it ends after SLOW_MAX real seconds, whatever the car is doing
+--   * the player's real-time limit includes the return to normal speed
 --   * if someone else changes the clock meanwhile, CineCam lets go without writing over it
 --   * Crash.guard gives normal speed back on the first tick the active shot did not ask for it
 
+local Config = require("cinecam_config")
+local Features = require("cinecam_features")
 local Crash = {}
 
-local SLOW = 0.35 -- game speed at the bottom of the slow motion
 local SLOW_IN, SLOW_OUT = 14.0, 3.5
-local SLOW_MAX = 4.0 -- real seconds
+local RETURN_SECONDS = 0.25
 local COOLDOWN = 2.5 -- real seconds between two slow motions
 local SCALE_EPS = 0.001
 
@@ -27,7 +28,7 @@ local TILT = 5.0 -- degrees
 
 local s = {
 	vehicle = nil,
-	grounded = false,
+	preset = nil,
 	impact_at = -math.huge,
 	clock = 0.0,
 	real = nil :: number?,
@@ -59,19 +60,19 @@ end
 
 -- Real seconds since the last call. The tick's own dt may slow down with the game.
 local function real_step(dt: number): number
-	local api = vise.time
-	if api == nil or api.clock == nil then
+	local clock = vise.time and vise.time.clock
+	local timer = clock or (vise.perf and vise.perf.now_ms)
+	if not timer then return dt end
+	local ok, now = pcall(timer)
+	if not ok or type(now) ~= "number" or now - now ~= 0 then
+		s.real = nil
 		return dt
 	end
-	local ok, now = pcall(api.clock)
-	if not ok or type(now) ~= "number" then
-		return dt
-	end
+	if not clock then now /= 1000 end
 	local was = s.real
 	s.real = now
-	if was == nil or now < was or now - was > 0.25 then
-		return dt
-	end
+	-- Count a stalled frame against the deadline, even if the solver clamped dt.
+	if was == nil or now < was then return dt end
 	return now - was
 end
 
@@ -104,6 +105,7 @@ end
 function Crash.reset()
 	Crash.release()
 	s.vehicle = nil
+	s.cause, s.refusal = nil, nil
 	s.impact_at = -math.huge
 	s.speed, s.health, s.real = nil, nil, nil
 	s.hot_until = -math.huge
@@ -149,7 +151,7 @@ local function sign_of_crash(ctx, dt: number): (string?, number)
 	return why, hold
 end
 
-local function slow_motion(dt: number, crashing: boolean, allowed: boolean, start: boolean)
+local function slow_motion(dt: number, crashing: boolean, allowed: boolean, start: boolean, cfg)
 	if not allowed or (s.wrote ~= nil and s.slow == 0) then
 		Crash.release()
 		return
@@ -157,9 +159,11 @@ local function slow_motion(dt: number, crashing: boolean, allowed: boolean, star
 	if s.wrote ~= nil then
 		local now = game_speed()
 		if now == nil then
+			s.refusal = "clock_read"
 			Crash.release()
 			return
 		elseif math.abs(now - s.wrote) >= SCALE_EPS then
+			s.refusal = "clock_taken"
 			s.wrote = nil
 			s.slow_ready = s.clock + COOLDOWN
 			Crash.release()
@@ -171,12 +175,17 @@ local function slow_motion(dt: number, crashing: boolean, allowed: boolean, star
 		if now ~= nil and math.abs(now - 1) < SCALE_EPS then
 			s.slow_on = true
 			s.slow_at = s.clock
+		else
+			s.refusal = if now == nil then "clock_read" else "clock_busy"
 		end
 	end
-	if s.slow_on and (not crashing or s.clock - s.slow_at >= SLOW_MAX) then
-		s.slow_on = false
-	end
+	if not crashing then s.slow_on = false end
 	if not s.slow_on and s.wrote == nil then
+		return
+	end
+	local remaining = cfg.crash_seconds - (s.clock - s.slow_at)
+	if remaining <= 1e-6 then
+		Crash.release()
 		return
 	end
 	s.slow = approach(s.slow, if s.slow_on then 1 else 0, if s.slow_on then SLOW_IN else SLOW_OUT, dt)
@@ -184,56 +193,92 @@ local function slow_motion(dt: number, crashing: boolean, allowed: boolean, star
 		Crash.release()
 		return
 	end
-	local want = 1 - (1 - SLOW) * smoothstep(s.slow)
+	local want = 1 - cfg.crash_strength * smoothstep(s.slow) * smoothstep(remaining / RETURN_SECONDS)
 	if s.wrote == nil or math.abs(want - s.wrote) > 0.004 then
 		if set_speed(want) then
 			s.wrote = want
 		else
+			s.refusal = "clock_write"
 			Crash.release()
 		end
 	end
 end
 
--- Only the ground shot supplies a camera handle. Verify rendering when
--- there's an actual incident, not on every ordinary driving tick.
-function Crash.tick(dt: number, ctx, live: boolean, strength: number, chase_cam: number?): (number, number, number)
-	local grounded = chase_cam ~= nil
-	if ctx.veh ~= s.vehicle or grounded ~= s.grounded then
+-- Keep the reason for a rejected start until that impact ends. The clock
+-- guard deliberately does not retry a start during the same impact.
+local function reading(enabled, blocked, crashing)
+	if s.wrote ~= nil and s.slow == 0 then
+		Features.set("crash", "failed", "restore_pending", enabled, true)
+	elseif not enabled then
+		Features.set("crash", "disabled", "setting", false, true)
+	elseif blocked then
+		Features.set("crash", "blocked", blocked, true, true)
+	elseif s.wrote ~= nil then
+		Features.set("crash", "active", s.cause or "slow_motion", true, true)
+	elseif s.refusal and crashing then
+		local failed = s.refusal == "clock_read" or s.refusal == "clock_write"
+		Features.set("crash", if failed then "failed" else "blocked", s.refusal, true, true)
+	elseif s.speed == nil then
+		Features.set("crash", "failed", "speed_read", true, true)
+	elseif s.clock < s.slow_ready or crashing then
+		Features.set("crash", "blocked", if s.clock < s.slow_ready then "cooldown" else "same_impact", true, true)
+	else
+		Features.set("crash", "idle", "ready", true, true)
+	end
+end
+
+-- A measured Vanilla preset can use the gameplay camera instead of a script handle.
+function Crash.tick(dt: number, ctx, cfg, preset, cam: number?): (number, number, number)
+	if ctx.veh ~= s.vehicle or preset ~= s.preset then
 		Crash.reset()
-		s.vehicle, s.grounded = ctx.veh, grounded
+		s.vehicle, s.preset = ctx.veh, preset
 	end
 	s.seen = true
 	local step = real_step(dt)
 	s.clock += step
 	local why, hold = sign_of_crash(ctx, step)
-	if grounded and (why ~= nil or s.clock < s.hot_until or s.wrote ~= nil) then
-		local ok, showing = call("CAMERA::IS_CAM_RENDERING", "i32->b", chase_cam)
+	if why ~= nil or s.clock < s.hot_until or s.wrote ~= nil then
+		local ok, showing
+		if cam ~= nil then
+			ok, showing = call("CAMERA::IS_CAM_RENDERING", "i32->b", cam)
+		else
+			ok, showing = call("CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b")
+		end
 		if not ok or showing ~= true then
 			Crash.reset()
+			reading(cfg.crash_slowmo, "no_view", false)
 			return 0, 0, 0
 		end
 	end
-	local start = why ~= nil and live and s.clock >= s.hot_until
-	if why ~= nil and live then
+	local start = why ~= nil and s.clock >= s.hot_until
+	if why ~= nil then
 		if start then
+			s.cause, s.refusal = why, nil
 			s.impact_at = s.clock
 			s.side = -s.side
-			vise.log("cinecam: " .. (if grounded then "cinematic" else "chopper") .. " crash shot (" .. why .. ")")
+			vise.log("cinecam: " .. tostring(preset) .. " crash (" .. why .. ")")
 		end
 		s.hot_until = math.max(s.hot_until, s.clock + hold)
 	end
-	local crashing = live and s.clock < s.hot_until
-	slow_motion(step, crashing, live and strength > 0.001 and ctx.focus ~= true and ctx.phone_first ~= true, start)
+	local crashing = s.clock < s.hot_until
+	slow_motion(step, crashing, cfg.crash_slowmo and ctx.crash_safe and not ctx.focus and not ctx.phone_first, start, cfg)
+	reading(cfg.crash_slowmo, if ctx.focus then "focus" elseif ctx.phone_first then "phone"
+		elseif not ctx.crash_safe then "not_free_roam" else nil, crashing)
 	s.zoom = approach(s.zoom, if crashing then 1 else 0, if crashing then ZOOM_IN else ZOOM_OUT, step)
 	if s.zoom < 0.002 then
 		s.zoom = 0.0
 	end
 	local k = smoothstep(s.zoom)
-	if grounded then
-		local phase = math.min(1, (s.clock - s.impact_at) / 0.36)
-		return k, 0, 16 * phase^2 * (1 - phase)^2
+	local phase = math.min(1, (s.clock - s.impact_at) / 0.36)
+	return k, if cfg.fx_strength > 0.001 then k * TILT * s.side else 0.0, 16 * phase^2 * (1 - phase)^2
+end
+
+-- The camera may skip Crash.tick for the entire trip. Leave any pending
+-- release to the guard, which knows whether the clock was restored.
+function Crash.observe(ctx, cfg)
+	if not s.seen and s.vehicle == nil and s.wrote == nil then
+		reading(cfg.crash_slowmo, if ctx.crash_safe then "no_shot" else "not_free_roam", false)
 	end
-	return k, if strength > 0.001 then k * TILT * s.side else 0.0, 0
 end
 
 -- Runs every tick in its own callback, so an error or an early return in the main tick can never
@@ -242,6 +287,7 @@ function Crash.guard()
 	if not s.seen and (s.vehicle ~= nil or s.wrote ~= nil) then
 		-- Also discard the old speed and lens envelope across a handoff.
 		Crash.reset()
+		reading(Config.values.crash_slowmo, "guard", false)
 	end
 	s.seen = false
 end

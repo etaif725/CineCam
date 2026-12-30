@@ -1,5 +1,5 @@
 --!nonstrict
--- CineCam driving camera (Cinematic chase look by default): a scripted camera that floats behind and above the
+-- CineCam driving camera (Vanilla close look by default): a scripted camera that floats behind and above the
 -- vehicle like a drone and follows a smoothed heading. Backing up keeps that preset shot.
 --
 -- Rendering is owned here. Callers say whether the player wants the view (`desired`) and
@@ -7,14 +7,18 @@
 -- screen and glides to CineCam. Handing the screen back uses the same glide toward the
 -- game camera, so a drive-by leaves as smoothly as it returns. The game handles the Focus entry blend.
 
+local Config = require("cinecam_config")
 local Dynamics = require("cinecam_dynamics")
 local Collision = require("cinecam_collision")
 local Scenarios = require("cinecam_scenarios")
 local Vehicles = require("cinecam_vehicles")
 local Presets = require("cinecam_presets")
+local Vanilla = require("cinecam_vanilla")
 local Flight = require("cinecam_flight")
 local Cinema = require("cinecam_cinema")
+local Director = require("cinecam_director")
 local Crash = require("cinecam_crash")
+local Catch = require("cinecam_catch")
 
 local Camera = {}
 
@@ -101,6 +105,12 @@ local BURNOUT_IN = 2.0
 local BURNOUT_OUT = 2.2
 local SPIN_CAM_IN = 1.25 -- the 360 flank shot eases in slower than the burnout drop
 local SPIN_CAM_OUT = 1.6
+-- Optional roof 360. The camera holds a world station above the car's side and looks down
+-- at the roof. The car may move inside ROOF_RADIUS of the spot where the shot began.
+local ROOF_IN = 1.35
+local ROOF_OUT = 1.7
+local ROOF_BACK = 0.35
+local ROOF_FOV = 58.0
 local BURNOUT_SPEED = 8.0 -- m/s: a burnout is a standing or crawling spin, not a highway stop
 -- Three burnout zooms. Close is the original tire shot for cars and motorcycles. Mid pulls
 -- back for SUVs, vans and pickups. Far is for trucks, buses and other big bodies.
@@ -199,6 +209,8 @@ local s = {
 	gp_world = nil :: number?, -- gameplay yaw in radians, used for free-look shots
 	look_hold_release = false, -- ignore a still-reversed gameplay camera after look-behind
 	echo_live = false, -- gameplay getters currently match the script camera
+	framing = false,
+	framing_adjusted = false,
 	framing_echo_time = 0,
 	framing_why = "", -- why Framing only yielded to the game
 	home_yaw = 0.0, -- radians the hidden camera has travelled back toward the car
@@ -225,8 +237,18 @@ local s = {
 	burnout = 0.0, -- 0..1 how far the burnout shot has blended in
 	burn_spin = 0.0, -- 0..1 blend from the tire shot into the held-stick 360
 	burn_sign = 1.0, -- +1 camera on the right of the car, -1 on the left
+	burn_ang = 0.8, -- radians from straight behind, positive on the car's right
 	spin_k = 0.0, -- 0..1 blend into the 360 shot, eased like the burnout
 	spin_sign = 1.0, -- +1 camera on the car's right (a right drift), -1 on the left
+	roof_k = 0.0, -- 0..1 blend into the optional roof 360
+	roof_hold = false, -- the roof station is still allowed to stay
+	roof_lost = false, -- the car left the radius, so this spin stays on the chase
+	roof_ax = 0.0, -- car position when the roof shot locked
+	roof_ay = 0.0,
+	roof_sx = 0.0, -- held camera station
+	roof_sy = 0.0,
+	roof_sz = 0.0,
+	roof_radius = 4.5,
 	gp_prev = nil :: number?, -- hidden gameplay camera yaw last tick
 	gp_prev_pitch = nil :: number?, -- hidden gameplay camera pitch last tick
 	car_prev = nil :: number?,
@@ -258,8 +280,10 @@ local s = {
 	family = "close", -- close, mid or far: which burnout zoom this vehicle uses
 	zoom_now = "close", -- the zoom actually in use, after the family choice
 	category = "vehicle.sedan", -- body label for this vehicle
+	measured_category = nil :: string?, -- physical vehicle before camera overrides
 	body = "sedan", -- catalog / native / class body
 	model = nil :: any, -- GET_ENTITY_MODEL
+	coil = false, -- actual vehicle, independent of the camera preset
 	display = nil :: number?, -- GET_DISPLAY_NAME_FROM_VEHICLE_MODEL hash
 	drunk_ok = false, -- the current vehicle is a car, motorbike, quad or bicycle
 	drunk = 0.0, -- 0..1 how much of the drunk sway is applied (fades in and out)
@@ -283,6 +307,7 @@ local s = {
 	pitch_now = -6.0,
 	fov_now = 50.0,
 	frame_key = nil :: string?, -- preset key, or "unsaved", that owns the framing seed
+	movie = false,
 	frame_distance = nil :: number?, -- saved pose used to frame pitch and pull-back
 	frame_height = nil :: number?,
 	reversing = false,
@@ -326,6 +351,7 @@ local s = {
 	blend_t = 0.0,
 	blend_dur = 0.0,
 	blend_out = false, -- true while gliding from CineCam to the game camera
+	preset_glide = false,
 	blend_arc = nil :: number?,
 	blend_turn = nil :: number?,
 	from_lx = 0.0,
@@ -378,6 +404,19 @@ local function cam_exists(): boolean
 	return ok and exists == true
 end
 
+-- True only when CineCam's own camera is still alive and on screen. A destroyed
+-- handle, or a camera the game has already replaced, is not ours to switch.
+local function own_cam_rendering(): boolean
+	if not cam_exists() then
+		return false
+	end
+	local ok, on = call("CAMERA::IS_CAM_RENDERING", "i32->b", s.cam)
+	if ok and type(on) == "boolean" then
+		return on
+	end
+	return s.rendering
+end
+
 local clock = 0.0
 
 local function input_mode(cfg): string
@@ -402,12 +441,16 @@ end
 
 local function render(on: boolean, ease_ms: number)
 	local ms = math.max(0, math.floor(ease_ms + 0.5))
-	if s.cam ~= nil then
-		-- The minimap turns with this camera while it renders, not with the hidden gameplay
-		-- camera ("i32,b->", verified at 0x03CD64F0).
-		call("CAMERA::SET_CAM_CONTROLS_MINI_MAP_HEADING", "i32,b->", s.cam, on)
+	-- SET_CAM on a destroyed handle can fault the game. Skip the switch too
+	-- if our camera is already gone; the flag is cleared below either way.
+	if cam_exists() then
+		if not s.framing then
+			-- The minimap turns with this camera while it renders, not with the hidden gameplay
+			-- camera ("i32,b->", verified at 0x03CD64F0).
+			call("CAMERA::SET_CAM_CONTROLS_MINI_MAP_HEADING", "i32,b->", s.cam, on)
+		end
+		call("CAMERA::RENDER_SCRIPT_CAMS", "b,b,i32,b,b,i32->", on, ms > 0, ms, true, false, 0)
 	end
-	call("CAMERA::RENDER_SCRIPT_CAMS", "b,b,i32,b,b,i32->", on, ms > 0, ms, true, false, 0)
 	s.rendering = on
 	s.settled_at = clock + ms / 1000 + 0.1
 end
@@ -440,12 +483,23 @@ local function hold_detail(_veh, _on: boolean, _ctx, _no_stream: boolean?)
 end
 
 local function destroy_now()
-	hand_stream_back()
 	if s.cam ~= nil then
 		if s.rendering then
-			render(false, 0)
+			-- Only touch the global render switch if our camera is still
+			-- positively on screen. The exit shot, a shop, or a cutscene
+			-- may already own it, and RENDER_SCRIPT_CAMS false would cut
+			-- that camera off too.
+			if own_cam_rendering() then
+				render(false, 0)
+			end
+			s.rendering = false
 		end
 		if cam_exists() then
+			-- A shop can already own the screen. Release our minimap binding
+			-- without switching off the game's entire script camera stack.
+			if not s.framing then
+				call("CAMERA::SET_CAM_CONTROLS_MINI_MAP_HEADING", "i32,b->", s.cam, false)
+			end
 			call("CAMERA::DETACH_CAM", "i32->", s.cam)
 			call("CAMERA::SET_CAM_ACTIVE", "i32,b->", s.cam, false)
 			call("CAMERA::DESTROY_CAM", "i32,b->", s.cam, false)
@@ -464,13 +518,17 @@ end
 -- Keep the vehicle sample paired with the last lens write, including glides.
 -- This is live state only. Never restore a vehicle handle across reloads.
 local written = {}
+local framing_sample = {}
 
-local function reset_motion()
-	table.clear(written)
+local function reset_motion(keep_write: boolean?)
+	if not keep_write then table.clear(written) end
+	s.preset_glide = false
+	table.clear(framing_sample)
 	s.yaw = nil
 	s.gp_world = nil
 	s.rel_yaw, s.rel_pitch = nil, nil
 	s.echo_at, s.echo_live = -math.huge, false
+	s.framing_adjusted = false
 	s.z = nil
 	s.flip = 0.0
 	s.behind = false
@@ -497,8 +555,15 @@ local function reset_motion()
 	s.burnout = 0.0
 	s.burn_spin = 0.0
 	s.burn_sign = 1.0
+	s.burn_ang = 0.8
 	s.spin_k = 0.0
 	s.spin_sign = 1.0
+	s.roof_k = 0.0
+	s.roof_hold = false
+	s.roof_lost = false
+	s.roof_ax, s.roof_ay = 0.0, 0.0
+	s.roof_sx, s.roof_sy, s.roof_sz = 0.0, 0.0, 0.0
+	s.roof_radius = 4.5
 	s.gp_prev = nil
 	s.gp_prev_pitch = nil
 	s.gp_pitch0 = nil
@@ -535,6 +600,8 @@ local function reset_motion()
 	s.frame_height = nil
 	Dynamics.reset()
 	Cinema.reset()
+	Director.reset()
+	s.movie = false
 end
 
 local function gameplay_angles(): (number?, number?)
@@ -685,7 +752,7 @@ local function relative_look(car_yaw: number, prev_yaw: number?, prev_pitch: num
 	if s.behind or s.rear_hold then
 		s.gp_world = nil
 		s.look = wrap_pi(s.look + dyaw)
-	elseif dyaw ~= 0 and Flight.active(Presets.active_key()) then
+	elseif dyaw ~= 0 and Flight.active(s.render_key) then
 		s.gp_world = nil
 		s.look = wrap_pi(s.look + dyaw)
 	elseif dyaw ~= 0 then
@@ -730,7 +797,7 @@ end
 local ECHO_HOME_SPEED = 3.0 -- m/s
 
 local function boat_rider_view(): boolean
-	return s.rider_boat and Vehicles.rider_preset(Presets.active_key())
+	return s.rider_boat and Vehicles.rider_preset(s.render_key)
 end
 
 -- Gameplay supplies a world heading during a horizontal look. Elevation
@@ -791,7 +858,7 @@ local function update_look(dt: number, cfg, car_yaw: number, ctx_menu: boolean)
 	end
 	-- The first independent world sample after an echo is a new baseline.
 	if echo or gp_yaw == nil or prev_yaw == nil then
-		local stick = Presets.active_key() == Cinema.KEY and not mouse
+		local stick = Cinema.active(s.render_key) and not mouse
 		relative_look(car_yaw, prev_rel_yaw, prev_rel_pitch, if stick then dt else nil)
 		-- Echoed cameras cannot report their own return to center. Release
 		-- the world heading in the delayed boom's frame, without a cut.
@@ -846,7 +913,7 @@ local function update_look(dt: number, cfg, car_yaw: number, ctx_menu: boolean)
 			local dyaw = wrap_pi(gp_yaw - prev_yaw)
 			local reset = recent and (math.abs(dyaw) > LOOK_CUT or
 				(math.abs(dyaw) > math.rad(math.max(5, 300 * dt)) and math.abs(wrap_pi(gp_yaw - car_yaw)) < HOME_NEAR))
-			if not reset and dyaw ~= 0 and Flight.active(Presets.active_key()) then
+			if not reset and dyaw ~= 0 and Flight.active(s.render_key) then
 				-- A flight shot trails the car on its own heading. The look turns from there.
 				s.gp_world = nil
 				s.look = wrap_pi(s.look + dyaw)
@@ -975,14 +1042,10 @@ local function size_body(): string
 	return "sedan"
 end
 
--- Body order: pin, boat, aircraft, quad, catalog scooter, bicycle, bike, catalog, class, then size.
+-- Body order: boat, aircraft, quad, catalog scooter, bicycle, bike, catalog, class, then size.
 -- The FAN-E and Boomazoom stay Electric scooter even when the game lists them as bikes.
 -- The body never writes the chosen preset or its camera values.
 local function classify_body(): string
-	local pinned = Vehicles.body_from_category(Scenarios.pinned())
-	if pinned ~= nil then
-		return pinned
-	end
 	if s.boat then
 		return "boat"
 	end
@@ -1031,7 +1094,7 @@ local function measure_vehicle(veh: string?, boat: boolean?)
 	s.pin_seen = pinned
 	s.extra_back, s.extra_up, s.back, s.top, s.bottom, s.sized = 0, 0, CAR_BACK, CAR_TOP, -0.5, false
 	s.length, s.width, s.vclass, s.big, s.bike, s.family = 0, 0, nil, false, false, "close"
-	s.car, s.quad = false, false
+	s.car, s.quad, s.coil = false, false, false
 	s.bicycle = false
 	s.drunk_ok = false
 	s.boat, s.heli, s.plane = boat == true, false, false
@@ -1039,6 +1102,7 @@ local function measure_vehicle(veh: string?, boat: boolean?)
 	s.rider_bike = false
 	s.rider_scooter = false
 	s.category, s.body, s.model, s.display = "vehicle.sedan", "sedan", nil, nil
+	s.measured_category = nil
 	s.vanilla_only = false
 	if veh == nil then
 		return
@@ -1047,6 +1111,7 @@ local function measure_vehicle(veh: string?, boat: boolean?)
 	local ok_m, model = call("ENTITY::GET_ENTITY_MODEL", "h->u64", veh)
 	if ok_m and model ~= nil then
 		s.model = model
+		s.coil = Vehicles.name_for_model(model) == "raiden"
 		local ok_car, is_car = call("VEHICLE::IS_THIS_MODEL_A_CAR", "u64->b", model)
 		local ok_bike, is_bike = call("VEHICLE::IS_THIS_MODEL_A_BIKE", "u64->b", model)
 		local ok_quad, is_quad = call("VEHICLE::IS_THIS_MODEL_A_QUADBIKE", "u64->b", model)
@@ -1108,7 +1173,9 @@ local function measure_vehicle(veh: string?, boat: boolean?)
 	end
 	-- Check the real vehicle before scenario pins or the shared aircraft body.
 	s.vanilla_only = Vehicles.vanilla_only(s.model, s.vclass, s.plane, s.heli, s.big)
-	s.body = classify_body()
+	local measured = classify_body()
+	s.measured_category = Vehicles.category_id(measured)
+	s.body = Vehicles.body_from_category(pinned) or measured
 	s.rider_boat = Vehicles.rider_boat(s.model, s.body, if s.sized then s.length else nil, if s.sized then s.top else nil)
 	s.rider_bike = Vehicles.rider_bike(s.body)
 	s.rider_scooter = Vehicles.rider_scooter(s.body)
@@ -1148,14 +1215,43 @@ local function burn_family(cfg): string
 	return family
 end
 
+local function vehicle_fit(seed_distance, seed_height)
+	return {
+		measured = s.sized,
+		back = s.back, top = s.top, bottom = s.bottom,
+		length = s.length, width = s.width,
+		gap = Collision.gap(),
+		extra_back = s.extra_back, extra_up = s.extra_up,
+		rider = s.bike or s.quad or s.bicycle or s.boat,
+		rider_boat = s.rider_boat == true,
+		seed_distance = seed_distance, seed_height = seed_height,
+	}
+end
+
+-- F2 can browse a different class. Never borrow the current model's box for it.
+function Camera.diagram_fit(veh, category)
+	if veh and veh == s.veh and category == s.category and s.sized and s.length > 0.4 then
+		return vehicle_fit(nil, nil)
+	end
+	return nil
+end
+
 -- Adapted chase targets for the current body. The live preset values stay on Config.
 -- Framing uses the saved pose. An unsaved look freezes that pose once, so the Height
 -- slider still moves the camera up without rewriting pitch.
 local function adapted_look(cfg): (number, number, number, number)
-	local seed = Presets.current()
+	-- The sample already includes this exact vehicle's dimensions.
+	local measured = if s.previewing then Vanilla.pose(s.render_key) and not Presets.builtin_overrides()[s.render_key]
+		else Presets.measured_stock()
+	if measured then
+		return math.max(cfg.cam_distance, s.back + Collision.gap()), cfg.cam_height, cfg.cam_pitch, cfg.cam_fov
+	end
+	local seed = if s.previewing then nil else Presets.current()
 	local seed_distance = cfg.cam_distance
 	local seed_height = cfg.cam_height
-	if seed ~= nil and type(seed.values) == "table" then
+	if s.previewing then
+		-- Frame the copied draft itself. Leave any unsaved live seed alone.
+	elseif seed ~= nil and type(seed.values) == "table" then
 		if type(seed.values.cam_distance) == "number" then
 			seed_distance = seed.values.cam_distance
 		end
@@ -1177,26 +1273,12 @@ local function adapted_look(cfg): (number, number, number, number)
 	end
 	return Vehicles.adapt_look(
 		s.body,
-		Presets.active_key(),
+		s.render_key,
 		cfg.cam_distance,
 		cfg.cam_height,
 		cfg.cam_pitch,
 		cfg.cam_fov,
-		{
-			measured = s.sized,
-			back = s.back,
-			top = s.top,
-			bottom = s.bottom,
-			length = s.length,
-			width = s.width,
-			gap = Collision.gap(),
-			extra_back = s.extra_back,
-			extra_up = s.extra_up,
-			rider = s.bike or s.quad or s.bicycle or s.boat,
-			rider_boat = s.rider_boat == true,
-			seed_distance = seed_distance,
-			seed_height = seed_height,
-		}
+		vehicle_fit(seed_distance, seed_height)
 	)
 end
 
@@ -1289,6 +1371,32 @@ local function blend_rig(k: number, fx: number, fy: number, rx: number, ry: numb
 	return want_x, want_y, want_z
 end
 
+-- Side, radius and lift for the roof 360. Bigger bodies stand the camera farther out.
+local function roof_rig(cfg): (number, number, number)
+	local name = burn_family(cfg)
+	local side = if name == "far" then 12.4 elseif name == "mid" then 10.6 else 9.0
+	local radius = if name == "far" then 6.4 elseif name == "mid" then 5.4 else 4.5
+	local lift = if name == "far" then 2.15 elseif name == "mid" then 1.90 else 1.70
+	local extra = math.clamp(s.extra_back, 0, 8)
+	return side + extra, radius + extra * 0.35, lift + math.clamp(s.extra_up, 0, 4) * 0.25
+end
+
+-- Blend the chase pose onto a held world station, looking at the roof.
+local function blend_hold(k: number, sx: number, sy: number, sz: number, tx: number, ty: number, tz: number, fov: number, want_x: number, want_y: number, want_z: number): (number, number, number)
+	local dx, dy, dz = tx - sx, ty - sy, tz - sz
+	local horiz = math.sqrt(dx * dx + dy * dy)
+	local rig_yaw = math.deg(math.atan2(-dx, dy))
+	local rig_pitch = math.deg(math.atan2(dz, math.max(horiz, 1e-3)))
+	want_x += (sx - want_x) * k
+	want_y += (sy - want_y) * k
+	want_z += (sz - want_z) * k
+	s.pitch += (rig_pitch - s.pitch) * k
+	s.view_yaw += wrap_pi(math.rad(rig_yaw - s.view_yaw)) * k * (180 / math.pi)
+	s.fov += (fov - s.fov) * k
+	s.roll *= 1 - k
+	return want_x, want_y, want_z
+end
+
 -- Keep collision adjustments out of the player's orbit. Reapplying the corrected
 -- lens angle as input would move the camera again every time it touched a wall.
 -- Road pitch along the boom. Behind the car the lens sees the car's own slope. The reverse
@@ -1374,7 +1482,7 @@ end
 local CHOPPER_TILT = 12.0 -- degrees
 local function flight_orbit(x: number, y: number, z: number): (number, number, number)
 	local dx, dy = x - s.ax, y - s.ay
-	if Presets.active_key() == Flight.CHOPPER_KEY then
+	if s.render_key == Flight.CHOPPER_KEY then
 		s.look_pitch = math.clamp(s.look_pitch, -CHOPPER_TILT, CHOPPER_TILT)
 	else
 		local pivot = s.az + Collision.focus_height(s.top)
@@ -1399,7 +1507,7 @@ local function flight_rest(x: number, y: number, z: number): (number, number, nu
 	local c, sn = math.cos(-s.look), math.sin(-s.look)
 	local dx, dy = x - s.ax, y - s.ay
 	dx, dy = dx * c - dy * sn, dx * sn + dy * c
-	if Presets.active_key() ~= Flight.CHOPPER_KEY then
+	if s.render_key ~= Flight.CHOPPER_KEY then
 		local pivot = s.az + Collision.focus_height(s.top)
 		local dz, flat = z - pivot, math.sqrt(dx * dx + dy * dy)
 		local radius = math.sqrt(flat * flat + dz * dz)
@@ -1415,7 +1523,19 @@ local CRASH_FRAME, CRASH_FRAME_MIN = 3.6, 11.0
 local CRASH_FOV_MIN = 15.0
 local CRASH_AIM_UP = 0.5
 
-local function solve_pose(dt: number, ctx, cfg)
+-- Sample impacts once per settled shot. Only the lens response depends on the preset.
+local function crash_effects(dt, ctx, cfg, snapped, grounded)
+	if snapped or not s.rendering or not s.cam or s.blend_out or s.blend_dur > 0 or clock < s.settled_at then
+		return 0, 0, 0
+	end
+	local chopper = s.render_key == Flight.CHOPPER_KEY
+	if not chopper and (not ctx.crash_safe or not (cfg.crash_slowmo or (grounded and cfg.fx_strength > 0.001))) then
+		return 0, 0, 0
+	end
+	return Crash.tick(dt, ctx, cfg, s.render_key, s.cam)
+end
+
+local function solve_pose(dt: number, ctx, cfg, switching: boolean)
 	measure_vehicle(ctx.veh, ctx.boat == true)
 	Scenarios.sync(if Scenarios.pinned() ~= nil then Scenarios.pinned() :: string else s.category)
 	local fx, fy, fz = ctx.fx, ctx.fy, ctx.fz or 0
@@ -1482,10 +1602,12 @@ local function solve_pose(dt: number, ctx, cfg)
 			s.vel_x, s.vel_y, s.vel_z = dx / span, dy / span, dz / span
 			s.speed = approach(s.speed, (dx * fx + dy * fy) / span, 8.0, span)
 			s.ax, s.ay = ctx.px, ctx.py
-			-- Carry a plausible road descent through both filters. An abrupt
-			-- vertical step off a bridge still needs suspension damping.
-			if dz < 0 and -dz <= math.sqrt(dx * dx + dy * dy) * math.tan(SLOPE_MAX)
-				and not s.boat and not Flight.active(Presets.active_key()) then
+			-- Carry a plausible road climb or descent through both filters. An
+			-- abrupt vertical step off a bridge still needs suspension damping.
+			-- Filtering a high-speed climb lets the follow lag, then the climb
+			-- lead slams on and the car jumps in the shot.
+			if math.abs(dz) <= math.sqrt(dx * dx + dy * dy) * math.tan(SLOPE_MAX)
+				and not s.boat and not Flight.active(s.render_key) then
 				road_delta = dz
 			end
 			local anchor = s.az + road_delta
@@ -1576,11 +1698,11 @@ local function solve_pose(dt: number, ctx, cfg)
 	s.rear_hold = (ctx.rear_hold == true or s.behind) and ctx.menu ~= true
 	-- An idle controller can still return tiny look values. Don't adopt the
 	-- hidden gameplay camera's steering corrections as a manual orbit.
-	local key = Presets.active_key()
+	local key = s.render_key
 	local threshold = if key == Flight.DRONE_KEY and not mouse_player(cfg) then 0.025 else 0
 	local lr, ud = look_action(INPUT_LOOK_LR), look_action(INPUT_LOOK_UD)
 	s.looking_lr, s.looking_ud = math.abs(lr) > threshold, math.abs(ud) > threshold
-	local chase_pad = key == Cinema.KEY and input_mode(cfg) == "controller"
+	local chase_pad = Cinema.active(key) and input_mode(cfg) == "controller"
 	local independent_mouse = false
 	s.rx, s.ry = 0, 0
 	if chase_pad then
@@ -1646,7 +1768,9 @@ local function solve_pose(dt: number, ctx, cfg)
 	-- slider changes, and a new vehicle). Height moves the camera up. Pitch stays the
 	-- slider angle. Config still holds the named preset values.
 	local want_dist, want_height, want_pitch, want_fov = adapted_look(cfg)
-	if s.yaw == nil or snapped then
+	-- On a switch the final lens glides, not the input to the new rig.
+	-- A drone must never inherit the chopper's 30 m starting height.
+	if s.yaw == nil or snapped or switching then
 		s.dist, s.height, s.pitch_now, s.fov_now = want_dist, want_height, want_pitch, want_fov
 	else
 		s.dist = approach(s.dist, want_dist, LOOK_RATE, dt)
@@ -1656,9 +1780,24 @@ local function solve_pose(dt: number, ctx, cfg)
 	end
 
 	s.zoom_now = burn_family(cfg)
+	local cinematic = Cinema.active(key) and not (s.boat or ctx.boat)
+	local flying_now = Flight.active(key)
+	local road = not (s.boat or ctx.boat or s.heli or s.plane)
+	local interrupted = snapped or s.behind or s.rear_hold or s.reversing or s.reverse_view
+		or s.flip > 0.02 or s.burnout > 0.02 or s.spin_k > 0.02 or ctx.menu or ctx.focus
+		or s.blend_out or s.blend_dur > 0 or not s.rendering or clock < s.settled_at
+		or look_input() or math.abs(s.look) > math.rad(1) or math.abs(s.look_pitch) > 1
+	ctx.brake_fov_allowed = road and not (cinematic or flying_now or interrupted)
+	ctx.two_wheel = two_wheel
 	-- Speed, nitro and drift. A drift moves the follow target toward the travel direction and
 	-- loosens the follow, so the car turns inside the frame.
-	local dyn = Dynamics.update(dt, ctx, cfg, s.drunk_ok, s.reversing or (s.behind and s.speed < -1.0))
+	ctx.camera_key = key
+	local catch_blocked = snapped or s.behind or s.rear_hold or s.reversing or s.reverse_view
+		or s.flip > 0.02 or not road
+		or look_input() or math.abs(s.look) > math.rad(1) or math.abs(s.look_pitch) > 1
+	local dyn = Dynamics.update(dt, ctx, cfg, s.drunk_ok, s.reversing or (s.behind and s.speed < -1.0), s.speed, catch_blocked)
+	local anticipation = if road and not interrupted and s.speed > 0 and cfg.fx_strength > 0
+		then dyn.anticipation * (1 - Dynamics.state().drift_k) * (1 - dyn.spin) else 0
 	-- Held look-behind is bolted to the car. Shake, sway, drift and steering lag all wait.
 	if s.behind then
 		dyn.yaw, dyn.pitch, dyn.roll, dyn.side, dyn.lift, dyn.dist = 0, 0, 0, 0, 0, 0
@@ -1666,10 +1805,8 @@ local function solve_pose(dt: number, ctx, cfg)
 	-- Drift lean and the 360 flank belong on a traditional chase shot behind the car.
 	-- High, steep, and flight views keep following the car. Mixing those shots with the
 	-- drift cam swings the lens against the preset and jitters.
-	local flying_now = Flight.active(Presets.active_key())
-	local drone_now = drone_shot(Presets.active_key())
-	local aerial_now = aerial_shot(Presets.active_key())
-	local cinematic = key == Cinema.KEY and not (s.boat or ctx.boat)
+	local drone_now = drone_shot(key)
+	local aerial_now = aerial_shot(key)
 	local grounded = cinematic and s.car and not (two_wheel or s.quad)
 	if snapped or s.cinema_vehicle ~= ctx.veh or s.cinema_ground ~= grounded or s.cinema_on ~= cinematic then
 		Cinema.reset()
@@ -1678,7 +1815,7 @@ local function solve_pose(dt: number, ctx, cfg)
 	local chase_drift = not flying_now and not drone_now and not two_wheel and s.height < 7.0 and s.pitch_now > -24
 	-- The nose changes direction before the car changes lanes. Follow the path
 	-- through small corrections, and give the drift solver back the shot on a slide.
-	local flying_drone = Presets.active_key() == Flight.DRONE_KEY
+	local flying_drone = key == Flight.DRONE_KEY
 	local follow_yaw = if grounded then math.atan2(-fx, fy) else target_yaw
 	local road_share = 0
 	if (grounded or flying_drone) and not s.behind then
@@ -1709,7 +1846,7 @@ local function solve_pose(dt: number, ctx, cfg)
 		s.turn_rate = approach(s.turn_rate or 0.0, car_turn / dt, YAW_TURN_RATE, dt)
 		local step
 		if grounded and not s.behind then
-			step = Cinema.steer(dt, s.yaw, follow_yaw, rate, dyn.corner_rate, s.since_move == 0 or s.since_move > STILL_TIME) - s.yaw
+			step = Cinema.steer(dt, s.yaw, follow_yaw, rate, dyn.corner_rate, s.since_move == 0 or s.since_move > STILL_TIME, anticipation) - s.yaw
 		elseif two_wheel and not s.behind and not s.reversing then
 			-- One continuous follow. The lens trails the path, so a left-right steer or a
 			-- turn swings the shot instead of locking it behind the bars. A large lag
@@ -1733,7 +1870,10 @@ local function solve_pose(dt: number, ctx, cfg)
 		s.z += road_delta
 		-- The filtered anchor follows waves. Road climb lead would lift
 		-- the camera a second time on every upward stroke.
-		local climb_lead = if boat_rider_view() then 0 else math.max(0, s.vel_z) * CLIMB_LEAD
+		-- Lead only covers height the anchor has not caught yet. A carried
+		-- climb leaves no lag, so the lead stays off and cannot overshoot.
+		local lag = math.max(0, ctx.pz - (s.az :: number))
+		local climb_lead = if boat_rider_view() then 0 else math.min(lag, math.max(0, s.vel_z) * CLIMB_LEAD)
 		local base = s.az + s.height + climb_lead
 		local height_rate = if base > (s.z :: number) then HEIGHT_RISE else HEIGHT_RATE
 		s.z = approach(s.z :: number, base, height_rate, dt)
@@ -1756,6 +1896,9 @@ local function solve_pose(dt: number, ctx, cfg)
 	local along = s.vel_x * fx + s.vel_y * fy
 	s.reverse_view = not s.behind and (along < -0.8 or s.speed < -0.8 or s.reversing or s.flip > 0.04)
 	update_look(dt, cfg, target_yaw, ctx.menu == true)
+	if s.reverse_view or math.abs(s.look) > LOOK_EPSILON or math.abs(s.look_pitch) > 0.05 then
+		interrupted, anticipation = true, 0
+	end
 
 	-- Drunk cam sway (cars and bikes only), fading in and out.
 	local want_drunk = cfg.drunk_enabled and s.drunk_ok
@@ -1766,9 +1909,11 @@ local function solve_pose(dt: number, ctx, cfg)
 		-- Keep the factory sway subtle. A deliberate increase to 1x still
 		-- gives the full effect without rewriting the player's setting.
 		k *= 0.14 + 0.86 * smoothstep((cfg.drunk_intensity - 0.5) * 2)
-		dyn.side *= 0.2
-		dyn.yaw *= 0.25
-		dyn.roll *= 0.45
+		-- Keep cruise vibration subtle without muting the NOS rumble.
+		local shake = if cfg.nos_rumble then Dynamics.state().boost else 0
+		dyn.side *= 0.2 + 0.8 * shake
+		dyn.yaw *= 0.25 + 0.75 * shake
+		dyn.roll *= 0.45 + 0.55 * shake
 		if cinematic then dyn.lift *= 0.2 end
 	end
 	local roll, pitch_off, yaw_off, side, lift, fov_off = 0, 0, 0, 0, 0, 0
@@ -1791,31 +1936,37 @@ local function solve_pose(dt: number, ctx, cfg)
 		end
 	end
 
-	local flying = Flight.active(Presets.active_key())
+	local flying = Flight.active(key)
 	Collision.note_furniture(true)
 	Collision.note_length(s.length)
 	local want_x, want_y, want_z
+	local drone_dx, drone_dy = 0, 0
 	if flying then
 		s.flip = 0.0
 		s.reverse_view = false
 		local planar = math.sqrt(s.vel_x * s.vel_x + s.vel_y * s.vel_y)
+		local catch_hx = if flying_drone then fx else s.hx
+		local catch_hy = if flying_drone then fy else s.hy
+		local heli_lag = if key == Flight.CHOPPER_KEY then Catch.lag() else 0
 		local pose = Flight.solve(dt, {
-			key = Presets.active_key(),
-			ax = s.ax,
-			ay = s.ay,
+			key = key,
+			ax = s.ax - catch_hx * heli_lag,
+			ay = s.ay - catch_hy * heli_lag,
 			az = s.az,
-			hx = if flying_drone then fx else s.hx,
-			hy = if flying_drone then fy else s.hy,
+			hx = catch_hx,
+			hy = catch_hy,
 			path_yaw = if flying_drone then follow_yaw else nil,
+			anticipation = anticipation,
 			vx = s.vel_x,
 			vy = s.vel_y,
 			drift_k = Dynamics.state().drift_k,
 			speed = planar,
 			yaw_rate = dyn.yaw_rate,
 			dist = s.dist,
+			catching = Catch.active(),
 			-- Chopper chase reads the Height slider itself. The eased chase height
 			-- still sits near the last shot and would miss the 100 ft rest.
-			height = if Presets.active_key() == "b:chopper_chase" then cfg.cam_height else s.height,
+			height = if key == Flight.CHOPPER_KEY then cfg.cam_height else s.height,
 			pitch = cfg.cam_pitch,
 			side = cfg.cam_side,
 			fov = s.fov_now,
@@ -1840,29 +1991,34 @@ local function solve_pose(dt: number, ctx, cfg)
 		else
 			s.drone_rest = if type(pose.rest) == "number" then pose.rest else s.drone_rest
 			-- Chopper chase holds height and pitch. Drunk lift and speed bob stay off that shot.
-			if Presets.active_key() == "b:chopper_chase" then
+			if key == Flight.CHOPPER_KEY then
 				want_z = pose.z
 			else
 				want_z = pose.z + lift + dyn.lift
 			end
-			if Presets.active_key() ~= "b:chopper_chase" then
+			if key ~= Flight.CHOPPER_KEY then
 				want_z = Collision.guide_drone(dt, ctx, cfg, s.ax, s.ay, s.az, s.top, want_z, true)
 			else
 				Collision.clear_drone()
 			end
 			-- Drunk sway uses a world-right nudge from the flight heading.
 			local fyaw = math.rad(pose.yaw)
-			want_x = pose.x + math.cos(fyaw) * side
-			want_y = pose.y + math.sin(fyaw) * side
+			if drone_now then
+				-- Apply after the flight spring to preserve the NOS return timing.
+				drone_dx, drone_dy = catch_hx * dyn.dist, catch_hy * dyn.dist
+				if cfg.nos_rumble then side += dyn.side * Dynamics.state().boost end
+			end
+			want_x = pose.x + math.cos(fyaw) * side - drone_dx
+			want_y = pose.y + math.sin(fyaw) * side - drone_dy
 			want_x, want_y = Collision.hold_bridge(want_x, want_y, s.ax, s.ay, s.hx, s.hy, s.length, DRONE_BRIDGE_HOLD)
-			if Presets.active_key() == "b:chopper_chase" then
+			if key == Flight.CHOPPER_KEY then
 				s.pitch = pose.pitch
 			else
 				s.pitch = pose.pitch + pitch_off + dyn.pitch
 			end
 			s.view_yaw = pose.yaw + yaw_off + dyn.yaw
 			s.fov = math.min(MAX_FOV, pose.fov + fov_off + dyn.fov)
-			if Presets.active_key() == "b:chopper_chase" then
+			if key == Flight.CHOPPER_KEY then
 				-- Default sits on the right. A building on that line cuts to the mirrored left
 				-- side when that side is clear, the way a news desk cuts cameras.
 				-- A bridge or tunnel under the car does not move the heli.
@@ -1894,7 +2050,7 @@ local function solve_pose(dt: number, ctx, cfg)
 					end
 				end
 			end
-			if drone_shot(Presets.active_key()) then
+			if drone_shot(key) then
 				local lo = math.min(cfg.drone_fov_min, cfg.drone_fov_max)
 				local hi = math.max(cfg.drone_fov_min, cfg.drone_fov_max)
 				s.fov = math.clamp(s.fov, lo, hi)
@@ -1931,7 +2087,9 @@ local function solve_pose(dt: number, ctx, cfg)
 		film = Cinema.update(dt, {
 			distance = s.dist,
 			room = if grounded then s.height - s.top - 0.1 else 0,
-			kick = dyn.dist,
+			roadView = if grounded and not interrupted then ctx.roadView else nil,
+			preview = if grounded and not interrupted then ctx.preview else nil,
+			cornerStrength = cfg.corner_strength,
 			held = s.reversing or s.flip > 0.02 or s.burnout > 0.02 or s.spin_k > 0.02,
 			speed = s.speed,
 			yaw_rate = if grounded then dyn.yaw_rate else 0,
@@ -1954,7 +2112,7 @@ local function solve_pose(dt: number, ctx, cfg)
 	view_yaw += math.rad(film.pan)
 	local look_x, look_y = -math.sin(view_yaw), math.cos(view_yaw)
 	local right_x, right_y = math.cos(view_yaw), math.sin(view_yaw)
-	local dist = s.dist + (if cinematic then film.dist else dyn.dist)
+	local dist = s.dist + dyn.dist
 	side += dyn.side + (cfg.cam_side or 0.0)
 	-- The finished boom determines how much of the slope lies under the shot.
 	local boom_pitch = view_slope()
@@ -1964,7 +2122,7 @@ local function solve_pose(dt: number, ctx, cfg)
 	-- crest instead, so the road ahead stays in view.
 	s.dip = approach(s.dip, 0, SUSP_RECOVER, dt)
 	local ahead_rise = 0.0
-	if Presets.active_key() == RISE_KEY and not s.behind and s.flip < 0.04 then
+	if key == RISE_KEY and not s.behind and s.flip < 0.04 then
 		local near_z = road_height(s.ax + s.hx * RISE_LOOK * 0.55, s.ay + s.hy * RISE_LOOK * 0.55, s.az)
 		local far_z = road_height(s.ax + s.hx * RISE_LOOK, s.ay + s.hy * RISE_LOOK, s.az)
 		local road_z = s.az
@@ -2119,6 +2277,13 @@ local function solve_pose(dt: number, ctx, cfg)
 	want_z += correction
 	s.pitch -= math.deg(math.atan2(correction, math.max(dist, 0.5)))
 	s.view_yaw = math.deg(wrap_pi(view_yaw)) + yaw_off + dyn.yaw
+	if not cinematic and anticipation ~= 0 then
+		-- Leave the boom exactly where the preset put it. A close, offset
+		-- shot may have no horizontal room to look past the vehicle.
+		local halfBody = math.deg(math.atan2(s.width * 0.5 + math.abs(side), math.max(0.1, dist - s.back)))
+		local room = math.max(0, s.fov_now * 0.42 - halfBody)
+		s.view_yaw += anticipation * math.min(room, if two_wheel then 1.1 else 2.2)
+	end
 	s.fov = math.min(MAX_FOV, s.fov_now + fov_off + lens)
 	-- The horizon leans a little after the bike, so a corner feels ridden, not locked.
 	local lean_goal = 0.0
@@ -2137,18 +2302,59 @@ local function solve_pose(dt: number, ctx, cfg)
 	-- chase cam hand off without a pop. The side is chosen as the shot comes in and then held,
 	-- so a full rotation does not throw the camera to the other flank halfway round.
 	local want_spin = if chase_drift and not drone_now and dyn.spin > 0.45 then 1 else 0
-	s.spin_k = if s.behind then 0 else approach(s.spin_k, want_spin, if want_spin > s.spin_k then SPIN_CAM_IN else SPIN_CAM_OUT, dt)
-	if s.spin_k < 0.3 and math.abs(dyn.yaw_rate) > math.rad(40) then
+	if s.spin_k < 0.3 and s.roof_k < 0.3 and math.abs(dyn.yaw_rate) > math.rad(40) then
 		-- Positive yaw rate is a left turn. A right drift (negative rate) keeps the camera on the right.
 		s.spin_sign = if dyn.yaw_rate < 0 then 1 else -1
 	end
-	if s.spin_k > 0.001 then
-		local nlen = math.sqrt(ctx.fx * ctx.fx + ctx.fy * ctx.fy)
-		local nfx, nfy = if nlen > 1e-4 then ctx.fx / nlen else 0, if nlen > 1e-4 then ctx.fy / nlen else 1
-		local nrx, nry = nfy, -nfx
-		local k = s.spin_k * s.spin_k * (3 - 2 * s.spin_k)
-		local rig = chase_rig(cfg)
-		want_x, want_y, want_z = blend_rig(k, nfx, nfy, nrx, nry, rig.spin_back, s.spin_sign * rig.spin_side, rig.spin_height, 0, 0, rig.spin_aim, rig.spin_fov, want_x, want_y, want_z)
+	-- Roof 360 is a separate shot. Off, the original flank 360 stays. On, the camera locks
+	-- to a high side station and looks down at the roof while the car stays inside the radius.
+	local roof_on = cfg.spin_roof == true and chase_drift and not drone_now and not s.behind and s.burnout < 0.05
+	if roof_on or s.roof_k > 0.001 then
+		if want_spin < 0.5 then
+			s.roof_lost = false
+			s.roof_hold = false
+		elseif roof_on and not s.roof_lost and not s.roof_hold and s.roof_k < 0.08 then
+			local side, radius, lift = roof_rig(cfg)
+			local nlen = math.sqrt(ctx.fx * ctx.fx + ctx.fy * ctx.fy)
+			local nfx, nfy = if nlen > 1e-4 then ctx.fx / nlen else 0, if nlen > 1e-4 then ctx.fy / nlen else 1
+			local nrx, nry = nfy, -nfx
+			s.roof_ax, s.roof_ay = s.ax, s.ay
+			s.roof_radius = radius
+			s.roof_sx = s.ax - nfx * ROOF_BACK + nrx * s.spin_sign * side
+			s.roof_sy = s.ay - nfy * ROOF_BACK + nry * s.spin_sign * side
+			s.roof_sz = s.az + math.max(s.top, 1.2) + lift
+			s.roof_hold = true
+		end
+		if s.roof_hold then
+			local dx, dy = s.ax - s.roof_ax, s.ay - s.roof_ay
+			if not roof_on or dx * dx + dy * dy > s.roof_radius * s.roof_radius then
+				s.roof_hold = false
+				if dx * dx + dy * dy > s.roof_radius * s.roof_radius then
+					s.roof_lost = true
+				end
+			end
+		end
+		local roof_want = if s.roof_hold then 1 else 0
+		s.roof_k = approach(s.roof_k, roof_want, if roof_want > s.roof_k then ROOF_IN else ROOF_OUT, dt)
+		s.spin_k = s.roof_k
+		if s.roof_k > 0.001 then
+			local k = s.roof_k * s.roof_k * (3 - 2 * s.roof_k)
+			local roof_z = s.az + math.max(s.top, 1.2) - 0.05
+			want_x, want_y, want_z = blend_hold(k, s.roof_sx, s.roof_sy, s.roof_sz, s.ax, s.ay, roof_z, ROOF_FOV, want_x, want_y, want_z)
+		end
+	else
+		s.roof_hold = false
+		s.roof_lost = false
+		s.roof_k = 0.0
+		s.spin_k = if s.behind then 0 else approach(s.spin_k, want_spin, if want_spin > s.spin_k then SPIN_CAM_IN else SPIN_CAM_OUT, dt)
+		if s.spin_k > 0.001 then
+			local nlen = math.sqrt(ctx.fx * ctx.fx + ctx.fy * ctx.fy)
+			local nfx, nfy = if nlen > 1e-4 then ctx.fx / nlen else 0, if nlen > 1e-4 then ctx.fy / nlen else 1
+			local nrx, nry = nfy, -nfx
+			local k = s.spin_k * s.spin_k * (3 - 2 * s.spin_k)
+			local rig = chase_rig(cfg)
+			want_x, want_y, want_z = blend_rig(k, nfx, nfy, nrx, nry, rig.spin_back, s.spin_sign * rig.spin_side, rig.spin_height, 0, 0, rig.spin_aim, rig.spin_fov, want_x, want_y, want_z)
+		end
 	end
 
 	local both = not s.behind and not aerial_now and ctx.gas == true and ctx.brake == true and not ctx.boat and not s.boat and math.abs(s.speed) < BURNOUT_SPEED
@@ -2169,31 +2375,46 @@ local function solve_pose(dt: number, ctx, cfg)
 		local stick = if math.abs(lx) >= math.abs(rx_axis) then lx else rx_axis
 		local held = math.abs(stick) > 0.4
 		if held then
-			s.burn_sign = approach(s.burn_sign, if stick > 0 then 1 else -1, BURNOUT_IN, dt)
+			s.burn_sign = if stick > 0 then 1 else -1
 		end
 		s.burn_spin = approach(s.burn_spin, if held then 1 else 0, if held then SPIN_CAM_IN else SPIN_CAM_OUT, dt)
 		local u = smoothstep(s.burn_spin)
 		local rig = chase_rig(cfg)
 		local back = rig.back + (rig.spin_back - rig.back) * u
 		local flank = rig.side + (rig.spin_side - rig.side) * u
-		local side_sign = if u > 0.02 then s.burn_sign else 1
+		-- Left and right stay on an arc around the tail. Lerping the side through zero
+		-- cut across the car when the stick flipped.
+		local tire_ang = math.atan2(rig.side, math.max(rig.back, 0.2))
+		local goal_ang = if held then s.burn_sign * math.atan2(flank, math.max(back, 0.2)) else tire_ang
+		if s.burnout < 0.05 and not held then
+			s.burn_ang = tire_ang
+		else
+			s.burn_ang += wrap_pi(goal_ang - s.burn_ang) * (1 - math.exp(-BURNOUT_IN * dt))
+		end
+		local reach = math.sqrt(back * back + flank * flank)
+		local back_now = reach * math.cos(s.burn_ang)
+		local side_now = reach * math.sin(s.burn_ang)
 		local height = rig.height + (rig.spin_height - rig.height) * u
 		local aim_back = rig.aim_back * (1 - u)
-		local aim_side = rig.aim_side * (1 - u) * side_sign
+		local aim_side = rig.aim_side * (1 - u) * (if flank > 0.1 then side_now / flank else 0)
 		local aim_up = rig.aim_up + (rig.spin_aim - rig.aim_up) * u
 		local fov = rig.fov + (rig.spin_fov - rig.fov) * u
 		local k = s.burnout * s.burnout * (3 - 2 * s.burnout)
-		want_x, want_y, want_z = blend_rig(k, fx, fy, rx, ry, back, flank * side_sign, height, aim_back, aim_side, aim_up, fov, want_x, want_y, want_z)
+		want_x, want_y, want_z = blend_rig(k, fx, fy, rx, ry, back_now, side_now, height, aim_back, aim_side, aim_up, fov, want_x, want_y, want_z)
+	end
+	if Cinema.active(key) and road then
+		if snapped then Director.reset() end
+		want_x, want_y, want_z = Director.recover(dt, ctx, s, Dynamics.state(), interrupted, want_x, want_y, want_z)
 	end
 	if ctx.trace then
 		local p, d = ctx.trace.want, ctx.trace.data
 		p.x, p.y, p.z = want_x, want_y, want_z
 		p.pitch, p.roll, p.yaw, p.fov = s.pitch, s.roll, s.view_yaw, s.fov
 		d.anchor, d.vzFollow = s.az - ctx.pz, s.vel_z
-		d.kick, d.zoom = if cinematic then Cinema.out.dist else dyn.dist, lens
+		d.kick, d.zoom = dyn.dist, lens
 	end
 	-- A high camera buried in trees slides to the clearer side of the road, then comes back.
-	if high_shot(Presets.active_key()) and (flying or not s.behind) and want_x ~= nil and want_y ~= nil and want_z ~= nil then
+	if high_shot(key) and (flying or not s.behind) and want_x ~= nil and want_y ~= nil and want_z ~= nil then
 		local dx, dy, canopy_k = Collision.canopy_dodge(dt, ctx, cfg, s.ax, s.ay, s.az, want_x, want_y, want_z, s.hx, s.hy)
 		want_x += dx
 		want_y += dy
@@ -2202,7 +2423,7 @@ local function solve_pose(dt: number, ctx, cfg)
 			s.view_yaw += (((look_yaw - s.view_yaw + 180) % 360) - 180) * canopy_k * 0.72
 			-- A lens buried in leaves drops toward helmet height as well as sliding aside.
 			-- Chopper chase keeps the held elevation.
-			if Presets.active_key() ~= "b:chopper_chase" then
+			if key ~= Flight.CHOPPER_KEY then
 				local clear_z = s.az + math.max(s.top, 1.70) + 0.28
 				if want_z > clear_z then
 					want_z += (clear_z - want_z) * canopy_k
@@ -2210,11 +2431,12 @@ local function solve_pose(dt: number, ctx, cfg)
 			end
 		end
 	end
+	local zoom, tilt, compression = crash_effects(dt, ctx, cfg, snapped, grounded)
 	-- Collision runs on the finished pose, so the low burnout shot still stays out of walls.
 	if flying and (drone_now or s.burnout < 0.05) then
-		local chopper = Presets.active_key() == Flight.CHOPPER_KEY
+		local chopper = key == Flight.CHOPPER_KEY
 		local sight_k, sight_reach = 0.0, math.huge
-		local duck = Flight.kind(Presets.active_key()) == "drone"
+		local duck = Flight.kind(key) == "drone"
 		-- A building between the heli and the car brings the lens in along that same line,
 		-- height included, until the building has passed. With a clear view the heli keeps
 		-- its held elevation. A bridge under the car does not pull it down.
@@ -2222,7 +2444,7 @@ local function solve_pose(dt: number, ctx, cfg)
 			want_x, want_y, want_z, sight_k, sight_reach = Collision.sight_pull(dt, ctx, cfg, s.ax, s.ay, s.az, s.top, want_x, want_y, want_z, s.vel_x, s.vel_y)
 		end
 		s.x, s.y, s.cz = Collision.solve_flight(dt, ctx, cfg, s.ax, s.ay, s.az, s.top, want_x, want_y, want_z, duck, chopper)
-		if Presets.active_key() == Flight.DRONE_KEY or Presets.active_key() == Flight.DYN_KEY then
+		if key == Flight.DRONE_KEY or key == Flight.DYN_KEY then
 			-- Keep the flying drone off the road. A bridge, a tunnel, or a wall
 			-- pull-in may sit lower, but the lens still clears the asphalt.
 			local dx, dy = s.x - s.ax, s.y - s.ay
@@ -2232,7 +2454,7 @@ local function solve_pose(dt: number, ctx, cfg)
 				floor_h = if horiz < 4.0 then DRONE_HELMET_FLOOR else DRONE_DUCK_FLOOR
 			end
 			local clear_top = if s.bike or s.bicycle then math.max(s.top, RIDER_HELMET) else s.top
-			if Flight.dynamic(Presets.active_key()) and not Collision.drone_ducking() then
+			if Flight.dynamic(key) and not Collision.drone_ducking() then
 				floor_h = math.min(floor_h, math.max(clear_top + 0.1, s.top + 0.28, 1.55))
 			end
 			if not Collision.drone_ducking() then
@@ -2254,11 +2476,18 @@ local function solve_pose(dt: number, ctx, cfg)
 		-- Collision may move the lens. Rebuild the aim from the settled pose.
 		if Collision.canopy() < 0.35 then
 			-- The aim belongs to the shot before the look. Turn it with the lens afterwards.
-			s.view_yaw, s.pitch = Flight.aim_lens(flight_rest(s.x, s.y, s.cz))
+			-- Keep the original drone aim so the vehicle can outrun the focus.
+			-- If a wall shortened the shot, aim from the actual lens instead.
+			if drone_now and dyn.dist > 0 then
+				local pull = math.sqrt((s.x - want_x)^2 + (s.y - want_y)^2)
+				local share = math.max(0, 1 - pull / dyn.dist)
+				drone_dx, drone_dy = drone_dx * share, drone_dy * share
+			end
+			s.view_yaw, s.pitch = Flight.aim_lens(flight_rest(s.x + drone_dx, s.y + drone_dy, s.cz))
 			s.view_yaw += math.deg(s.look)
 			-- The rebuilt aim keeps the drunk sway and speed shake. Chopper chase holds its pitch.
 			s.view_yaw += yaw_off + dyn.yaw
-			if Presets.active_key() ~= "b:chopper_chase" then
+			if key ~= Flight.CHOPPER_KEY then
 				s.pitch += pitch_off + dyn.pitch
 			end
 			-- Zoomed in past a building, the heli looks straight at the car.
@@ -2285,11 +2514,10 @@ local function solve_pose(dt: number, ctx, cfg)
 		if math.abs(s.look_pitch) > 0.01 then
 			s.pitch += s.look_pitch
 		end
-		if Presets.active_key() == "b:chopper_chase" then
+		if key == Flight.CHOPPER_KEY then
 			s.chopper_z = s.cz
 			s.chopper_ease = false
 			-- A crash keeps the heli where it is. Only the lens zooms in on the car, and tilts.
-			local zoom, tilt = Crash.tick(dt, ctx, s.rendering, cfg.fx_strength)
 			if zoom > 0 then
 				local dx, dy, dz = ctx.px - s.x, ctx.py - s.y, ctx.pz + CRASH_AIM_UP - s.cz
 				local horiz = math.max(math.sqrt(dx * dx + dy * dy), 0.2)
@@ -2320,12 +2548,11 @@ local function solve_pose(dt: number, ctx, cfg)
 		s.x, s.y, s.cz = Collision.solve(dt, ctx, cfg, s.ax, s.ay, s.az, s.top, want_x, want_y, want_z, pursuit)
 		-- The player's pitch was framed before the ceiling lowered the boom.
 		reaim(framed_x, framed_y, framed_z)
-		if grounded and not snapped and s.rendering and not s.blend_out and s.blend_dur <= 0 and clock >= s.settled_at
-			and ctx.crash_safe and cfg.fx_strength > 0.001 and not s.behind and not s.reversing
+		if grounded and cfg.fx_strength > 0.001 and not s.behind and not s.reversing
 			and s.flip < 0.02 and s.burnout < 0.02 and s.spin_k < 0.02
 			and not look_input() and math.abs(s.look) < math.rad(2) and math.abs(s.look_pitch) < 2 then
-			local zoom, _, compression = Crash.tick(dt, ctx, true, cfg.fx_strength, s.cam)
 			if zoom > 0 then
+				interrupted = true
 				-- Measure the solved boom, not its target. A wall has already
 				-- tightened the shot, and the chase lens must still see the road.
 				local reach = math.sqrt((s.x - s.ax)^2 + (s.y - s.ay)^2)
@@ -2339,7 +2566,7 @@ local function solve_pose(dt: number, ctx, cfg)
 			end
 		end
 	end
-	if high_shot(Presets.active_key()) then
+	if high_shot(key) then
 		if Collision.canopy_busy() then
 			s.canopy_ease = true
 		end
@@ -2369,12 +2596,19 @@ local function solve_pose(dt: number, ctx, cfg)
 		s.canopy_x, s.canopy_y = nil, nil
 		s.canopy_ease = false
 	end
+	-- Solve the entire chase first, even during a cut. The director may
+	-- replace the final pose but never the follow spring or its anchor.
+	if Cinema.active(key) and road then
+		s.movie = true
+		Director.update(dt, ctx, s, Dynamics.state(), interrupted or both)
+	end
 end
 
 local function stop_return_blend()
 	s.blend_t = 0.0
 	s.blend_dur = 0.0
 	s.blend_out = false
+	s.preset_glide = false
 	s.to_ok = false
 end
 
@@ -2424,7 +2658,7 @@ end
 
 -- The gameplay camera that will take the screen. While CineCam is still rendering this is
 -- the handoff target. A drive-by uses that same camera.
-local function gameplay_pose(): (boolean, number, number, number, number, number, number, number)
+local function gameplay_pose(strict: boolean?): (boolean, number, number, number, number, number, number, number)
 	local ok_c, x, y, z = call("CAMERA::GET_GAMEPLAY_CAM_COORD", "->v3")
 	local ok_r, pitch, roll, yaw = call("CAMERA::GET_GAMEPLAY_CAM_ROT", "i32->v3", ROT_ORDER)
 	local ok_f, fov = call("CAMERA::GET_GAMEPLAY_CAM_FOV", "->f32")
@@ -2437,10 +2671,11 @@ local function gameplay_pose(): (boolean, number, number, number, number, number
 	if type(pitch) ~= "number" or type(yaw) ~= "number" or type(fov) ~= "number" then
 		return false, 0, 0, 0, 0, 0, 0, 50
 	end
-	if x ~= x or y ~= y or z ~= z or pitch ~= pitch or yaw ~= yaw or fov ~= fov then
+	if x-x ~= 0 or y-y ~= 0 or z-z ~= 0 or pitch-pitch ~= 0 or yaw-yaw ~= 0 or fov-fov ~= 0 then
 		return false, 0, 0, 0, 0, 0, 0, 50
 	end
-	if type(roll) ~= "number" or roll ~= roll then
+	if type(roll) ~= "number" or roll-roll ~= 0 then
+		if strict then return false, 0, 0, 0, 0, 0, 0, 50 end
 		roll = 0
 	end
 	local pitch_d, roll_d, yaw_d = angles_to_deg(pitch, roll, yaw)
@@ -2448,14 +2683,7 @@ local function gameplay_pose(): (boolean, number, number, number, number, number
 end
 
 local function own_cam_on_screen(): boolean
-	if s.cam == nil then
-		return false
-	end
-	local ok, on = call("CAMERA::IS_CAM_RENDERING", "i32->b", s.cam)
-	if ok and type(on) == "boolean" then
-		return on
-	end
-	return s.rendering
+	return own_cam_rendering()
 end
 
 local function car_axes(ctx): (number, number, number, number, number)
@@ -2483,6 +2711,7 @@ local function store_car_pose(ctx, x: number, y: number, z: number, pitch: numbe
 		s.to_ok = true
 	else
 		s.blend_arc, s.blend_turn = nil, nil
+		s.preset_glide = false
 		s.from_lx, s.from_ly, s.from_lz = lx, ly, lz
 		s.from_yaw, s.from_pitch, s.from_roll, s.from_fov = rel_yaw, pitch, roll, fov
 	end
@@ -2513,12 +2742,6 @@ local function begin_return_blend(ctx, ease_ms: number): boolean
 	s.blend_out = false
 	s.blend_t = 0.0
 	s.blend_dur = math.max(ease_ms, 1) / 1000
-	if ctx.focus_return then
-		-- A side or rear look needs more time than a straight chase. Keep
-		-- the visible vanilla pose as the first frame, even mid-corner.
-		local turn = math.abs((s.view_yaw - yaw + 180) % 360 - 180)
-		s.blend_dur = math.max(s.blend_dur, turn / 135, math.abs(s.fov - fov) / 40)
-	end
 	return true
 end
 
@@ -2582,6 +2805,37 @@ local function blend_xy(ctx, x: number, y: number, tx: number, ty: number, k: nu
 		ly + (ctx.py + radius * math.sin(angle) - ly) * curve
 end
 
+-- Give large changes of height, reach or angle more time than a nearby
+-- preset. Measure the solved endpoint, including flight and body fit.
+local function preset_duration(ctx, base)
+	local fx, fy, rx, ry, heading = car_axes(ctx)
+	local dx = s.x - ctx.px - rx*s.from_lx - fx*s.from_ly
+	local dy = s.y - ctx.py - ry*s.from_lx - fy*s.from_ly
+	local dz = s.cz - ctx.pz - s.from_lz
+	local travel = math.sqrt(dx*dx + dy*dy + dz*dz)
+	local turn = math.abs((s.view_yaw - heading - s.from_yaw + 180) % 360 - 180)
+	local swing = math.max(turn, math.abs(s.pitch-s.from_pitch), math.abs(s.fov-s.from_fov))
+	local extra = math.max(smoothstep((travel-2)/20), smoothstep((swing-20)/65))
+	return math.min(1.5, base + .7*extra)
+end
+
+-- Interpolate the boom around the car's focus, not along a chord between
+-- lenses. Elevation and pitch then move together even on a 100 ft climb.
+local function preset_position(ctx, x, y, z, k)
+	local focus = ctx.pz + Collision.focus_height(s.top)
+	local ax, ay, az = x-ctx.px, y-ctx.py, z-focus
+	local bx, by, bz = s.x-ctx.px, s.y-ctx.py, s.cz-focus
+	local a, b = math.sqrt(ax*ax + ay*ay), math.sqrt(bx*bx + by*by)
+	local start = math.atan2(ay, ax)
+	local prev = s.blend_arc or 0
+	s.blend_arc = prev + wrap_pi(math.atan2(by,bx) - start - prev)
+	local angle = start + s.blend_arc*k
+	local tilt = math.atan2(az,a)*(1-k) + math.atan2(bz,b)*k
+	local radius = math.sqrt(a*a+az*az)*(1-k) + math.sqrt(b*b+bz*bz)*k
+	local flat = radius*math.cos(tilt)
+	return ctx.px + flat*math.cos(angle), ctx.py + flat*math.sin(angle), focus + radius*math.sin(tilt)
+end
+
 local function return_blend_pose(ctx): (number, number, number, number, number, number, number)
 	local fx, fy, rx, ry, car_yaw = car_axes(ctx)
 	local from_x = ctx.px + rx * s.from_lx + fx * s.from_ly
@@ -2589,9 +2843,14 @@ local function return_blend_pose(ctx): (number, number, number, number, number, 
 	local from_z = ctx.pz + s.from_lz
 	local from_yaw = car_yaw + s.from_yaw
 	local k = if s.blend_dur > 0 then smoothstep(s.blend_t / s.blend_dur) else 1
-	local x, y = blend_xy(ctx, from_x, from_y, s.x, s.y, k)
-	return x, y,
-		from_z + (s.cz - from_z) * k,
+	local x, y, z
+	if s.preset_glide then
+		x, y, z = preset_position(ctx, from_x, from_y, from_z, k)
+	else
+		x, y = blend_xy(ctx, from_x, from_y, s.x, s.y, k)
+		z = from_z + (s.cz - from_z) * k
+	end
+	return x, y, z,
 		s.from_pitch + (s.pitch - s.from_pitch) * k,
 		s.from_roll + (s.roll - s.from_roll) * k,
 		blend_yaw(from_yaw, s.view_yaw, k),
@@ -2634,7 +2893,7 @@ local function write_pose(ctx, x: number, y: number, z: number, pitch: number, r
 	-- A fat near plane slices the car on every view except the long cinematic lens.
 	-- A high flight camera can take a thicker near plane, which keeps depth and fog stable.
 	local near = NEAR_CLIP
-	if aerial_shot(Presets.active_key()) then
+	if aerial_shot(s.render_key) then
 		local dx, dy, dz = x - ctx.px, y - ctx.py, z - ctx.pz
 		local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
 		if dist > 8.0 then
@@ -2649,7 +2908,7 @@ local function write_pose(ctx, x: number, y: number, z: number, pitch: number, r
 		p.pitch, p.roll, p.yaw, p.fov = s.pitch, s.roll, s.view_yaw, s.fov
 		w.x, w.y, w.z = x, y, z
 		w.pitch, w.roll, w.yaw, w.fov = pitch, roll, yaw, fov
-		d.preset, d.rear = Presets.active_key(), s.behind
+		d.preset, d.rear = s.render_key, s.behind
 		d.own, d.glide = own_cam_on_screen(), s.blend_dur > 0
 		d.final = math.sqrt((x-before_x)^2 + (y-before_y)^2 + (z-before_z)^2)
 	end
@@ -2657,10 +2916,11 @@ local function write_pose(ctx, x: number, y: number, z: number, pitch: number, r
 		s.x, s.y, s.cz = x, y, z
 	end
 	call("CAMERA::SET_CAM_COORD", "i32,v3,b->", cam, x, y, z, false)
-	written.veh, written.preset = ctx.veh, Presets.active_key()
+	written.veh, written.preset = ctx.veh, s.render_key
 	written.px, written.py, written.pz = ctx.px, ctx.py, ctx.pz
 	written.fx, written.fy = ctx.fx, ctx.fy
 	written.x, written.y, written.z = x, y, z
+	written.pitch, written.roll, written.yaw, written.fov = pitch, roll, yaw, fov
 	call("CAMERA::SET_CAM_ROT", "i32,v3,i32,b->", cam, math.rad(pitch), math.rad(roll), math.rad(yaw), ROT_ORDER, false)
 	call("CAMERA::SET_CAM_FOV", "i32,f32->", cam, fov)
 	call("CAMERA::SET_CAM_NEAR_CLIP", "i32,f32->", cam, near)
@@ -2730,6 +2990,7 @@ function Camera.export()
 		cam = s.cam,
 		rendering = s.rendering,
 		desired = s.desired,
+		framing = s.framing,
 	}
 end
 
@@ -2740,6 +3001,7 @@ function Camera.adopt(state)
 	if type(state.cam) == "number" then
 		s.cam = state.cam
 		s.rendering = state.rendering == true
+		s.framing = state.framing == true
 		s.needs_detach = true
 		s.blur_cleared = false
 	end
@@ -2785,6 +3047,7 @@ end
 
 -- Releases the camera right away (restore_all, script removal).
 function Camera.shutdown()
+	Vanilla.release()
 	destroy_now()
 	reset_motion()
 	s.desired = false
@@ -2794,6 +3057,10 @@ end
 -- so the view comes back after the scene. foreign: another script's camera is on screen.
 -- RENDER_SCRIPT_CAMS false would cut that camera off too, so it is left alone.
 function Camera.yield_to_scene(foreign: boolean)
+	Vanilla.release()
+	-- On a reload during customization, any streaming focus belongs to
+	-- the game. Never clear it as part of the legacy one-time cleanup.
+	s.stream_handed_back = true
 	if s.rendering and not foreign then
 		render(false, 0)
 	end
@@ -2802,77 +3069,208 @@ function Camera.yield_to_scene(foreign: boolean)
 	reset_motion()
 end
 
--- Framing only: place the lens from the live gameplay heading, using only the four sliders.
--- Returns false when the game should keep the screen.
-local function solve_framing(dt: number, ctx, cfg): boolean
-	-- Once yielded, gameplay samples necessarily look independent. They cannot
-	-- prove recovery. Retry only on a new vehicle or an explicit mode/view change.
+-- The native lens position can trail the car, the look angle, or both.
+-- Measure its lateral offset in the frame it came from, then use the
+-- current native rotation to place the lens. Never steer it with the car.
+local function framing_offset(dx, dy, a)
+	local c, s = math.cos(a), math.sin(a)
+	return dx*c + dy*s, dx*s - dy*c
+end
+
+-- Camera position, rotation and the car can be sampled at different
+-- fractions of a frame. Project the discrepancy onto each possible
+-- motion, then check the actual offset at that time (including yaw wrap).
+-- This changes the reference for measuring the offset, never the live look.
+local function framing_match(f, ctx, dx, dy, up, a, side, depth)
+	local ds, dd = side-f.side, depth-f.depth
+	local error2 = ds*ds + dd*dd
+	local mx, my, mz = ctx.px-f.px, ctx.py-f.py, ctx.pz-f.pz
+	if error2 < .001^2 or (math.abs(ds) < .001 and math.abs(mz) < .001) then return side, depth, up end
+	local turn = wrap_pi(f.angle-a)
+	if math.abs(turn) > math.rad(20) then return side, depth, up end
+	local best = math.min(.05^2, error2*.16)
+	local corrected, back, height = side, depth, up
+	local function match(tx,ty,tz,angle)
+		local lastSide,lastDepth = framing_offset(dx+tx,dy+ty,a+angle)
+		local sx,sy = lastSide-side,lastDepth-depth
+		local span = sx*sx+sy*sy
+		if span < 1e-8 then return end
+		local age = math.clamp(-(ds*sx+dd*sy)/span,0,1)
+		local lateral,distance = framing_offset(dx+tx*age,dy+ty*age,a+angle*age)
+		local residual = (lateral-f.side)^2+(distance-f.depth)^2
+		if residual < best and math.abs(lateral-f.side) <= math.max(.001,math.abs(ds)) then
+			best = residual
+			-- The native boom can also stretch slightly as the car speeds
+			-- up. Don't accumulate its projection as a sideways drift.
+			corrected = if residual < .02^2 then f.side else lateral
+			back = distance
+			local adjusted = up+tz*age
+			height = if math.abs(adjusted-f.up) < math.abs(up-f.up) then adjusted else up
+		end
+	end
+	match(mx,my,mz,0)
+	if turn ~= 0 then
+		match(0,0,0,turn)
+		match(mx,my,mz,turn)
+	end
+	return corrected,back,height
+end
+
+local function framing_axes(ctx, x, y, z, pitch, yaw)
+	local f = framing_sample
+	local a = math.rad(yaw)
+	local dx, dy = x - ctx.px, y - ctx.py
+	local side, depth = framing_offset(dx, dy, a)
+	local same = f.veh == ctx.veh
+	local repeated = same and x == f.x and y == f.y and z == f.z
+	if repeated and ctx.game_frame ~= nil and ctx.game_frame == f.frame and yaw == f.raw then
+		return f.side, f.up + ctx.pz, math.deg(f.angle)
+	end
+	local consecutive = same and (ctx.game_frame == nil or f.frame == nil or ctx.game_frame == f.frame + 1)
+		and (ctx.px-f.px)^2 + (ctx.py-f.py)^2 + (ctx.pz-f.pz)^2 < SNAP_DISTANCE^2
+	local up = z - ctx.pz
+	if consecutive then
+		-- Only repair a missing rotation after two consistent native steps.
+		-- A live stick, mouse, or rear look always owns the angle.
+		if yaw == f.raw and pitch == f.pitch and f.steady and not ctx.rear_hold
+			and math.abs(look_action(INPUT_LOOK_LR)) < .001 and math.abs(look_action(INPUT_LOOK_UD)) < .001
+			and math.abs(pad_axis("RX")) < .12 and math.abs(pad_axis("RY")) < .12 then
+			local nextAngle = wrap_pi(f.angle + f.step)
+			local lateral, back = framing_offset(dx, dy, nextAngle)
+			local agrees = math.abs(lateral-f.side) < .01 and math.abs(back-f.depth) < .01
+				and math.abs(side-f.side) > .035
+			local heading = math.atan2(-ctx.fx,ctx.fy)
+			local turning = math.abs(wrap_pi(heading-f.heading)-f.step) < math.abs(f.step)*.2
+			if agrees or (repeated and turning and (ctx.px-f.px)^2 + (ctx.py-f.py)^2 > .001) then
+				a, side, depth = nextAngle, lateral, back
+			end
+		end
+
+		side, depth, up = framing_match(f, ctx, dx, dy, up, a, side, depth)
+	end
+	local step = if consecutive then wrap_pi(a - f.angle) else 0
+	f.steady = consecutive and yaw ~= f.raw and math.abs(step) > .0005
+		and math.abs(step) < math.rad(4) and math.abs(step - f.step) < math.rad(.1)
+	f.veh, f.frame, f.step = ctx.veh, ctx.game_frame, step
+	f.heading = math.atan2(-ctx.fx,ctx.fy)
+	f.px, f.py, f.pz = ctx.px, ctx.py, ctx.pz
+	f.x, f.y, f.z, f.pitch, f.raw = x, y, z, pitch, yaw
+	f.side, f.depth, f.up, f.angle = side, depth, up, a
+	return side, ctx.pz + up, math.deg(a)
+end
+
+-- VISE exposes no follow-camera distance/FOV setters. Mirror the live game
+-- shot on a fresh handle, outside the chase solver, blends and lens filters.
+local function framing_tick(dt, ctx, cfg, suspended)
+	local _, first = call("CAMERA::IS_FIRST_PERSON_CAMERA_ACTIVE", "->b")
+	if not s.desired or suspended or first == true or ctx.focus or ctx.aim_cam or ctx.free_aim then
+		s.framing_echo_time = 0
+		if s.cam then Camera.yield_to_scene(ctx.focus_taken == true or not own_cam_on_screen()) end
+		return
+	end
+	-- Once yielded, getters necessarily look independent. Only retry after
+	-- a vehicle change, an explicit toggle or leaving this mode.
+	if s.framing_why ~= "" then return end
+	local ok, x, y, z, pitch, roll, yaw, fov = gameplay_pose(true)
+	local side
+	if not ok or fov <= 0 or fov >= 180 then
+		s.framing_why = "gameplay camera samples unavailable"
+	elseif s.rendering and s.framing_adjusted and math.abs(fov - s.fov) < .001
+		and math.abs(x - s.x) < .001 and math.abs(y - s.y) < .001 and math.abs(z - s.cz) < .001
+		and math.abs(pitch - s.pitch) < .001 and math.abs((yaw - s.view_yaw + 180) % 360 - 180) < .001 then
+		-- An exact copy of an adjusted shot may be feedback. Matching
+		-- unmodified gameplay is normal when the sliders already agree.
+		s.framing_echo_time += dt
+		if s.framing_echo_time >= .1 or framing_sample.veh ~= ctx.veh then
+			s.framing_why = "gameplay camera samples follow CineCam"
+		else
+			-- Keep the last genuine offset with the moving car during a brief
+			-- echo. Leaving the camera at its last world position freezes it.
+			side, z, roll = framing_sample.side, ctx.pz + framing_sample.up, s.roll
+		end
+	end
 	if s.framing_why ~= "" then
-		return false
+		if s.cam then Camera.yield_to_scene(not own_cam_on_screen()) end
+		return
 	end
-	local fx, fy = ctx.fx, ctx.fy
-	local flen = math.sqrt(fx * fx + fy * fy)
-	if flen < 1e-4 then
-		fx, fy = 0.0, 1.0
-	else
-		fx, fy = fx / flen, fy / flen
+	-- Replace only the horizontal depth. Keep the native lateral offset,
+	-- world height and all three angles, even during look-around and roll.
+	if side == nil then
+		s.framing_echo_time = 0
+		side, z, yaw = framing_axes(ctx, x, y, z, pitch, yaw)
 	end
-	s.ax, s.ay, s.az = ctx.px, ctx.py, ctx.pz
-	s.hx, s.hy = fx, fy
-	s.last_x, s.last_y, s.last_z = ctx.px, ctx.py, ctx.pz
-	local echo = s.rendering and s.blend_dur <= 0 and clock >= s.settled_at and gameplay_echo()
-	s.framing_echo_time = if echo then s.framing_echo_time + dt else 0
-	local ok, _, _, _, gp_pitch, _, gp_yaw, _ = gameplay_pose()
-	if not ok or s.framing_echo_time >= 0.1 then
-		s.framing_why = if echo then "gameplay camera samples follow CineCam" else "gameplay camera samples unavailable"
-		return false
-	end
-	local yaw = math.rad(gp_yaw)
-	s.yaw = yaw
-	s.gp_world = nil
-	s.dist = math.max(cfg.cam_distance, s.back + Collision.gap())
-	s.height = cfg.cam_height
-	s.z = s.az + s.height
-	s.pitch_now = cfg.cam_pitch
-	s.fov_now = cfg.cam_fov
-	local look_x, look_y = -math.sin(yaw), math.cos(yaw)
-	local want_x = s.ax - look_x * s.dist
-	local want_y = s.ay - look_y * s.dist
-	local slope = if s.boat then 0 else math.atan2(ctx.fz or 0, math.max(flen, 0.001))
-	s.car_pitch = approach(s.car_pitch, math.clamp(slope, -SLOPE_MAX, SLOPE_MAX), SLOPE_RATE, dt)
-	local correction = descent_clearance(ctx, yaw, s.dist, s.z)
-	local want_z = s.z + correction
-	local framed_x, framed_y, framed_z = want_x, want_y, want_z
-	want_z = Collision.guide_drone(dt, ctx, cfg, s.ax, s.ay, s.az, s.top, want_z)
-	want_x, want_y = Collision.hold_bridge(want_x, want_y, s.ax, s.ay, s.hx, s.hy, s.length)
-	s.x, s.y, s.cz = Collision.solve(dt, ctx, cfg, s.ax, s.ay, s.az, s.top, want_x, want_y, want_z)
-	s.view_yaw = gp_yaw
-	s.pitch = gp_pitch - math.deg(math.atan2(correction, s.dist))
-	reaim(framed_x, framed_y, framed_z)
-	s.fov = cfg.cam_fov
-	s.roll = 0
-	s.look_src = "game"
-	return true
+	local backX, backY = math.sin(math.rad(yaw)), -math.cos(math.rad(yaw))
+	local wx = ctx.px + backX * cfg.cam_distance - backY * side
+	local wy = ctx.py + backY * cfg.cam_distance + backX * side
+	s.x, s.y, s.cz = Collision.framing_lens(ctx, wx, wy, z, NEAR_CLIP, backX, backY)
+	s.framing_adjusted = s.framing_echo_time > 0 or (s.x - x)^2 + (s.y - y)^2 > 1e-6 or math.abs(cfg.cam_fov - fov) > .001
+	s.pitch, s.roll, s.view_yaw, s.fov = pitch, roll, yaw, cfg.cam_fov
+	s.dist = (s.x - ctx.px) * backX + (s.y - ctx.py) * backY
+	s.height, s.look_src = z - ctx.pz, "game"
+	if not s.cam and not create(cfg) then s.desired = false return end
+	call("CAMERA::SET_CAM_COORD", "i32,v3,b->", s.cam, s.x, s.y, z, false)
+	call("CAMERA::SET_CAM_ROT", "i32,v3,i32,b->", s.cam, math.rad(pitch), math.rad(roll), math.rad(yaw), ROT_ORDER, false)
+	call("CAMERA::SET_CAM_FOV", "i32,f32->", s.cam, s.fov)
+	call("CAMERA::SET_CAM_NEAR_CLIP", "i32,f32->", s.cam, NEAR_CLIP)
+	if not s.rendering then render(true, 0) end
 end
 
 -- ctx: in_vehicle, px, py, pz, fx, fy, clock. cfg: Config.values.
 -- suspended: combat has the view. ease_ms: ease for a suspend change made this tick, or nil.
--- A return from vanilla, and a handoff back to it, use that ease as the glide.
--- clean: the game needs exclusive control. Streaming is left to it at once, and once the screen
--- is handed back the script camera is destroyed instead of kept active and posed every tick.
-function Camera.tick(dt: number, ctx, cfg, suspended: boolean, ease_ms: number?, clean: boolean?)
-	clock = ctx.clock
-	input_mode(cfg)
-	autocenter_mode(cfg)
-	if s.destroy_at ~= nil and ctx.clock >= s.destroy_at then
-		destroy_now()
+local function stock_pose(ctx)
+	if not ctx.crash_safe or not Camera.road_car(ctx) or ctx.autodrive or ctx.aim_cam or ctx.free_aim
+		or ctx.rear_hold or math.abs(ctx.fz or 0) > 0.04 or not ctx.motion or ctx.motion.speed > 0.15
+		or s.rendering or clock < s.settled_at then return nil end
+	local ok, game = call("CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b")
+	if not ok or not game then return nil end
+	local valid, x, y, z, pitch, roll, yaw, fov = rendered_pose()
+	if not valid then return nil end
+	local fx, fy, rx, ry, heading = car_axes(ctx)
+	local dx, dy = x - ctx.px, y - ctx.py
+	local distance = -(dx * fx + dy * fy)
+	if distance < s.back + Collision.gap() or math.abs(dx * rx + dy * ry) > 0.35
+		or math.abs(roll) > 2 or math.abs((yaw - heading + 180) % 360 - 180) > 3 then return nil end
+	return { cam_distance = distance, cam_height = z - ctx.pz, cam_pitch = pitch, cam_fov = fov }
+end
+
+local function stock_view(dt, ctx, cfg, suspended)
+	local key = Presets.active_key()
+	if not Vanilla.active(key) or suspended or not ctx.in_vehicle or not cfg.cam_enabled then
+		Vanilla.release()
+	elseif not s.desired then
+		if Vanilla.native(key) then Vanilla.release() end
+		if Vanilla.sample(dt, ctx, stock_pose(ctx)) then Presets.refresh_stock() end
+	elseif Vanilla.native(key) then
+		if Presets.modified() then Vanilla.release() end
+		-- The matching stock camera cannot fall behind the car. Boost takes the script shot.
+		local boost_speed = if ctx.motion then ctx.motion.vx * ctx.fx + ctx.motion.vy * ctx.fy else 0
+		if cfg.nos_enabled and Catch.wants(key, ctx.nitro == true, boost_speed) then
+			Vanilla.release()
+			-- Native mode skips the pose solver. Seed its forward speed so
+			-- boost doesn't wait for the follow filter to warm up again.
+			s.speed = boost_speed
+			return false, true
+		end
+	elseif s.stockOff and Presets.measured_stock() and not Presets.modified() then
+		Vanilla.resume(key, stock_pose(ctx))
+	else
+		Vanilla.release()
 	end
+	s.stockOff = not s.desired and Vanilla.active(key)
+	return Vanilla.native(key)
+end
+
+-- Resolve the committed source before checking for stale previews. Neither
+-- class borrowing nor the live height limits ever see the candidate.
+function Camera.sync_source(ctx, cfg)
 	if ctx.in_vehicle then
 		measure_vehicle(ctx.veh, ctx.boat == true)
 		Scenarios.sync(if Scenarios.pinned() ~= nil then Scenarios.pinned() :: string else s.category)
 		-- Each new vehicle comes up on its class default.
 		if ctx.veh ~= s.preset_veh then
 			s.preset_veh = ctx.veh
+			Vanilla.vehicle(s.model)
+			Presets.refresh_stock()
 			s.framing_why, s.framing_echo_time = "", 0
 			Presets.new_vehicle()
 		end
@@ -2884,11 +3282,68 @@ function Camera.tick(dt: number, ctx, cfg, suspended: boolean, ease_ms: number?,
 		elseif s.rider_scooter then
 			fallback = "b:scooter"
 		end
-		Presets.sync_class(Camera.category(), fallback, cfg.cam_framing_only == true)
+		Presets.sync_class(Camera.category(), fallback)
 	end
 	Presets.sync_height_mode()
-	if not cfg.cam_framing_only or not cfg.cam_enabled then
+end
+
+-- A return from vanilla, and a handoff back to it, use that ease as the glide.
+-- clean: the game needs exclusive control. Streaming is left to it at once, and once the screen
+-- is handed back the script camera is destroyed instead of kept active and posed every tick.
+function Camera.tick(dt: number, ctx, cfg, suspended: boolean, ease_ms: number?, clean: boolean?, previewKey: string?)
+	clock = ctx.clock
+	local framing = cfg.cam_framing_only == true and cfg.cam_enabled and ctx.in_vehicle
+	if s.framing ~= framing then
+		-- An old handle retains its near clip and blur even after the solver
+		-- stops. Release it and all motion state, including crash slow time.
+		Vanilla.release()
+		if s.cam and (ctx.focus_taken or not own_cam_on_screen()) then s.rendering = false end
+		destroy_now()
+		reset_motion()
+		Collision.note_body(s.body)
+		s.framing, s.previewing, s.stockOff = framing, false, false
+		s.drunk, s.drunk_t = 0, 0
 		s.framing_why, s.framing_echo_time = "", 0
+	end
+	if framing then
+		if s.cam and not cam_exists() then
+			s.cam, s.rendering = nil, false
+		end
+		framing_tick(dt, ctx, cfg, suspended)
+		return
+	end
+	input_mode(cfg)
+	autocenter_mode(cfg)
+	if s.destroy_at ~= nil and ctx.clock >= s.destroy_at then
+		destroy_now()
+	end
+	local nextKey = previewKey or Presets.active_key()
+	if s.previewing and nextKey ~= s.render_key then
+		-- Do not carry a drone position, lens interpolation or collision
+		-- history from the preview into a different vehicle or live shot.
+		local frame, distance, height = s.frame_key, s.frame_distance, s.frame_height
+		reset_motion(true) -- preserve the visible preview as the glide origin
+		s.frame_key, s.frame_distance, s.frame_height = frame, distance, height
+		Collision.note_body(s.body)
+	end
+	s.previewing = previewKey ~= nil
+	s.render_key = nextKey
+	if s.movie and (not Cinema.active(s.render_key) or suspended or not s.desired
+		or not cfg.cam_enabled or not ctx.in_vehicle or s.boat or s.heli or s.plane) then
+		Director.reset()
+		s.movie = false
+	end
+	if not s.previewing then
+		local native, boosting = stock_view(dt, ctx, cfg, suspended)
+		if native then
+			if cfg.crash_slowmo and ctx.crash_safe and s.desired and clock >= s.settled_at then
+				Crash.tick(dt, ctx, cfg, nextKey, nil)
+			end
+			return
+		end
+		-- Finish taking the stock shot before the NOS gap starts closing. Both shots match, so
+		-- the move is short.
+		if boosting then ease_ms = math.min(ease_ms or cfg.blend_seconds * 1000, 100) end
 	end
 
 	-- Hand input and rendering to the game now. Its native ease needs the
@@ -2916,11 +3371,23 @@ function Camera.tick(dt: number, ctx, cfg, suspended: boolean, ease_ms: number?,
 			Scenarios.leave()
 			measure_vehicle(nil)
 		end
-		if s.cam ~= nil and s.destroy_at == nil then
-			if s.rendering then
-				render(false, LEAVE_VEHICLE_MS)
+		if s.cam ~= nil then
+			if s.destroy_at == nil then
+				if s.rendering and own_cam_on_screen() then
+					-- Our shot is still up. Ease it off so the game's
+					-- 3rd-person view can take over.
+					render(false, LEAVE_VEHICLE_MS)
+					s.destroy_at = ctx.clock + LEAVE_VEHICLE_MS / 1000 + 0.1
+				else
+					-- The exit animation, a shop, or a cutscene already
+					-- owns the screen. Do not switch that camera off.
+					Camera.yield_to_scene(true)
+				end
+			elseif not cam_exists() then
+				destroy_now()
+			elseif s.rendering and not own_cam_on_screen() then
+				s.rendering = false
 			end
-			s.destroy_at = ctx.clock + LEAVE_VEHICLE_MS / 1000 + 0.1
 		end
 		reset_motion()
 		hold_detail(nil, false)
@@ -2949,26 +3416,21 @@ function Camera.tick(dt: number, ctx, cfg, suspended: boolean, ease_ms: number?,
 		hold_detail(nil, false)
 		return
 	end
-	if not should then
-		s.framing_echo_time = 0
-	elseif cfg.cam_framing_only then
-		if not solve_framing(dt, ctx, cfg) then
-			if s.rendering then
-				render(false, ms)
-				s.destroy_at = s.settled_at
-			end
-			hold_detail(ctx.veh, false, ctx, clean)
-			return
-		end
-	else
-		-- Dynamic drone's speed-dependent boom can be several metres longer
-		-- than the configured distance. Glide from the actual shot on exit.
-		if written.preset == Flight.DYN_KEY and not aerial_shot(Presets.active_key())
-			and previous_vehicle(ctx) and s.blend_dur <= 0 and not s.behind and cfg.blend_seconds > 0 then
-			store_car_pose(written, written.x, written.y, written.z, s.pitch, s.roll, s.view_yaw, s.fov, false)
+	if should then
+		-- The destination solver may be metres away from the visible shot
+		-- when a second pick or an override reversal interrupts a glide.
+		local switching = written.preset ~= s.render_key and previous_vehicle(ctx)
+			and not s.blend_out and not s.behind and not ctx.rear_button and cfg.blend_seconds > 0
+		if switching then
+			store_car_pose(written, written.x, written.y, written.z,
+				written.pitch, written.roll, written.yaw, written.fov, false)
 			s.blend_t, s.blend_dur = 0, cfg.blend_seconds
+			s.preset_glide = true
+		elseif s.preset_glide and (ctx.rear_button or not previous_vehicle(ctx)) then
+			stop_return_blend()
 		end
-		solve_pose(dt, ctx, cfg)
+		solve_pose(dt, ctx, cfg, switching)
+		if switching then s.blend_dur = preset_duration(ctx, cfg.blend_seconds) end
 	end
 
 	if s.cam == nil then
@@ -3033,6 +3495,40 @@ end
 function Camera.vanilla_only(ctx): boolean
 	measure_vehicle(ctx.veh, ctx.boat == true)
 	return s.vanilla_only
+end
+
+-- Use the measured model and seat context, never a preset or a pinned class.
+function Camera.road_car(ctx): boolean
+	return ctx.in_vehicle and s.veh == ctx.veh and s.car and not s.vanilla_only
+		and not (ctx.boat or s.boat or s.heli or s.plane or s.bike or s.quad or s.bicycle)
+end
+
+-- Estimate the contact patches from the measured box, not the selected camera class.
+local axles = {}
+function Camera.axles(ctx)
+	if not Camera.road_car(ctx) or not s.sized or s.width <= 0 or s.length <= 0 then return nil end
+	axles.back, axles.nose = s.back, s.length - s.back
+	axles.rear, axles.front = s.back - s.length * 0.19, axles.nose - s.length * 0.19
+	axles.half, axles.track = s.width * 0.5, s.width * 0.42
+	axles.top, axles.bottom = s.top, s.bottom + 0.07
+	axles.burnout = s.burn_t >= BURNOUT_HOLD
+	axles.model, axles.body = s.model, s.body
+	return axles
+end
+
+function Camera.is_coil(ctx): boolean
+	return s.coil and Camera.road_car(ctx)
+end
+
+-- Anything with turn signals: cars, trucks CineCam supports, motorcycles and quads.
+function Camera.road_vehicle(ctx): boolean
+	return ctx.in_vehicle and s.veh == ctx.veh and (s.car or s.bike or s.quad) and not s.vanilla_only
+		and not (ctx.boat or s.boat or s.heli or s.plane or s.bicycle)
+end
+
+-- Instruments follow the vehicle even when a different camera class is pinned.
+function Camera.measured_category(): string?
+	return s.measured_category
 end
 
 function Camera.category(): string
@@ -3115,7 +3611,18 @@ function Camera.report_frame(ctx, row)
 	return dx, dy, dz
 end
 
+function Camera.sway_reading()
+	if not s.rendering or s.framing then return "blocked", "no_solver" end
+	if not s.drunk_ok then return "unsupported", "vehicle" end
+	if s.behind then return "blocked", "look_behind" end
+	return if s.drunk > 0.01 then "active" else "idle", "sway"
+end
+
 function Camera.status(): string
+	if s.framing_why ~= "" then return "framing yielded: " .. s.framing_why end
+	if s.framing and s.rendering then
+		return string.format("Framing only, %s back, %.1f deg FOV", Config.format_distance(s.dist,nil,true),s.fov)
+	end
 	if s.cam == nil then
 		return if s.desired then "wanted (no camera)" else "off"
 	end
@@ -3134,13 +3641,10 @@ function Camera.status(): string
 			end
 		end
 		local cat = Scenarios.label(Camera.category())
-		local framed = string.format(", %.1f m back, %.1f m up", s.dist, s.height)
+		local framed = string.format(", %s back, %s up", Config.format_distance(s.dist,nil,true), Config.format_distance(s.height,nil,true))
 		local stream = ", stream game"
-		local framing = if s.framing_why ~= "" then ", framing yielded: " .. s.framing_why else ""
-		return label .. drunk .. burn .. center .. input .. pad .. ", look " .. s.look_src .. ", " .. cat .. framed .. stream .. framing
-	end
-	if s.framing_why ~= "" then
-		return "framing yielded: " .. s.framing_why
+		local movie = if s.movie then ", movie " .. Director.status() else ""
+		return label .. movie .. drunk .. burn .. center .. input .. pad .. ", look " .. s.look_src .. ", " .. cat .. framed .. stream
 	end
 	return if s.desired then "suspended" else "idle"
 end

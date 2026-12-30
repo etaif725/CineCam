@@ -1,3 +1,4 @@
+world.hold_chase = true -- measures the steady shot between cutaways
 -- Live regressions: crashes, a drifting hidden camera, walls and buildings
 start_driving("auto")
 
@@ -68,7 +69,7 @@ do
 		return worst, yaw_worst, off_worst
 	end
 
-	local chase = { "b:street_chase", "b:cinematic", "b:low_tight", "b:coil_v15", "b:rider_far", "b:rider_close" }
+	local chase = { "b:street_chase", "b:cinematic", "b:coil_v15", "b:rider_far", "b:rider_close" }
 	for _, input in { "controller", "mkb" } do
 		Config.set("cam_input", input)
 		for _, key in chase do
@@ -268,7 +269,7 @@ do
 			seed = (seed * 16807) % 2147483647
 			roll(speed * (1 + 0.15 * (seed / 2147483647 * 2 - 1)))
 		end
-		for _, key in { "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase", "b:street_chase", "b:cinematic", "b:low_tight", "b:coil_v15", "b:rider_far", "b:rider_close" } do
+		for _, key in { "b:fly_drone", "b:fly_drone_dyn", "b:chopper_chase", "b:street_chase", "b:cinematic", "b:coil_v15", "b:rider_far", "b:rider_close" } do
 			for _, speed in { 12, 28 } do
 				fresh(key, speed)
 				watch(120, function()
@@ -453,7 +454,7 @@ do
 		end
 		local mission = vise.story.is_mission_active
 		local scale = natives["MISC::_GET_SCRIPT_TIME_SCALE"]
-		for _, case in { "mission", "missing", "failed", "focus", "phone_ui", "shop", "passenger", "external", "unreadable", "zero" } do
+		for _, case in { "mission", "missing", "failed", "focus", "phone_ui", "shop", "passenger", "external", "unreadable", "disabled" } do
 			calm(CINEMA, 25)
 			local passenger, garage = Config.get("passenger_cam"), Config.get("garage_off")
 			if case == "missing" then vise.story.is_mission_active = nil
@@ -466,7 +467,7 @@ do
 				world.driver_ped, world.player_seat = "OTHER_DRIVER_001", 0
 			elseif case == "external" then world.time_scale = 0.6
 			elseif case == "unreadable" then natives["MISC::_GET_SCRIPT_TIME_SCALE"] = function() return nil end
-			elseif case == "zero" then Config.set("fx_strength", 0)
+			elseif case == "disabled" then Config.set("crash_slowmo", false)
 			else world[case] = true end
 			world.speed = if case == "shop" then 0 else 5
 			tick(15)
@@ -476,6 +477,7 @@ do
 			world.driver_ped, world.player_seat = nil, nil
 			Config.set("passenger_cam", passenger)
 			Config.set("garage_off", garage)
+			Config.reset("crash_slowmo")
 			world.mission, world.focus, world.phone_ui, world.time_scale = false, false, false, 1
 			tick(90)
 			check(world.time_writes == 0, "grounded " .. case .. " blocks slowdown and stale triggers")
@@ -513,13 +515,14 @@ do
 		end
 		check(world.time_writes == 0, "grounded invalid speed, shifting, repeated position and braking stay at normal speed")
 
-		-- Effects at zero keeps the Chopper zoom only. Other presets leave time alone.
+		-- Turning off slow motion must not disable the Chopper lens.
 		calm(CHOPPER, 25)
+		Config.set("crash_slowmo", false)
 		Config.set("fx_strength", 0)
 		local rest_fov = world.cam.fov
 		world.speed = 5
 		tick(45)
-		check(world.time_writes == 0 and world.cam.fov < rest_fov * 0.6, "Effects strength at zero turns the slow motion off and keeps the zoom")
+		check(world.time_writes == 0 and world.cam.fov < rest_fov * 0.6, "disabling slow motion keeps the Chopper zoom")
 		for _, key in { "b:street_chase", "b:rider_far", "b:fly_drone", "b:fly_drone_dyn" } do
 			calm(key, 25)
 			world.speed = 5
@@ -528,6 +531,7 @@ do
 			tick(60)
 			check(world.time_writes == 0, Presets.label() .. " leaves the game speed alone in a crash")
 		end
+		Config.reset("crash_slowmo")
 		world.engine_health = 1.0
 		world.lean = 0
 		world.time_scale = 1
